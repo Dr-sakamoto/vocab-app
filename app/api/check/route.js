@@ -3,6 +3,7 @@ import { evaluateAnswer } from "@/lib/answerEvaluation";
 import { recordAiVerdict, toAiVerdictRecord } from "@/lib/aiVerdictLog";
 import { judgeAnswerWithAi, isAiReviewConfigured } from "@/lib/aiReview";
 import { checkRateLimit } from "@/lib/rateLimit";
+import { preflightResponse, withCors } from "@/lib/cors";
 
 export const runtime = "nodejs";
 
@@ -35,7 +36,16 @@ function getClientIp(req) {
   return req.headers.get("x-real-ip") ?? "unknown";
 }
 
+// YouTube 拡張機能（youtube.com のページ）からの呼び出しを許可する（lib/cors.ts）
+export function OPTIONS(req) {
+  return preflightResponse(req.headers.get("origin"));
+}
+
 export async function POST(req) {
+  return withCors(await check(req), req.headers.get("origin"));
+}
+
+async function check(req) {
   try {
     const ip = getClientIp(req);
     const { allowed, retryAfterMs } = checkRateLimit(`check:${ip}`, REQUEST_RATE_LIMIT);
