@@ -52,3 +52,10 @@ test("前後に文が付いた JSON も読む。読めなければ null", () => 
   assert.equal(parseGlossResponse("no json", lines), null);
   assert.equal(parseGlossResponse(42, lines), null);
 });
+
+test("訳は字幕に出た形のまま（過去分詞などの意味も含める）と指示する", () => {
+  const prompt = buildGlossPrompt(lines);
+  assert.match(prompt, /字幕に出た形そのものを訳す/);
+  assert.match(prompt, /rebelled → 反抗した/);
+  assert.doesNotMatch(prompt, /辞書の見出しの形にする/);
+});
