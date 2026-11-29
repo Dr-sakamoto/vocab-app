@@ -59,3 +59,9 @@ test("訳は字幕に出た形のまま（過去分詞などの意味も含め�
   assert.match(prompt, /rebelled → 反抗した/);
   assert.doesNotMatch(prompt, /辞書の見出しの形にする/);
 });
+
+test("固有名詞は小文字の字幕でも文脈で見分けて空文字にするよう指示する", () => {
+  const prompt = buildGlossPrompt(lines);
+  assert.match(prompt, /人名・地名・団体名・作品名などの固有名詞は空文字/);
+  assert.match(prompt, /小文字だけのこともある/);
+});

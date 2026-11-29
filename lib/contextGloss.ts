@@ -59,7 +59,8 @@ export function buildGlossPrompt(lines: GlossLine[]): string {
   （rebelled → 反抗した、taken → 取られた、running → 走っている、broken → 壊れた、better → より良い）。
   元の形を知らなくても訳だけで意味が分かるようにする
 - ${MAX_GLOSS_LENGTH}文字以内。説明や括弧書きは付けない
-- 固有名詞などで訳せない語は空文字 ""
+- 人名・地名・団体名・作品名などの固有名詞は空文字 ""。字幕は小文字だけのこともあるので、文脈から判断する
+  （一般の単語と同じつづりでも、人名の Frank・Rose、地名の Reading などは固有名詞として空文字）
 
 入力:
 ${JSON.stringify(input)}
