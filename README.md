@@ -38,6 +38,7 @@ npm run build
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase 公開鍵 |
 | `GEMINI_API_KEY` | AI判定（`/api/check` のフォールバック）。**サーバー側のみ**。未設定でも形態素解析による判定だけで動作する |
 | `SUPABASE_SERVICE_ROLE_KEY` | AI判定の結果を語×回答ごとに集計する（`ai_answer_verdicts`）。**サーバー側のみ**。未設定なら集計しないだけで採点は変わらない |
+|  | YouTube 拡張機能の端末間同期（`/api/sync`・`extension_sync`）にも使う。未設定なら同期だけが 503 を返す |
 
 ### DBスキーマ
 
