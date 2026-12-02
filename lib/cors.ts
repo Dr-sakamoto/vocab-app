@@ -4,11 +4,12 @@
 //
 // 拡張機能（Tampermonkey 版）は youtube.com のページの中で動くので、
 // ブラウザから見た呼び出し元は https://www.youtube.com になる。
-// 許可するのはこの Origin だけ。API はもともと認証なしの公開
+// iPhone の Safari（Tampermonkey などのユーザースクリプト）ではスマホ版の
+// https://m.youtube.com になる。許可するのはこの2つの Origin だけ。API はもともと認証なしの公開
 // エンドポイントで、レート制限で守っている（信頼境界は変わらない）。
 // =====================================================
 
-export const EXTENSION_ORIGINS: readonly string[] = ["https://www.youtube.com"];
+export const EXTENSION_ORIGINS: readonly string[] = ["https://www.youtube.com", "https://m.youtube.com"];
 
 export function isAllowedOrigin(origin: string | null): boolean {
   return origin !== null && EXTENSION_ORIGINS.includes(origin);

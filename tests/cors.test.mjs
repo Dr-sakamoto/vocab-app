@@ -2,8 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { corsHeaders, isAllowedOrigin, preflightResponse, withCors } from "../lib/cors.ts";
 
-test("YouTube（拡張機能が動くページ）だけを許可する", () => {
+test("YouTube（拡張機能が動くページ。PC版とスマホ版）だけを許可する", () => {
   assert.equal(isAllowedOrigin("https://www.youtube.com"), true);
+  assert.equal(isAllowedOrigin("https://m.youtube.com"), true);
+  assert.equal(isAllowedOrigin("https://m.youtube.com.evil.example"), false);
   assert.equal(isAllowedOrigin("https://evil.example"), false);
   assert.equal(isAllowedOrigin("http://www.youtube.com"), false);
   assert.equal(isAllowedOrigin(null), false);
