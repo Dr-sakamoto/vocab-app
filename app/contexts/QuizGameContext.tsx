@@ -113,8 +113,12 @@ import {
   unlockedStrata,
 } from "@/lib/mining";
 
-/** 結果発表で保留の振りを1つ消化する間隔（ミリ秒）。短く刻んで数秒で終える */
-const DIG_INTERVAL_MS = 220;
+/**
+ * 結果発表で保留の振りを1つ消化する間隔（ミリ秒）。ふだんは短く刻み、
+ * 初めての鉱石（「〇〇を手に入れた！」）や鉱脈が出た直後だけ、見せるぶん間を取る。
+ */
+const DIG_INTERVAL_MS = 420;
+const DIG_HIGHLIGHT_MS = 1400;
 
 const APPROVED_ANSWERS_KEY = "vocab-approved-answers";
 const REJECTED_ANSWERS_KEY = "vocab-rejected-answers";
@@ -1000,15 +1004,18 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     // 更新関数の中で別の setState を呼ぶと StrictMode の二度呼びで鉱石が
     // 二重に並ぶので、いまの状態から1振りぶんを計算して両方へ置く。
     // mining が変わるたびに組み直されるので、1回の予約で掘るのは1振りだけ。
+    const last = mineFinds[mineFinds.length - 1];
+    const highlight =
+      last !== undefined && (last.isNew || (last.kind === "resource" && last.bonanza));
     const timer = window.setTimeout(() => {
       if (!mining) return;
       const dug = digOne(mining, retainedAll);
       if (!dug) return;
       setMining(dug.state);
       setMineFinds((finds) => [...finds, dug.find]);
-    }, DIG_INTERVAL_MS);
+    }, highlight ? DIG_HIGHLIGHT_MS : DIG_INTERVAL_MS);
     return () => window.clearTimeout(timer);
-  }, [digging, mining, retainedAll]);
+  }, [digging, mining, mineFinds, retainedAll]);
 
   // 全ボタン共通のクリック音
   useClickSound();
@@ -1221,7 +1228,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           retention,
           // 落とした語がある回は読ませる。読んでいる途中で次のセットへ
           // 切り替わるほうが割り込みになる
-          autoContinue: setScore >= setSize,
+          // 掘っているあいだは自動送りを止める（掘り終えてから数え始める）
+          autoContinue: setScore >= setSize && !digging,
           setDurationMs,
           todayStudyMs: getTodayTime(dailyTime, toDateKey(new Date())),
           examDaysLeft: progress.exam?.daysLeft ?? null,
@@ -1289,6 +1297,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       allCommitted,
       allGraded,
       mine,
+      digging,
       resultEvaluation,
       lastUnlockCount,
       retention,

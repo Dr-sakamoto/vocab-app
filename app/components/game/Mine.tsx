@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { Find } from "@/lib/mining";
+import { Find, RESOURCE_ORES, specimenRarity } from "@/lib/mining";
 
 /** 画面に出す採掘の状態（QuizGameContext が組み立てる） */
 export interface MineView {
@@ -152,21 +152,125 @@ export function MineSurface({ mine }: { mine: MineView }) {
   );
 }
 
+/** 鉱石のアイコン。資源は角ばった原石、標本は結晶（ひし形）で描き分ける */
+export function OreIcon({
+  color,
+  specimen = false,
+  className = "h-4 w-4",
+}: {
+  color: string;
+  specimen?: boolean;
+  className?: string;
+}) {
+  return (
+    <svg viewBox="0 0 20 20" className={`shrink-0 ${className}`} aria-hidden>
+      {specimen ? (
+        <path d="M10 1l7 9-7 9-7-9z" fill={color} stroke="var(--mine-outline)" strokeWidth="1.4" />
+      ) : (
+        <path
+          d="M4 7l5-4 6 2 3 6-3 6H7l-4-5z"
+          fill={color}
+          stroke="var(--mine-outline)"
+          strokeWidth="1.4"
+          strokeLinejoin="round"
+        />
+      )}
+      <path d="M8 6l3 1" stroke="var(--mine-cloud)" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** レア度の星。数がそのままレア度 */
+function Stars({ count }: { count: number }) {
+  return (
+    <span className="tracking-[0.1em] text-accent" aria-label={`レア度 ${count}`}>
+      {"★".repeat(count)}
+    </span>
+  );
+}
+
+function findName(f: Find): string {
+  return f.kind === "resource" ? f.ore.name : f.specimen.name;
+}
+
+function findColor(f: Find): string {
+  return f.kind === "resource" ? f.ore.color : f.specimen.color;
+}
+
+function findRarity(f: Find): number {
+  return f.kind === "resource" ? f.ore.rarity : specimenRarity(f.specimen);
+}
+
+/**
+ * 1振りぶんの当たり表示。
+ * - 初めての鉱石：「〇〇を手に入れた！ ★★」（星はレア度）を大きく出す
+ * - 2個目以降：アイコンと「+15」だけを短く出す
+ * - 鉱脈（資源が3倍）は「鉱脈！」を添える
+ */
+function LatestFind({ find, index }: { find: Find; index: number }) {
+  if (find.isNew) {
+    return (
+      <motion.div
+        key={index}
+        initial={{ opacity: 0, scale: 0.6 }}
+        animate={{ opacity: 1, scale: [0.6, 1.12, 1] }}
+        exit={{ opacity: 0, y: -8 }}
+        transition={{ duration: 0.45, ease: "easeOut" }}
+        className="flex items-center gap-2.5 rounded-md bg-surface-2 px-3 py-2"
+      >
+        <OreIcon color={findColor(find)} specimen={find.kind === "specimen"} className="h-8 w-8" />
+        <div className="min-w-0">
+          <div className="text-base text-ink-1">{findName(find)}を手に入れた！</div>
+          <div className="flex items-center gap-2 text-xs text-ink-3">
+            <Stars count={findRarity(find)} />
+            {find.kind === "specimen" && (
+              <span>
+                {find.specimen.formula}・硬度 {find.specimen.hardness}
+              </span>
+            )}
+            {find.kind === "resource" && <span className="tabular-nums">+{find.amount}</span>}
+          </div>
+        </div>
+      </motion.div>
+    );
+  }
+  const bonanza = find.kind === "resource" && find.bonanza;
+  return (
+    <motion.div
+      key={index}
+      initial={{ opacity: 0, y: 10, scale: bonanza ? 0.7 : 0.9 }}
+      animate={{ opacity: 1, y: 0, scale: bonanza ? [0.7, 1.2, 1] : 1 }}
+      exit={{ opacity: 0, y: -10 }}
+      transition={{ duration: bonanza ? 0.4 : 0.18, ease: "easeOut" }}
+      className="flex items-center justify-center gap-2 py-2"
+    >
+      <OreIcon color={findColor(find)} specimen={find.kind === "specimen"} className="h-6 w-6" />
+      <span className={`tabular-nums ${bonanza ? "text-2xl text-positive" : "text-xl text-ink-1"}`}>
+        +{find.kind === "resource" ? find.amount : 1}
+      </span>
+      {bonanza && <span className="text-sm text-positive">鉱脈！</span>}
+    </motion.div>
+  );
+}
+
 /**
  * 結果発表の採掘パネル。保留した振りをおっさんが1振りずつ消化して掘り進み、
- * そのたびに出てきたものが右から並ぶ。中身は坑道に先に埋まっていて、
- * 振りはそれを開けていくだけ（lib/mining.ts）。
+ * 1振りごとに当たり（初めてなら「〇〇を手に入れた！ ★★」、2個目以降は
+ * アイコンと「+15」）が出る。中身は坑道に先に埋まっていて、振りはそれを
+ * 開けていくだけ（lib/mining.ts）。下には、このセットで掘った資源の合計が積み上がる。
  */
 export function MinePanel({ mine }: { mine: MineView }) {
   const { finds } = mine;
-  const newSpecimens = finds.filter((f) => f.kind === "specimen" && f.isNew);
-  const totals = new Map<string, { name: string; color: string; count: number }>();
-  for (const f of finds) {
-    if (f.kind !== "resource") continue;
-    const cur = totals.get(f.ore.id) ?? { name: f.ore.name, color: f.ore.color, count: 0 };
-    cur.count += 1;
-    totals.set(f.ore.id, cur);
-  }
+  const latest = finds[finds.length - 1];
+
+  const totals = RESOURCE_ORES.map((ore) => ({
+    ore,
+    count: finds.reduce(
+      (sum, f) => sum + (f.kind === "resource" && f.ore.id === ore.id ? f.amount : 0),
+      0,
+    ),
+  })).filter((t) => t.count > 0);
+  const specimensFound = finds.filter((f) => f.kind === "specimen");
 
   return (
     <div className="prompt-card mb-3 p-3">
@@ -180,70 +284,51 @@ export function MinePanel({ mine }: { mine: MineView }) {
             </span>
             <SwingLamps count={mine.pendingSwings} />
           </div>
-          {/* 掘ったものを1つずつ並べる。直近のものだけ */}
-          <div className="mt-1.5 flex h-4 items-center gap-1 overflow-hidden">
-            <AnimatePresence initial={false}>
-              {finds.slice(-24).map((f, i) => (
-                <motion.span
-                  key={finds.length - Math.min(finds.length, 24) + i}
-                  initial={{ opacity: 0, y: -6, scale: 0.6 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  transition={{ duration: 0.18 }}
-                  className={`h-3 w-3 shrink-0 rounded-sm ${
-                    f.kind === "specimen" ? "ring-2 ring-accent" : ""
-                  }`}
-                  style={{
-                    backgroundColor: f.kind === "resource" ? f.ore.color : f.specimen.color,
-                  }}
-                  title={f.kind === "resource" ? f.ore.name : f.specimen.name}
-                />
-              ))}
+          <div className="mt-1 min-h-[3.25rem]">
+            <AnimatePresence mode="wait" initial={false}>
+              {latest ? (
+                <LatestFind key={finds.length} find={latest} index={finds.length} />
+              ) : (
+                <motion.div
+                  key="idle"
+                  className="py-3 text-[11px] text-ink-3"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                >
+                  {mine.pendingSwings > 0 ? "掘り始める…" : "正解するとツルハシの振りが溜まる"}
+                </motion.div>
+              )}
             </AnimatePresence>
-            {finds.length === 0 && !mine.digging && (
-              <span className="text-[11px] text-ink-3">
-                {mine.pendingSwings > 0 ? "掘り始める…" : "正解するとツルハシの振りが溜まる"}
-              </span>
-            )}
           </div>
         </div>
       </div>
 
-      {totals.size > 0 && (
-        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-ink-3">
-          {[...totals.values()].map((t) => (
-            <span key={t.name} className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-sm" style={{ backgroundColor: t.color }} />
-              {t.name}
-              <span className="tabular-nums text-ink-2">×{t.count}</span>
+      {(totals.length > 0 || specimensFound.length > 0) && (
+        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 border-t border-line pt-2 text-xs text-ink-3">
+          {totals.map(({ ore, count }) => (
+            <span key={ore.id} className="flex items-center gap-1">
+              <OreIcon color={ore.color} className="h-3.5 w-3.5" />
+              {ore.name}
+              <motion.span
+                key={count}
+                initial={{ scale: 1.4 }}
+                animate={{ scale: 1 }}
+                className="inline-block tabular-nums text-ink-1"
+              >
+                +{count}
+              </motion.span>
             </span>
           ))}
+          {specimensFound.map((f, i) =>
+            f.kind === "specimen" ? (
+              <span key={`${f.specimen.id}-${i}`} className="flex items-center gap-1">
+                <OreIcon color={f.specimen.color} specimen className="h-3.5 w-3.5" />
+                {f.specimen.name}
+              </span>
+            ) : null,
+          )}
         </div>
       )}
-
-      <AnimatePresence>
-        {newSpecimens.map((f) =>
-          f.kind === "specimen" ? (
-            <motion.div
-              key={f.specimen.id}
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-              className="mt-2 flex items-center gap-2 rounded-md bg-surface-2 px-2.5 py-2"
-            >
-              <span
-                className="h-5 w-5 shrink-0 rotate-45 rounded-sm"
-                style={{ backgroundColor: f.specimen.color }}
-              />
-              <div className="min-w-0">
-                <div className="text-sm text-positive">新しい標本：{f.specimen.name}</div>
-                <div className="text-[11px] text-ink-3">
-                  {f.specimen.formula}・硬度 {f.specimen.hardness}
-                </div>
-              </div>
-            </motion.div>
-          ) : null,
-        )}
-      </AnimatePresence>
 
       <div className="mt-2 flex flex-wrap justify-between gap-x-3 text-[11px] tabular-nums text-ink-3">
         <span>

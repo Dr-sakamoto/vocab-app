@@ -10,7 +10,8 @@
  *     中身が出る。消化し切らずに次のセットへ進めば、残りは保留に持ち越す。
  *
  * 出てくるものは2系統：
- *   - 資源鉱石（石炭・鉄・銅・銀・金）：何個でも重複してよく、数が積み上がる。
+ *   - 資源鉱石（石炭・鉄・銅・銀・金）：1振りでまとまった数（+15 など）が出て、
+ *     数が積み上がる。まれに鉱脈（個数3倍）に当たる。
  *     使い道（経済）は保留中で、いまは貯めるだけ。
  *   - 標本鉱物（実在の鉱物 50 種）：図鑑のコンプリート用。
  *     地層ごとに分かれ、深い地層は「定着語数」で岩盤が割れるまで出てこない。
@@ -24,16 +25,33 @@ export interface ResourceOre {
   name: string;
   /** 出現の重み（資源鉱石どうしの相対値） */
   weight: number;
+  /** 1振りで出る個数の幅（両端を含む） */
+  amount: [number, number];
+  /** レア度（星の数 1〜5） */
+  rarity: number;
   color: string;
 }
 
+/**
+ * インフラ鉱石。1振りでまとまった数が出る（+15 のように数で手応えを出す）。
+ * 珍しいものほど出にくく、出る数も少ない。
+ */
 export const RESOURCE_ORES: ResourceOre[] = [
-  { id: "coal", name: "石炭", weight: 45, color: "#6b6b70" },
-  { id: "iron", name: "鉄鉱石", weight: 30, color: "#b5694a" },
-  { id: "copper", name: "銅鉱石", weight: 17, color: "#d08a4e" },
-  { id: "silver", name: "銀鉱石", weight: 6, color: "#c9cfd6" },
-  { id: "gold", name: "金鉱石", weight: 2, color: "#e8c547" },
+  { id: "coal", name: "石炭", weight: 45, amount: [8, 30], rarity: 1, color: "#6b6b70" },
+  { id: "iron", name: "鉄鉱石", weight: 30, amount: [5, 20], rarity: 1, color: "#b5694a" },
+  { id: "copper", name: "銅鉱石", weight: 17, amount: [3, 12], rarity: 2, color: "#d08a4e" },
+  { id: "silver", name: "銀鉱石", weight: 6, amount: [1, 6], rarity: 3, color: "#c9cfd6" },
+  { id: "gold", name: "金鉱石", weight: 2, amount: [1, 3], rarity: 4, color: "#e8c547" },
 ];
+
+/** 資源のブロックが「鉱脈」（個数が BONANZA_MULTIPLIER 倍）になる確率 */
+export const BONANZA_RATE = 0.06;
+export const BONANZA_MULTIPLIER = 3;
+
+/** 標本鉱物のレア度（星の数）。地層が深いほど高い */
+export function specimenRarity(specimen: Specimen): number {
+  return specimen.stratum + 1;
+}
 
 export interface Specimen {
   id: string;
@@ -144,7 +162,8 @@ export interface MiningState {
 }
 
 export type Find =
-  | { kind: "resource"; ore: ResourceOre }
+  /** isNew：その資源を初めて手に入れた。bonanza：鉱脈（個数が倍増） */
+  | { kind: "resource"; ore: ResourceOre; amount: number; isNew: boolean; bonanza: boolean }
   | { kind: "specimen"; specimen: Specimen; isNew: boolean };
 
 export function emptyResources(): Record<ResourceId, number> {
@@ -198,7 +217,7 @@ export function hash01(seed: number, depth: number, salt: number): number {
 }
 
 export type Block =
-  | { kind: "resource"; ore: ResourceOre }
+  | { kind: "resource"; ore: ResourceOre; amount: number; bonanza: boolean }
   /** 標本の当たり。どの種かは掘った時点の解放状況と所持で決まる（roll は先に固定） */
   | { kind: "specimen"; roll: number };
 
@@ -209,11 +228,23 @@ export function blockAt(seed: number, depth: number): Block {
   }
   const total = RESOURCE_ORES.reduce((sum, ore) => sum + ore.weight, 0);
   let r = hash01(seed, depth, 2) * total;
-  for (const ore of RESOURCE_ORES) {
-    r -= ore.weight;
-    if (r < 0) return { kind: "resource", ore };
+  let ore = RESOURCE_ORES[0];
+  for (const candidate of RESOURCE_ORES) {
+    r -= candidate.weight;
+    if (r < 0) {
+      ore = candidate;
+      break;
+    }
   }
-  return { kind: "resource", ore: RESOURCE_ORES[0] };
+  const [min, max] = ore.amount;
+  const base = min + Math.floor(hash01(seed, depth, 3) * (max - min + 1));
+  const bonanza = hash01(seed, depth, 4) < BONANZA_RATE;
+  return {
+    kind: "resource",
+    ore,
+    amount: bonanza ? base * BONANZA_MULTIPLIER : base,
+    bonanza,
+  };
 }
 
 /** 定着語数で岩盤が割れている地層の数（1〜STRATA.length） */
@@ -260,8 +291,18 @@ export function digOne(
     pendingSwings: state.pendingSwings - 1,
   };
   if (block.kind === "resource") {
-    next.resources = { ...state.resources, [block.ore.id]: state.resources[block.ore.id] + 1 };
-    return { state: next, find: { kind: "resource", ore: block.ore } };
+    const had = state.resources[block.ore.id];
+    next.resources = { ...state.resources, [block.ore.id]: had + block.amount };
+    return {
+      state: next,
+      find: {
+        kind: "resource",
+        ore: block.ore,
+        amount: block.amount,
+        isNew: had === 0,
+        bonanza: block.bonanza,
+      },
+    };
   }
   const specimen = resolveSpecimen(block.roll, retained, state.specimens);
   const had = state.specimens[specimen.id] ?? 0;

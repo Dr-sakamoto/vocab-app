@@ -45,7 +45,7 @@ test("掘ったものは在庫に入る（資源は数、標本は種ごとの�
   while (state.pendingSwings > 0) {
     const dug = digOne(state, 0);
     state = dug.state;
-    if (dug.find.kind === "resource") resources += 1;
+    if (dug.find.kind === "resource") resources += dug.find.amount;
     else specimens += 1;
   }
   const stocked = Object.values(state.resources).reduce((a, b) => a + b, 0);
@@ -92,4 +92,20 @@ test("保存値の復元は壊れた値を捨てる", () => {
 test("標本の id は重複しない", () => {
   const ids = SPECIMENS.map((sp) => sp.id);
   assert.equal(new Set(ids).size, ids.length);
+});
+
+test("資源は1振りでまとまった数が出て、初めての1回だけ isNew になる", () => {
+  let state = addSwings(createMiningState(321), 300);
+  const seen = new Set();
+  while (state.pendingSwings > 0) {
+    const { state: next, find } = digOne(state, 0);
+    if (find.kind === "resource") {
+      const [min, max] = find.ore.amount;
+      const cap = find.bonanza ? max * 3 : max;
+      assert.ok(find.amount >= min && find.amount <= cap, `${find.ore.id} ${find.amount}`);
+      assert.equal(find.isNew, !seen.has(find.ore.id));
+      seen.add(find.ore.id);
+    }
+    state = next;
+  }
 });
