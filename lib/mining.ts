@@ -159,6 +159,13 @@ export const SPECIMENS: Specimen[] = [
 /** 1ブロックが標本鉱物の当たりである確率 */
 export const SPECIMEN_RATE = 0.06;
 
+/**
+ * 苦手な語（定着 Lv.1〜2）に正解したときの上乗せ。
+ * 数は抽選値を2回振って高いほうを取り（下限〜上限の幅はそのまま、上に寄る）、
+ * 標本の当たり率は倍にする。苦手な語ほど答えたくなるように。
+ */
+export const WEAK_SPECIMEN_MULTIPLIER = 2;
+
 export interface MiningState {
   /** ユーザーごとの坑道のシード。中身の抽選はここで先に決まっている */
   seed: number;
@@ -183,6 +190,15 @@ export type Find =
   /** isNew：その資源を初めて手に入れた */
   | { kind: "resource"; ore: ResourceOre; amount: number; isNew: boolean }
   | { kind: "specimen"; specimen: Specimen; isNew: boolean };
+
+/**
+ * 1問ぶんの採掘結果。正解なら掘り当てたもの、不正解・無回答なら
+ * 「逃したもの」（そのブロックに埋まっていた中身。手には入らない）。
+ */
+export interface DigResult {
+  find: Find;
+  missed: boolean;
+}
 
 export function emptyResources(): Record<ResourceId, number> {
   return { coal: 0, iron: 0, copper: 0, silver: 0, gold: 0 };
@@ -255,9 +271,13 @@ export type Block =
   /** 標本の当たり。どの種かは掘った時点の解放状況と所持で決まる（roll は先に固定） */
   | { kind: "specimen"; roll: number };
 
-/** その深さのブロックの中身。答え方に依らず、シードと深さだけで決まる */
-export function blockAt(seed: number, depth: number): Block {
-  if (hash01(seed, depth, 0) < SPECIMEN_RATE) {
+/**
+ * その深さのブロックの中身。答え方に依らず、シードと深さ（と苦手ボーナスの有無）だけで決まる。
+ * 深さは問題が出た瞬間に割り当てる（スロットのレバーオン）ので、抽選はそこで済んでいる。
+ */
+export function blockAt(seed: number, depth: number, weak = false): Block {
+  const specimenRate = weak ? SPECIMEN_RATE * WEAK_SPECIMEN_MULTIPLIER : SPECIMEN_RATE;
+  if (hash01(seed, depth, 0) < specimenRate) {
     return { kind: "specimen", roll: hash01(seed, depth, 1) };
   }
   const total = RESOURCE_ORES.reduce((sum, ore) => sum + ore.weight, 0);
@@ -270,7 +290,10 @@ export function blockAt(seed: number, depth: number): Block {
       break;
     }
   }
-  return { kind: "resource", ore, amountRoll: hash01(seed, depth, 3) };
+  const amountRoll = weak
+    ? Math.max(hash01(seed, depth, 3), hash01(seed, depth, 5))
+    : hash01(seed, depth, 3);
+  return { kind: "resource", ore, amountRoll };
 }
 
 /** 定着語数で岩盤が割れている地層の数（1〜STRATA.length） */
@@ -331,6 +354,58 @@ export function digOne(
   const had = state.specimens[specimen.id] ?? 0;
   next.specimens = { ...state.specimens, [specimen.id]: had + 1 };
   return { state: next, find: { kind: "specimen", specimen, isNew: had === 0 } };
+}
+
+/**
+ * 問題が出た瞬間に、その問題で掘るブロック（深さ）を割り当てる。
+ * 正解・不正解に関わらず深さは1つ進む（外したブロックは埋まったまま失われる）。
+ */
+export function reserveDepth(state: MiningState): { state: MiningState; depth: number } {
+  return { state: { ...state, depth: state.depth + 1 }, depth: state.depth };
+}
+
+/** そのブロックの中身を、手に入れずに見る（不正解のときの「逃したもの」） */
+export function peekAt(
+  state: MiningState,
+  depth: number,
+  retained: number,
+  weak = false,
+): Find {
+  const block = blockAt(state.seed, depth, weak);
+  if (block.kind === "resource") {
+    return {
+      kind: "resource",
+      ore: block.ore,
+      amount: rollAmount(block.amountRoll, state.amountFloor),
+      isNew: !state.discovered.includes(block.ore.id),
+    };
+  }
+  const specimen = resolveSpecimen(block.roll, retained, state.specimens);
+  return { kind: "specimen", specimen, isNew: !state.specimens[specimen.id] };
+}
+
+/** 割り当て済みのブロックを掘って手に入れる（正解のとき） */
+export function digAt(
+  state: MiningState,
+  depth: number,
+  retained: number,
+  weak = false,
+): { state: MiningState; find: Find } {
+  const find = peekAt(state, depth, retained, weak);
+  const next: MiningState = { ...state };
+  if (find.kind === "resource") {
+    next.resources = {
+      ...state.resources,
+      [find.ore.id]: state.resources[find.ore.id] + find.amount,
+    };
+    if (find.isNew) next.discovered = [...state.discovered, find.ore.id];
+  } else {
+    next.specimens = {
+      ...state.specimens,
+      [find.specimen.id]: (state.specimens[find.specimen.id] ?? 0) + 1,
+    };
+  }
+  return { state: next, find };
 }
 
 /** 図鑑の完成度（持っている種の数） */

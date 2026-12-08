@@ -113,6 +113,8 @@ export interface QuizEntry {
   outcome: GradeOutcome | null;
   /** 単語を見せず読み上げだけで出す設問か（lib/audioQuestion.ts）。採点が返ったら単語を見せる */
   audioOnly?: boolean;
+  /** 苦手な語か（定着 Lv.1〜2）。出した瞬間に決めて固定する。採掘の配当が上がる */
+  weak?: boolean;
   /** 回答欄に初めてカーソルが入った時刻（epoch ミリ秒）。想起時間の起点 */
   shownAt?: number;
   /**

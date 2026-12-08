@@ -3,6 +3,9 @@ import test from "node:test";
 
 import {
   AMOUNT_MAX,
+  digAt,
+  peekAt,
+  reserveDepth,
   SPECIMENS,
   rollAmount,
   STRATA,
@@ -123,4 +126,39 @@ test("強化で下限が上がると、同じ抽選値でも数が下限以上�
   for (let r = 0; r < 1; r += 0.01) {
     assert.ok(rollAmount(r, 300) >= rollAmount(r, 0));
   }
+});
+
+test("問題が出た瞬間に深さを割り当て、正解なら掘って手に入れ、不正解なら中身を見るだけ", () => {
+  const start = createMiningState(55);
+  const a = reserveDepth(start);
+  const b = reserveDepth(a.state);
+  assert.equal(a.depth, 0);
+  assert.equal(b.depth, 1);
+  assert.equal(b.state.depth, 2);
+
+  // 不正解：中身は見えるが在庫は増えない
+  const missed = peekAt(b.state, a.depth, 0);
+  assert.deepEqual(b.state.resources, start.resources);
+  // 正解：同じブロックを掘れば、見えていたものがそのまま手に入る
+  const dug = digAt(b.state, a.depth, 0);
+  assert.deepEqual(dug.find, missed);
+  if (dug.find.kind === "resource") {
+    assert.equal(dug.state.resources[dug.find.ore.id], dug.find.amount);
+  }
+});
+
+test("苦手な語は数が上に寄る（幅は同じ）", () => {
+  let normal = 0;
+  let weak = 0;
+  const state = createMiningState(9);
+  for (let d = 0; d < 600; d += 1) {
+    const n = peekAt(state, d, 0, false);
+    const w = peekAt(state, d, 0, true);
+    if (n.kind === "resource") normal += n.amount;
+    if (w.kind === "resource") {
+      weak += w.amount;
+      assert.ok(w.amount <= AMOUNT_MAX);
+    }
+  }
+  assert.ok(weak > normal, `苦手 ${weak} / 通常 ${normal}`);
 });

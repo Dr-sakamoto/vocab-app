@@ -5,13 +5,19 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Find, RESOURCE_ORES, specimenRarity } from "@/lib/mining";
 
 /** 画面に出す採掘の状態（QuizGameContext が組み立てる） */
+/** 設問1問ぶんの採掘結果。missed は不正解・無回答で逃したもの */
+export interface SlotDig {
+  find: Find;
+  missed: boolean;
+}
+
 export interface MineView {
   /** 掘り進めた深さ（ブロック数） */
   depth: number;
   /** 保留中の振り。出題中はこのセットの正解ぶんも足して見せる */
   pendingSwings: number;
-  /** 結果発表でいま消化中か */
-  digging: boolean;
+  /** 炭鉱夫がツルハシを振った回数（外れも振る）。変わるたびに1振りする */
+  swingCount: number;
   /** この結果発表で掘り出したもの（古い順） */
   finds: Find[];
   /** 図鑑の完成度 */
@@ -149,8 +155,8 @@ export function MineSurface({ mine }: { mine: MineView }) {
       {/* 炭鉱夫は縦穴の縁（草の上）に立ち、正解が返るたびにその場で1振り掘る */}
       <div className="absolute bottom-[20%] right-[10%]">
         <Miner
-          swinging={mine.finds.length > 0}
-          swingKey={mine.finds.length}
+          swinging={mine.swingCount > 0}
+          swingKey={mine.swingCount}
           className="h-[70px] w-[47px]"
         />
       </div>
@@ -269,12 +275,39 @@ function CountUp({ value, durationMs = 450 }: { value: number; durationMs?: numb
 }
 
 /**
- * 設問の石板の中に出す、その設問の正解で掘り当てたもの。
- * 初めての鉱石は「〇〇を手に入れた！ ★★」、2個目以降はアイコンと「+532」。
- * 数は 0〜1000 の幅で振れるので、大きいほど目立たせる。入力は止めない（押すものも無い）。
+ * 設問の石板の中に出す、その設問で掘ったもの。
+ * - 正解・初めての鉱石：「〇〇を手に入れた！ ★★」
+ * - 正解・2個目以降：アイコンと「+532」（大きい数ほど大きく）
+ * - 不正解・無回答：0確定。埋まっていた中身を灰色で見せて失わせる（「逃した」）
+ * 入力は止めない（押すものも無い）。
  */
-export function SlotFind({ find }: { find: Find }) {
+export function SlotFind({ dig }: { dig: SlotDig }) {
+  const { find, missed } = dig;
   const amount = find.kind === "resource" ? find.amount : 1;
+
+  if (missed) {
+    return (
+      <motion.div
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.25, ease: "easeOut" }}
+        className="mt-1.5 flex items-center gap-1.5 pl-7 text-ink-3"
+        aria-live="polite"
+      >
+        <span className="tabular-nums text-base">+0</span>
+        <span className="text-xs">逃した…</span>
+        <span className="opacity-50">
+          <OreIcon color={findColor(find)} specimen={find.kind === "specimen"} className="h-4 w-4" />
+        </span>
+        <span className="text-xs line-through">
+          {findName(find)}
+          {find.kind === "resource" ? ` ${amount}` : ""}
+        </span>
+        {find.kind === "specimen" && <Stars count={findRarity(find)} />}
+      </motion.div>
+    );
+  }
+
   // 大きい数ほど文字を大きく（900 以上は大当たり扱い）
   const big = find.kind === "resource" && amount >= 900;
   const large = find.kind === "resource" && amount >= 600;
@@ -339,7 +372,7 @@ export function MinePanel({ mine }: { mine: MineView }) {
   return (
     <div className="prompt-card mb-3 p-3">
       <div className="flex items-center gap-3">
-        <Miner swinging={finds.length > 0} swingKey={finds.length} className="h-12 w-9" />
+        <Miner swinging={mine.swingCount > 0} swingKey={mine.swingCount} className="h-12 w-9" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-ink-3">
             <span>

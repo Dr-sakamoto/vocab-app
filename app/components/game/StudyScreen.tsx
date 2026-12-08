@@ -114,10 +114,9 @@ export default function StudyScreen({
                     {status.setSize} 正解
                   </>
                 ) : (
+                  /* 区切り無しで流れ続けるので、分母（10問）は出さない */
                   <>
-                    <span className="text-ink-1">{status.answered}</span>
-                    {" / "}
-                    {status.setSize} 回答
+                    <span className="text-ink-1">{status.answered}</span> 問
                   </>
                 )}
               </span>

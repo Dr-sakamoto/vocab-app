@@ -6,8 +6,7 @@ import TypingAnswerRow from "./TypingAnswerRow";
 import { QuizEntry } from "@/lib/types";
 import { getPromptPhrase } from "@/lib/vocab/phrase";
 import { getConfusable } from "@/lib/vocab";
-import { Find } from "@/lib/mining";
-import { SlotFind } from "./Mine";
+import { SlotDig, SlotFind } from "./Mine";
 
 export interface QuizSheetProps {
   entries: QuizEntry[];
@@ -27,7 +26,7 @@ export interface QuizSheetProps {
   /** 誤答に紛らわしい語を添えるか。結果発表でだけ true */
   showConfusables?: boolean;
   /** 設問ごとの採掘の当たり（正解したその場で掘ったもの）。石板の中に出す */
-  slotFinds?: Record<number, Find>;
+  slotFinds?: Record<number, SlotDig>;
 }
 
 /** いま見えている設問のうち、まだ確定していない最初の1問（答えるべき欄） */
@@ -93,6 +92,7 @@ export default function QuizSheet({
                 word={entry.item.target}
                 collocation={getPromptPhrase(entry.item)}
                 answered={entry.committed}
+                weak={entry.weak === true}
                 audioOnly={entry.audioOnly === true && entry.outcome === null}
               />
               <div className="mt-1.5">
@@ -112,7 +112,7 @@ export default function QuizSheet({
                   confusable={showConfusables ? getConfusable(entry.item.id) : null}
                 />
               </div>
-              {slotFinds?.[slot] && <SlotFind find={slotFinds[slot]} />}
+              {slotFinds?.[slot] && <SlotFind dig={slotFinds[slot]} />}
             </motion.li>
           );
         })}
