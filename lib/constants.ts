@@ -134,6 +134,7 @@ export const STORAGE_KEYS = {
   EXAM_DATE: "vocab-exam-date",
   DAILY_SETS: "vocab-daily-sets",
   DAILY_GOAL: "vocab-daily-goal",
+  MINING: "vocab-mining",
 } as const;
 
 export const BUTTON_CLASSES = {

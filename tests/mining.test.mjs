@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  SPECIMENS,
+  STRATA,
+  addSwings,
+  blockAt,
+  createMiningState,
+  digOne,
+  normalizeMiningState,
+  resolveSpecimen,
+  unlockedStrata,
+} from "../lib/mining.js";
+
+// 採掘は「抽選（坑道の中身）」と「射出（正解でツルハシの振りを積む）」を
+// ずらしている。中身が答え方で変わらないことと、保留の積み・消化を固定する。
+
+test("坑道の中身はシードと深さだけで決まる（先に抽選済み）", () => {
+  for (let depth = 0; depth < 200; depth += 1) {
+    assert.deepEqual(blockAt(42, depth), blockAt(42, depth));
+  }
+  const a = Array.from({ length: 50 }, (_, d) => JSON.stringify(blockAt(1, d)));
+  const b = Array.from({ length: 50 }, (_, d) => JSON.stringify(blockAt(2, d)));
+  assert.notDeepEqual(a, b, "シードが違えば坑道も違う");
+});
+
+test("正解で振りが保留に積まれ、掘るたびに1つ減って1ブロック進む", () => {
+  let state = addSwings(createMiningState(7), 3);
+  assert.equal(state.pendingSwings, 3);
+  for (let i = 0; i < 3; i += 1) {
+    const dug = digOne(state, 0);
+    assert.ok(dug);
+    state = dug.state;
+  }
+  assert.equal(state.pendingSwings, 0);
+  assert.equal(state.depth, 3);
+  assert.equal(digOne(state, 0), null, "保留が無ければ掘らない");
+});
+
+test("掘ったものは在庫に入る（資源は数、標本は種ごとの数）", () => {
+  let state = addSwings(createMiningState(123), 500);
+  let resources = 0;
+  let specimens = 0;
+  while (state.pendingSwings > 0) {
+    const dug = digOne(state, 0);
+    state = dug.state;
+    if (dug.find.kind === "resource") resources += 1;
+    else specimens += 1;
+  }
+  const stocked = Object.values(state.resources).reduce((a, b) => a + b, 0);
+  const owned = Object.values(state.specimens).reduce((a, b) => a + b, 0);
+  assert.equal(stocked, resources);
+  assert.equal(owned, specimens);
+  assert.ok(specimens > 0 && specimens < 100, `標本はまれに出る: ${specimens}`);
+});
+
+test("深い地層の標本は定着語数で岩盤が割れるまで出ない", () => {
+  assert.equal(unlockedStrata(0), 1);
+  assert.equal(unlockedStrata(STRATA[1].retainedRequired), 2);
+  assert.equal(unlockedStrata(1e9), STRATA.length);
+  for (let i = 0; i < 100; i += 1) {
+    const sp = resolveSpecimen(i / 100, 0, {});
+    assert.equal(sp.stratum, 0);
+  }
+});
+
+test("持っていない標本を優先し、全部持っていれば重複になる", () => {
+  const surface = SPECIMENS.filter((sp) => sp.stratum === 0);
+  const owned = Object.fromEntries(surface.slice(1).map((sp) => [sp.id, 1]));
+  assert.equal(resolveSpecimen(0.99, 0, owned).id, surface[0].id);
+  const all = Object.fromEntries(surface.map((sp) => [sp.id, 1]));
+  assert.equal(resolveSpecimen(0.5, 0, all).stratum, 0);
+});
+
+test("保存値の復元は壊れた値を捨てる", () => {
+  const restored = normalizeMiningState({
+    seed: 5,
+    depth: -3,
+    pendingSwings: "x",
+    resources: { iron: 4, bogus: 9 },
+    specimens: { quartz: 2, nope: 1 },
+  });
+  assert.equal(restored.seed, 5);
+  assert.equal(restored.depth, 0);
+  assert.equal(restored.pendingSwings, 0);
+  assert.equal(restored.resources.iron, 4);
+  assert.deepEqual(restored.specimens, { quartz: 2 });
+  assert.equal(typeof normalizeMiningState(null).seed, "number");
+});
+
+test("標本の id は重複しない", () => {
+  const ids = SPECIMENS.map((sp) => sp.id);
+  assert.equal(new Set(ids).size, ids.length);
+});

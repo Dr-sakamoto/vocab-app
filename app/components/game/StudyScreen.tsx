@@ -5,6 +5,7 @@ import InlineResult, { RetentionSummary } from "../InlineResult";
 import ModeTabs, { StudyMode } from "../ModeTabs";
 import QuizSheet, { QuizSheetProps } from "./QuizSheet";
 import WeeklyGoalBadge from "../WeeklyGoalBadge";
+import { MinePanel, MineStrip, MineView } from "./Mine";
 import { PlayEvaluation, PoolTier } from "@/lib/types";
 import { WeeklyGoalStatus } from "@/lib/weeklyGoal";
 import { schemeColor } from "@/lib/schemeColor";
@@ -34,6 +35,8 @@ export interface StudyScreenProps {
   sheet: QuizSheetProps;
   /** 全問確定して、まだ返ってきていない採点を待っている状態 */
   isGrading: boolean;
+  /** 採掘（出題中は保留ランプだけ、結果発表で保留を消化して掘る） */
+  mine: MineView;
   result: {
     evaluation: PlayEvaluation | null;
     unlockedThisRun: number;
@@ -73,6 +76,7 @@ export default function StudyScreen({
   status,
   sheet,
   isGrading,
+  mine,
   result,
   onOpenSettings,
 }: StudyScreenProps) {
@@ -187,6 +191,13 @@ export default function StudyScreen({
               style={{ width: `${status.progressPct}%` }}
             />
           </div>
+
+          {/* 出題中は保留ランプだけ。押せるものは置かない（掘るのは結果発表） */}
+          {phase === "quiz" && (
+            <div className="mt-1.5">
+              <MineStrip mine={mine} />
+            </div>
+          )}
         </header>
 
         <main className="mt-3 flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -204,6 +215,7 @@ export default function StudyScreen({
               goalJustReached={result.goalJustReached}
               todaySets={status.todaySets}
               dailyGoal={status.dailyGoal}
+              mine={<MinePanel mine={mine} />}
               answerSheet={
                 <QuizSheet
                   {...sheet}

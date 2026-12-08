@@ -96,6 +96,25 @@ import { collectPlayedDates, getWeeklyGoalStatus, WeeklyGoalStatus } from "@/lib
 import { WordStat, PlayEvaluation, SessionAnswer } from "@/lib/types";
 import storage from "@/lib/storage";
 import { StudyScreenProps } from "../components/game/StudyScreen";
+import { MineView } from "../components/game/Mine";
+import {
+  Find,
+  MiningState,
+  RESOURCE_ORES,
+  ResourceId,
+  SPECIMENS,
+  STRATA,
+  Specimen,
+  addSwings,
+  countCollected,
+  createMiningState,
+  digOne,
+  normalizeMiningState,
+  unlockedStrata,
+} from "@/lib/mining";
+
+/** 結果発表で保留の振りを1つ消化する間隔（ミリ秒）。短く刻んで数秒で終える */
+const DIG_INTERVAL_MS = 220;
 
 const APPROVED_ANSWERS_KEY = "vocab-approved-answers";
 const REJECTED_ANSWERS_KEY = "vocab-rejected-answers";
@@ -148,6 +167,13 @@ export interface ProgressProps {
   exam: (ExamPlan & { examDate: string }) | null;
   /** 直近8週の学習カレンダー（月曜始まり、古い週が先頭） */
   calendar: CalendarDay[][];
+  /** 鉱物図鑑と資源の在庫 */
+  mine: {
+    specimens: { specimen: Specimen; count: number; unlocked: boolean }[];
+    resources: { id: ResourceId; name: string; color: string; count: number }[];
+    depth: number;
+    collected: number;
+  };
 }
 
 interface QuizGameContextValue {
@@ -243,6 +269,14 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
    */
   const pendingPhaseRef = useRef<"quiz" | "result" | null>(null);
   const correctSoundRef = useRef<HTMLAudioElement | null>(null);
+
+  /**
+   * 採掘の状態（lib/mining.ts）。正解で保留に振りを積み、結果発表で消化する。
+   * 復元前は null（その間は積みも掘りもしない）。
+   */
+  const [mining, setMining] = useState<MiningState | null>(null);
+  /** この結果発表で掘り出したもの */
+  const [mineFinds, setMineFinds] = useState<Find[]>([]);
 
   const [dailyStreak, setDailyStreak] = useState<StreakState>(EMPTY_STREAK);
   const [dailyProgress, setDailyProgress] = useState<DailyProgressMap>(EMPTY_DAILY_PROGRESS);
@@ -490,6 +524,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         }
 
         setLapState(normalizeLapState(storage.get<unknown>(STORAGE_KEYS.LAP_ORDER, null)));
+        setMining(normalizeMiningState(storage.get<unknown>(STORAGE_KEYS.MINING, null)));
 
         // 単語進捗。旧ID `w${i}` で保存されたレコードは安定IDへ移行する
         const parsed = storage.get<unknown[] | null>(STORAGE_KEYS.PROGRESS, null);
@@ -591,6 +626,11 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     storage.set(STORAGE_KEYS.LAP_ORDER, lapState);
   }, [lapState]);
 
+  useEffect(() => {
+    if (!didLoadFromStorageRef.current || !mining) return;
+    storage.set(STORAGE_KEYS.MINING, mining);
+  }, [mining]);
+
   // ── 10問セットの締め（評価 + 統計反映 + プール解放）─────────────────────
   /**
    * 全問の採点が返ってから一度だけ走る。10問ぶんの正誤をまとめて
@@ -644,6 +684,10 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
 
     setSetAnswers(answers);
     setSetScore(score);
+
+    // 正解ぶんのツルハシの振りを保留に積む。掘るのは結果発表に着いてから
+    setMineFinds([]);
+    setMining((prev) => (prev ? addSwings(prev, score) : prev));
     setResultEvaluation(
       evaluatePlay({
         answers,
@@ -945,6 +989,27 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     syncAuto();
   }, [phase, syncAuto]);
 
+  /** 収録語全体の定着語数。採掘の岩盤（深い地層の解放）はこれで割れる */
+  const retainedAll = useMemo(() => countRetained(allIndices, stats), [allIndices, stats]);
+
+  // 結果発表に着いたら、保留の振りを1振りずつ消化して掘る。
+  // 出題画面へ戻れば止まり、残りは保留のまま次の結果発表へ持ち越す。
+  const digging = phase === "result" && (mining?.pendingSwings ?? 0) > 0;
+  useEffect(() => {
+    if (!digging) return;
+    // 更新関数の中で別の setState を呼ぶと StrictMode の二度呼びで鉱石が
+    // 二重に並ぶので、いまの状態から1振りぶんを計算して両方へ置く。
+    // mining が変わるたびに組み直されるので、1回の予約で掘るのは1振りだけ。
+    const timer = window.setTimeout(() => {
+      if (!mining) return;
+      const dug = digOne(mining, retainedAll);
+      if (!dug) return;
+      setMining(dug.state);
+      setMineFinds((finds) => [...finds, dug.find]);
+    }, DIG_INTERVAL_MS);
+    return () => window.clearTimeout(timer);
+  }, [digging, mining, retainedAll]);
+
   // 全ボタン共通のクリック音
   useClickSound();
 
@@ -999,6 +1064,21 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       totalWords: VOCAB_ITEMS.length,
       dailyGains,
       calendar: getActivityCalendar(dailyProgress, todayKey, 8),
+      mine: {
+        specimens: SPECIMENS.map((specimen) => ({
+          specimen,
+          count: mining?.specimens[specimen.id] ?? 0,
+          unlocked: specimen.stratum < unlockedStrata(countRetained(allIndices, stats)),
+        })),
+        resources: RESOURCE_ORES.map((ore) => ({
+          id: ore.id,
+          name: ore.name,
+          color: ore.color,
+          count: mining?.resources[ore.id] ?? 0,
+        })),
+        depth: mining?.depth ?? 0,
+        collected: mining ? countCollected(mining) : 0,
+      },
       exam: examDate
         ? {
             examDate,
@@ -1012,7 +1092,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           }
         : null,
     };
-  }, [allIndices, stats, dailyProgress, examDate]);
+  }, [allIndices, stats, dailyProgress, examDate, mining]);
   /**
    * 週次目標の進み具合。プレイ日の記録（playedDates）を足す前の分は、
    * 連続日数と日次の定着記録（セットを解き終えた日）から埋める。
@@ -1026,6 +1106,31 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     [dailyStreak, dailyProgress],
   );
   const todaySets = getTodaySets(dailySets, toDateKey(new Date()));
+
+  /**
+   * 採掘の表示。出題中はまだ保留に積んでいない（セットの締めで積む）ので、
+   * このセットで正解が返ったぶんを足して見せる——正解が返るたびにランプが
+   * 1つ点く。押すものも待ちも無いので、10問の流れは止めない。
+   */
+  const liveSwings =
+    phase === "quiz" ? entries.filter((entry) => entry.outcome?.correct).length : 0;
+  const mine = useMemo<MineView>(() => {
+    const state = mining ?? createMiningState(0);
+    const open = unlockedStrata(retainedAll);
+    const next = STRATA[open];
+    return {
+      depth: state.depth,
+      pendingSwings: state.pendingSwings + liveSwings,
+      digging,
+      finds: mineFinds,
+      collected: countCollected(state),
+      totalSpecimens: SPECIMENS.length,
+      stratumName: STRATA[open - 1].name,
+      nextStratum: next
+        ? { name: next.name, retainedRequired: next.retainedRequired, retained: retainedAll }
+        : null,
+    };
+  }, [mining, liveSwings, digging, mineFinds, retainedAll]);
   const setSize = entries.length || GAME.PLAY_LIMIT;
 
   /**
@@ -1109,6 +1214,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           registerInput,
         },
         isGrading: allCommitted && !allGraded,
+        mine,
         result: {
           evaluation: resultEvaluation,
           unlockedThisRun: lastUnlockCount,
@@ -1182,6 +1288,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       registerInput,
       allCommitted,
       allGraded,
+      mine,
       resultEvaluation,
       lastUnlockCount,
       retention,

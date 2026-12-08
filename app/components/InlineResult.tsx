@@ -47,6 +47,8 @@ interface InlineResultProps {
    * スクロール領域の下側に置く。全問正解なら何も渡らない。
    */
   answerSheet?: ReactNode;
+  /** 採掘パネル。保留の振りを消化して掘るところを、評価より先に見せる */
+  mine?: ReactNode;
   /**
    * 自動で次のセットへ流すか。読むべき誤答があるときは false にして、
    * 復習の途中で画面が切り替わらないようにする。
@@ -95,6 +97,7 @@ export default function InlineResult({
   unlockedThisRun,
   retention,
   answerSheet,
+  mine,
   autoContinue = true,
   setDurationMs = 0,
   todayStudyMs = 0,
@@ -235,6 +238,7 @@ export default function InlineResult({
             </div>
           )
         )}
+        {mine}
         <div className="prompt-card p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-baseline gap-2">
