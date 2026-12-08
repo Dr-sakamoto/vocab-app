@@ -26,33 +26,69 @@ export interface MineView {
 const MAX_LAMPS = 10;
 
 /**
- * 炭鉱夫のおっさん。digging のあいだだけツルハシを振る。
- * 色はトークン経由（currentColor と CSS 変数）で決める。
+ * 炭鉱夫のおっさん（ユーザーのラフ画を元にした絵）。
+ * 白いヘルメットに黄色いライト、黒いひげ、黄色いシャツに青いつなぎ、赤い長靴。
+ * ツルハシは肩に担いでいて、swinging のときだけ振り下ろす。
+ * キャラクターの服の色は絵の一部なのでテーマに依らず固定する。
  */
-function Miner({ swinging, swingKey }: { swinging: boolean; swingKey: number }) {
+function Miner({
+  swinging,
+  swingKey,
+  className = "h-8 w-8",
+}: {
+  swinging: boolean;
+  swingKey: number;
+  className?: string;
+}) {
   return (
-    <svg viewBox="0 0 32 32" className="h-8 w-8 shrink-0 text-ink-2" aria-hidden>
-      {/* ヘルメットとライト */}
-      <path d="M9 11a6 6 0 0 1 12 0z" fill="var(--accent)" />
-      <circle cx="15" cy="8.2" r="1.2" fill="var(--surface-1)" />
-      {/* 顔とひげ */}
-      <circle cx="15" cy="14" r="3.6" fill="currentColor" opacity="0.85" />
-      <path d="M12 15.5q3 2.6 6 0" stroke="var(--surface-0)" strokeWidth="1.2" fill="none" />
-      {/* 胴体 */}
-      <rect x="11" y="18" width="8" height="8" rx="2" fill="currentColor" opacity="0.6" />
-      <rect x="11.5" y="26" width="2.6" height="4" fill="currentColor" opacity="0.6" />
-      <rect x="15.9" y="26" width="2.6" height="4" fill="currentColor" opacity="0.6" />
-      {/* ツルハシ（肩を支点に振る） */}
+    <svg viewBox="0 0 40 60" className={`shrink-0 ${className}`} aria-hidden>
+      {/* ツルハシ（体の後ろ）。肩（右上）を支点に、振るときは前へ倒す */}
       <motion.g
         key={swingKey}
-        style={{ originX: "19px", originY: "20px" }}
-        initial={{ rotate: swinging ? -50 : 0 }}
+        style={{ originX: "29px", originY: "31px" }}
+        initial={{ rotate: swinging ? 70 : 0 }}
         animate={{ rotate: 0 }}
-        transition={{ duration: 0.18, ease: "easeIn" }}
+        transition={{ duration: 0.2, ease: "easeIn" }}
       >
-        <path d="M19 20l8-6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-        <path d="M24 10.5q4.5 1 4.8 6" stroke="var(--ink-3)" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+        <path d="M8 39L34 8" stroke="#a3192c" strokeWidth="2.2" strokeLinecap="round" />
+        <path
+          d="M28 4q8 1 9 14"
+          stroke="#7a7a7a"
+          strokeWidth="2.6"
+          fill="none"
+          strokeLinecap="round"
+        />
       </motion.g>
+      <g stroke="#111" strokeWidth="1.2" strokeLinejoin="round">
+        {/* 長靴と脚 */}
+        <rect x="13" y="47" width="5" height="8" fill="#3b6ea5" />
+        <rect x="21" y="47" width="5" height="8" fill="#3b6ea5" />
+        <path d="M11.5 55h7v3h-7z" fill="#a3192c" />
+        <path d="M20.5 55h7v3h-7z" fill="#a3192c" />
+        {/* シャツとつなぎ */}
+        <path d="M10 30q9.5-4 19 0v6H10z" fill="#f5e03b" />
+        <path d="M11 34h17v14H11z" fill="#3b6ea5" />
+        <path d="M13 30v5M26 30v5" stroke="#3b6ea5" strokeWidth="2.4" />
+        <circle cx="13.5" cy="34.5" r="0.9" fill="#e8b93a" strokeWidth="0.6" />
+        <circle cx="25.5" cy="34.5" r="0.9" fill="#e8b93a" strokeWidth="0.6" />
+        {/* 腕と手袋 */}
+        <path d="M10 31l-3 8" stroke="#f5e03b" strokeWidth="3.2" strokeLinecap="round" />
+        <path d="M29 31l2 9" stroke="#f5e03b" strokeWidth="3.2" strokeLinecap="round" />
+        <circle cx="7" cy="39.5" r="1.9" fill="#fff" />
+        <circle cx="31.3" cy="41" r="1.9" fill="#fff" />
+        {/* 顔 */}
+        <rect x="12" y="17" width="15" height="13" rx="3" fill="#f6c9a8" />
+        <circle cx="16" cy="21.5" r="0.9" fill="#111" stroke="none" />
+        <circle cx="23" cy="21.5" r="0.9" fill="#111" stroke="none" />
+        <path d="M18.6 21.5q1.8 0 1.8 3.2h-2.6z" fill="#ef9a72" strokeWidth="0.8" />
+        {/* ひげ */}
+        <path d="M14 26.5q5.5-3 11 0q-2.5 2-5.5 0.6q-3 1.4-5.5-0.6z" fill="#111" />
+        {/* ヘルメット */}
+        <path d="M11.5 16a8 8 0 0 1 16 0z" fill="#fff" />
+        <rect x="9.5" y="15.5" width="20" height="2.6" rx="1.3" fill="#fff" />
+        <rect x="11.5" y="13.6" width="16" height="2" fill="#8b8b8b" strokeWidth="0.8" />
+        <circle cx="19.5" cy="12" r="2" fill="#f5e03b" />
+      </g>
     </svg>
   );
 }
@@ -86,18 +122,32 @@ function SwingLamps({ count }: { count: number }) {
 }
 
 /**
- * 出題中に出す1行。押せるものは無く、何も止めない。
- * 正解が返るたびに保留ランプが1つ点くだけで、掘るのは結果発表に回す。
+ * 出題中の地上。空・草・土の断面に縦穴の口が開いていて、炭鉱夫がその縁に立つ。
+ * 下には答案（縦穴に積まれた岩盤）が続く（StudyScreen の .mine-shaft）。
+ * 押せるものは無く、何も止めない。正解が返るたびに保留ランプが1つ点くだけで、
+ * 掘るのは結果発表に回す。
  */
-export function MineStrip({ mine }: { mine: MineView }) {
+export function MineSurface({ mine }: { mine: MineView }) {
   return (
-    <div
-      className="flex items-center gap-2 text-xs text-ink-3"
-      aria-label="採掘"
-    >
-      <Miner swinging={false} swingKey={0} />
-      <span className="tabular-nums">地下 {mine.depth}m</span>
-      <SwingLamps count={mine.pendingSwings} />
+    <div className="mine-surface relative h-24 overflow-hidden" aria-label="採掘">
+      {/* 雲 */}
+      <span
+        className="absolute left-[30%] top-9 h-4 w-14 rounded-full"
+        style={{ backgroundColor: "var(--mine-cloud)" }}
+      />
+      <span
+        className="absolute left-[58%] top-2 h-3 w-10 rounded-full"
+        style={{ backgroundColor: "var(--mine-cloud)" }}
+      />
+      {/* 深さと保留ランプ。空の上なので地の色の札に載せて読ませる */}
+      <div className="absolute left-2 top-1.5 flex items-center gap-2 rounded-md bg-surface-1 px-2 py-1 text-[11px] text-ink-3">
+        <span className="tabular-nums text-ink-2">地下 {mine.depth}m</span>
+        <SwingLamps count={mine.pendingSwings} />
+      </div>
+      {/* 炭鉱夫は縦穴の縁（草の上）に立つ */}
+      <div className="absolute bottom-[20%] right-[10%]">
+        <Miner swinging={false} swingKey={0} className="h-[70px] w-[47px]" />
+      </div>
     </div>
   );
 }
@@ -121,7 +171,7 @@ export function MinePanel({ mine }: { mine: MineView }) {
   return (
     <div className="prompt-card mb-3 p-3">
       <div className="flex items-center gap-3">
-        <Miner swinging={mine.digging} swingKey={finds.length} />
+        <Miner swinging={mine.digging} swingKey={finds.length} className="h-12 w-9" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-ink-3">
             <span>

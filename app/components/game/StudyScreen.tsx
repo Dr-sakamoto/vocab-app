@@ -5,7 +5,7 @@ import InlineResult, { RetentionSummary } from "../InlineResult";
 import ModeTabs, { StudyMode } from "../ModeTabs";
 import QuizSheet, { QuizSheetProps } from "./QuizSheet";
 import WeeklyGoalBadge from "../WeeklyGoalBadge";
-import { MinePanel, MineStrip, MineView } from "./Mine";
+import { MinePanel, MineSurface, MineView } from "./Mine";
 import { PlayEvaluation, PoolTier } from "@/lib/types";
 import { WeeklyGoalStatus } from "@/lib/weeklyGoal";
 import { schemeColor } from "@/lib/schemeColor";
@@ -192,12 +192,6 @@ export default function StudyScreen({
             />
           </div>
 
-          {/* 出題中は保留ランプだけ。押せるものは置かない（掘るのは結果発表） */}
-          {phase === "quiz" && (
-            <div className="mt-1.5">
-              <MineStrip mine={mine} />
-            </div>
-          )}
         </header>
 
         <main className="mt-3 flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -233,30 +227,37 @@ export default function StudyScreen({
           ) : (
             /* 上詰め固定・スクロールなし。出題中に見えているのは窓の3問だけで、
                下の答え合わせが済み次第、窓が1つずつ前へ進む。打っているあいだ
-               答案が動かないので、次の設問を目で探し直す手間が要らない。 */
-            <div data-quiz-viewport className="min-h-0 flex-1 overflow-hidden">
-              <div className="w-full px-1 pt-2 pb-4">
-                <QuizSheet {...sheet} />
+               答案が動かないので、次の設問を目で探し直す手間が要らない。
+               出題中は答案を「縦穴に積まれた岩盤」として見せる（CLAUDE.md「採掘レイヤー」）。
+               地上（空・草・炭鉱夫）の下に土の壁が続き、設問1問が石板1枚。
+               押せるものは置かない（掘るのは結果発表）。 */
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg">
+              <MineSurface mine={mine} />
+              {/* 縦が詰まった画面では、この枠ごと回答中の欄まで送る（TypingAnswerRow の keepInView） */}
+              <div data-quiz-viewport className="min-h-0 flex-1 overflow-hidden">
+                <div className="mine-shaft min-h-full px-3 pt-2 pb-4">
+                  <QuizSheet {...sheet} />
 
-                {/* 全問打ち終えたのに採点が返っていないときだけ出る。
-                    押すものが無いので割り込みにはならない（待ちの説明）。 */}
-                {isGrading && (
-                  <div className="mt-4 flex items-center justify-center gap-2 text-xs text-ink-3">
-                    <span className="ios-spinner" aria-hidden="true">
-                      {Array.from({ length: 12 }).map((_, i) => (
-                        <span
-                          key={i}
-                          className="ios-spinner-bar"
-                          style={{
-                            transform: `rotate(${i * 30}deg)`,
-                            animationDelay: `${-((12 - i) % 12) / 12}s`,
-                          }}
-                        />
-                      ))}
-                    </span>
-                    採点中…
-                  </div>
-                )}
+                  {/* 全問打ち終えたのに採点が返っていないときだけ出る。
+                      押すものが無いので割り込みにはならない（待ちの説明）。 */}
+                  {isGrading && (
+                    <div className="mx-auto mt-4 flex w-fit items-center justify-center gap-2 rounded-md bg-surface-1 px-3 py-1 text-xs text-ink-3">
+                      <span className="ios-spinner" aria-hidden="true">
+                        {Array.from({ length: 12 }).map((_, i) => (
+                          <span
+                            key={i}
+                            className="ios-spinner-bar"
+                            style={{
+                              transform: `rotate(${i * 30}deg)`,
+                              animationDelay: `${-((12 - i) % 12) / 12}s`,
+                            }}
+                          />
+                        ))}
+                      </span>
+                      採点中…
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )}
