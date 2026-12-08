@@ -27,6 +27,8 @@ export interface QuestionCardProps {
    * いま正解すると報酬が上がることを見せる。
    */
   weak?: boolean;
+  /** 前に間違えた語（「取り返せ」）。苦手より優先して出す */
+  revenge?: boolean;
 }
 
 /**
@@ -50,6 +52,7 @@ export default function QuestionCard({
   answered = false,
   audioOnly = false,
   weak = false,
+  revenge = false,
 }: QuestionCardProps) {
   // 目的語まで含めて読み上げる。チャンクごと音で覚えるほうが、
   // 句動詞単体で覚えるより意味の想起が速い。
@@ -82,10 +85,16 @@ export default function QuestionCard({
         <span className="ml-2 whitespace-nowrap text-[11px] tracking-[0.16em] text-ink-3">
           {partOfSpeech}
         </span>
-        {weak && (
-          <span className="ml-2 inline-block whitespace-nowrap rounded border border-accent px-1.5 align-middle text-[11px] text-accent">
-            苦手
+        {revenge ? (
+          <span className="ml-2 inline-block whitespace-nowrap rounded bg-accent px-1.5 align-middle text-[11px] text-accent-ink">
+            取り返せ
           </span>
+        ) : (
+          weak && (
+            <span className="ml-2 inline-block whitespace-nowrap rounded border border-accent px-1.5 align-middle text-[11px] text-accent">
+              苦手
+            </span>
+          )
         )}
       </div>
       <button

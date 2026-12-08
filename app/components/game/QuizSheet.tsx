@@ -93,6 +93,7 @@ export default function QuizSheet({
                 collocation={getPromptPhrase(entry.item)}
                 answered={entry.committed}
                 weak={entry.weak === true}
+                revenge={entry.revenge === true}
                 audioOnly={entry.audioOnly === true && entry.outcome === null}
               />
               <div className="mt-1.5">

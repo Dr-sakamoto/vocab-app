@@ -20,6 +20,8 @@ export interface PickedQuestion {
   audioOnly?: boolean;
   /** 苦手な語か（採掘の配当が上がり、「苦手」のバッジを出す） */
   weak?: boolean;
+  /** 前に間違えた語か（「取り返せ」。正解すれば採掘の大当たり以上が確定） */
+  revenge?: boolean;
 }
 
 /**
@@ -66,7 +68,7 @@ export function useQuizSet({
   const startSet = useCallback((picked: PickedQuestion[]) => {
     // 飛んでいる採点が新しいセットの設問に紛れ込まないよう番号を進める
     requestIdsRef.current = picked.map((_, slot) => (requestIdsRef.current[slot] ?? 0) + 1);
-    const next = picked.map(({ poolIndex, item, audioOnly, weak }) => ({
+    const next = picked.map(({ poolIndex, item, audioOnly, weak, revenge }) => ({
       poolIndex,
       item,
       input: "",
@@ -74,6 +76,7 @@ export function useQuizSet({
       outcome: null,
       ...(audioOnly ? { audioOnly: true } : {}),
       ...(weak ? { weak: true } : {}),
+      ...(revenge ? { revenge: true } : {}),
     }));
     entriesRef.current = next;
     setEntries(next);
@@ -86,7 +89,7 @@ export function useQuizSet({
    */
   const appendSet = useCallback((picked: PickedQuestion[]) => {
     if (picked.length === 0) return;
-    const added = picked.map(({ poolIndex, item, audioOnly, weak }) => ({
+    const added = picked.map(({ poolIndex, item, audioOnly, weak, revenge }) => ({
       poolIndex,
       item,
       input: "",
@@ -94,6 +97,7 @@ export function useQuizSet({
       outcome: null,
       ...(audioOnly ? { audioOnly: true } : {}),
       ...(weak ? { weak: true } : {}),
+      ...(revenge ? { revenge: true } : {}),
     }));
     apply((prev) => [...prev, ...added]);
   }, [apply]);

@@ -162,3 +162,40 @@ test("苦手な語は数が上に寄る（幅は同じ）", () => {
   }
   assert.ok(weak > normal, `苦手 ${weak} / 通常 ${normal}`);
 });
+
+test("配当表：段ごとの確率どおりに出て、MAX は 1000 ちょうど", async () => {
+  const { PAYOUT_TIERS, payoutOf } = await import("../lib/mining.js");
+  const total = PAYOUT_TIERS.reduce((s, t) => s + t.chance, 0);
+  assert.ok(Math.abs(total - 1) < 1e-9);
+  const counts = {};
+  const N = 100000;
+  for (let i = 0; i < N; i += 1) {
+    const { tier, base } = payoutOf(i / N);
+    assert.ok(base >= tier.min && base <= tier.max, `${tier.id} ${base}`);
+    counts[tier.id] = (counts[tier.id] ?? 0) + 1;
+  }
+  for (const tier of PAYOUT_TIERS) {
+    assert.ok(Math.abs(counts[tier.id] / N - tier.chance) < 0.001, tier.id);
+  }
+  assert.equal(payoutOf(0.9999).base, AMOUNT_MAX);
+  assert.equal(payoutOf(0).base, 0);
+});
+
+test("取り返せ：間違えた語を覚え、次に正解すれば大当たり以上が確定する", async () => {
+  const { markRevenge, clearRevenge, REVENGE_LIMIT } = await import("../lib/mining.js");
+  let state = createMiningState(77);
+  state = markRevenge(state, "apple");
+  state = markRevenge(state, "apple");
+  assert.deepEqual(state.revenge, ["apple"]);
+  for (let d = 0; d < 300; d += 1) {
+    const f = peekAt(state, d, 0, false, true);
+    if (f.kind === "resource") {
+      assert.ok(["big", "huge", "max"].includes(f.tier), f.tier);
+      assert.ok(f.amount >= 700);
+    }
+  }
+  assert.deepEqual(clearRevenge(state, "apple").revenge, []);
+  for (let i = 0; i < REVENGE_LIMIT + 5; i += 1) state = markRevenge(state, `w${i}`);
+  assert.equal(state.revenge.length, REVENGE_LIMIT);
+  assert.deepEqual(normalizeMiningState({ seed: 1, revenge: ["a", 3, "a"] }).revenge, ["a"]);
+});

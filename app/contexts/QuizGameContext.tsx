@@ -107,7 +107,9 @@ import {
   Specimen,
   countCollected,
   createMiningState,
+  clearRevenge,
   digAt,
+  markRevenge,
   peekAt,
   reserveDepth,
   normalizeMiningState,
@@ -287,6 +289,19 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
    * 復元前は null（その間は積みも掘りもしない）。
    */
   const [mining, setMining] = useState<MiningState | null>(null);
+  /**
+   * 採掘の状態の鏡。問題を出した瞬間の深さの割り当てと、採点が返ったときの
+   * 掘削を同じ操作の中で続けて行うので、state の反映を待たずに読み書きする。
+   */
+  const miningRef = useRef<MiningState | null>(null);
+  useEffect(() => {
+    miningRef.current = mining;
+  }, [mining]);
+  const updateMining = useCallback((next: MiningState) => {
+    miningRef.current = next;
+    setMining(next);
+  }, []);
+
   /**
    * いまのセットで掘り出したもの。どの設問の正解で掘ったか（slot）も持ち、
    * その設問の石板に当たりを出す。前の端末操作から持ち越した振りは slot が null。
@@ -590,6 +605,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           audioOnly: audioOnly[slot],
           // 苦手な語（採掘の配当が上がる）。出した瞬間の定着レベルで決めて固定する
           weak: isWeakForMining(stats[poolIndex]),
+          // 前に間違えた語（「取り返せ」）。これも出した瞬間に決めて固定する
+          revenge: miningRef.current?.revenge.includes(VOCAB_ITEMS[poolIndex].id) === true,
         }));
       };
 
@@ -878,19 +895,6 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     };
   }, [phase, entries, windowStart, canAdvance, advanceWindow]);
 
-  /**
-   * 採掘の状態の鏡。問題を出した瞬間の深さの割り当てと、採点が返ったときの
-   * 掘削を同じ操作の中で続けて行うので、state の反映を待たずに読み書きする。
-   */
-  const miningRef = useRef<MiningState | null>(null);
-  useEffect(() => {
-    miningRef.current = mining;
-  }, [mining]);
-  const updateMining = useCallback((next: MiningState) => {
-    miningRef.current = next;
-    setMining(next);
-  }, []);
-
   /** 設問ごとに割り当てた坑道の深さ（スロットのレバーオン）。キーは `${setId}-${slot}` */
   const slotDepthRef = useRef<Map<string, number>>(new Map());
   /**
@@ -1117,12 +1121,20 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       if (depth === null || !current) return;
       processedSlotsRef.current.add(key);
       const weak = entry.weak === true;
+      const revenge = entry.revenge === true;
+      const wordKey = entry.item.id;
       if (entry.outcome.correct) {
-        const dug = digAt(current, depth, retainedAll, weak);
-        updateMining(dug.state);
+        const dug = digAt(current, depth, retainedAll, weak, revenge);
+        updateMining(clearRevenge(dug.state, wordKey));
         results.push({ slot, find: dug.find, missed: false });
       } else {
-        results.push({ slot, find: peekAt(current, depth, retainedAll, weak), missed: true });
+        // 外した語は「取り返せ」に積む（次に出たとき大当たり以上が確定）
+        updateMining(markRevenge(current, wordKey));
+        results.push({
+          slot,
+          find: peekAt(current, depth, retainedAll, weak, revenge),
+          missed: true,
+        });
       }
     });
     if (results.length === 0) return;

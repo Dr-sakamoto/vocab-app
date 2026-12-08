@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Find, RESOURCE_ORES, specimenRarity } from "@/lib/mining";
+import { Find, PAYOUT_TIERS, PayoutTierId, RESOURCE_ORES, specimenRarity } from "@/lib/mining";
 
 /** 画面に出す採掘の状態（QuizGameContext が組み立てる） */
 /** 設問1問ぶんの採掘結果。missed は不正解・無回答で逃したもの */
@@ -257,7 +257,16 @@ function LatestFind({ find }: { find: Find }) {
 }
 
 /** 0 から目標の数まで、短く数え上げる（数の大きさを目で追わせる） */
-function CountUp({ value, durationMs = 450 }: { value: number; durationMs?: number }) {
+function CountUp({
+  value,
+  durationMs = 450,
+  power = 3,
+}: {
+  value: number;
+  durationMs?: number;
+  /** 減速の強さ。大きいほど終わり際でゆっくり止まる */
+  power?: number;
+}) {
   const [shown, setShown] = useState(0);
   useEffect(() => {
     let frame = 0;
@@ -265,13 +274,34 @@ function CountUp({ value, durationMs = 450 }: { value: number; durationMs?: numb
     const tick = (now: number) => {
       const t = Math.min(1, (now - start) / durationMs);
       // 終わりに向けて減速する（最後の桁がゆっくり決まる）
-      setShown(Math.round(value * (1 - (1 - t) ** 3)));
+      setShown(Math.round(value * (1 - (1 - t) ** power)));
       if (t < 1) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [value, durationMs]);
+  }, [value, durationMs, power]);
   return <>{shown}</>;
+}
+
+/**
+ * 配当の段ごとの数え上げ。大きい段ほど長く回り、終わり際でゆっくり止まる
+ * （最後の桁が決まるまでを見せる）。入力は止めない。
+ */
+const TIER_COUNT: Record<PayoutTierId, { durationMs: number; power: number }> = {
+  small: { durationMs: 450, power: 3 },
+  mid: { durationMs: 700, power: 3 },
+  big: { durationMs: 1300, power: 4 },
+  huge: { durationMs: 1900, power: 5 },
+  max: { durationMs: 2600, power: 6 },
+};
+
+function tierLabel(tier: PayoutTierId): string {
+  return PAYOUT_TIERS.find((t) => t.id === tier)?.label ?? "";
+}
+
+function TierCountUp({ value, tier }: { value: number; tier: PayoutTierId }) {
+  const { durationMs, power } = TIER_COUNT[tier];
+  return <CountUp value={value} durationMs={durationMs} power={power} />;
 }
 
 /**
@@ -304,13 +334,18 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
           {find.kind === "resource" ? ` ${amount}` : ""}
         </span>
         {find.kind === "specimen" && <Stars count={findRarity(find)} />}
+        {find.kind === "resource" && tierLabel(find.tier) && (
+          <span className="text-[11px] line-through">{tierLabel(find.tier)}</span>
+        )}
       </motion.div>
     );
   }
 
-  // 大きい数ほど文字を大きく（900 以上は大当たり扱い）
-  const big = find.kind === "resource" && amount >= 900;
-  const large = find.kind === "resource" && amount >= 600;
+  // 配当の段で見せ方を変える（大当たり以上は段の名前を出し、文字を大きく）
+  const tier = find.kind === "resource" ? find.tier : null;
+  const label = tier ? tierLabel(tier) : "";
+  const big = tier === "huge" || tier === "max";
+  const large = tier === "big" || big;
   return (
     <motion.div
       initial={{ opacity: 0, y: 6, scale: 0.8 }}
@@ -330,7 +365,7 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
           <Stars count={findRarity(find)} />
           {find.kind === "resource" && (
             <span className="tabular-nums text-sm text-ink-2">
-              +<CountUp value={amount} />
+              +<TierCountUp value={amount} tier={find.tier} />
             </span>
           )}
         </>
@@ -342,9 +377,21 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
               big ? "text-2xl text-positive" : large ? "text-xl text-ink-1" : "text-base text-ink-1"
             }`}
           >
-            +<CountUp value={amount} />
+            +{find.kind === "resource" ? <TierCountUp value={amount} tier={find.tier} /> : amount}
           </span>
         </>
+      )}
+      {label && (
+        <motion.span
+          initial={{ opacity: 0, scale: 0.6 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.25, ease: "easeOut" }}
+          className={`rounded px-1.5 text-[11px] ${
+            big ? "bg-positive text-accent-ink" : "border border-positive text-positive"
+          }`}
+        >
+          {label}
+        </motion.span>
       )}
     </motion.div>
   );

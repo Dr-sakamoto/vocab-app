@@ -45,14 +45,67 @@ export const RESOURCE_ORES: ResourceOre[] = [
 /** 1振りで出る資源の数の上限。幅は最初から最後まで変わらない */
 export const AMOUNT_MAX = 1000;
 
+export type PayoutTierId = "small" | "mid" | "big" | "huge" | "max";
+
+export interface PayoutTier {
+  id: PayoutTierId;
+  /** 石板に出す名前（小・中は出さない） */
+  label: string;
+  /** この段に当たる確率 */
+  chance: number;
+  /** 下限 0 のときの数の幅（両端を含む） */
+  min: number;
+  max: number;
+}
+
 /**
- * 1振りで出る数。amountFloor（強化で上がる下限）から AMOUNT_MAX までを一様に振る。
- * 中央値の付近に寄せず、0 に近い外れも 1000 に近い大当たりも同じだけ起きる。
- * roll は坑道に先に埋まっている値（blockAt）なので、下限が上がっても抽選の順序は変わらない。
+ * 配当表。数は 0〜1000 の幅のまま、段ごとに当たる確率を決める。
+ * 小さい数がほとんどで、まれに大きく跳ねる（毎問の結果に振れ幅を出す）。
+ * 1000 ちょうどは MAX として別枠にする。
+ */
+export const PAYOUT_TIERS: PayoutTier[] = [
+  { id: "small", label: "", chance: 0.5, min: 0, max: 299 },
+  { id: "mid", label: "", chance: 0.3, min: 300, max: 699 },
+  { id: "big", label: "大当たり", chance: 0.14, min: 700, max: 949 },
+  { id: "huge", label: "特大", chance: 0.05, min: 950, max: 999 },
+  { id: "max", label: "MAX", chance: 0.01, min: AMOUNT_MAX, max: AMOUNT_MAX },
+];
+
+/** 「取り返せ」の語は大当たり以上が確定する。抽選値をこの位置から上へ寄せる */
+export const REVENGE_MIN_ROLL = PAYOUT_TIERS.slice(0, 2).reduce((sum, t) => sum + t.chance, 0);
+
+/** 抽選値 [0,1) → 配当表の段と、下限 0 のときの数 */
+export function payoutOf(roll: number): { tier: PayoutTier; base: number } {
+  let rest = Math.max(0, Math.min(0.999999, roll));
+  for (const tier of PAYOUT_TIERS) {
+    if (rest < tier.chance) {
+      const within = rest / tier.chance;
+      const base = tier.min + Math.min(tier.max - tier.min, Math.floor(within * (tier.max - tier.min + 1)));
+      return { tier, base };
+    }
+    rest -= tier.chance;
+  }
+  const last = PAYOUT_TIERS[PAYOUT_TIERS.length - 1];
+  return { tier: last, base: last.max };
+}
+
+/**
+ * 1振りで出る数。配当表で 0〜1000 の数を決め、amountFloor（強化で上がる下限）から
+ * AMOUNT_MAX までの幅へ縮める。下限が上がっても段の確率と順序は変わらず、上限も変わらない。
+ * roll は坑道に先に埋まっている値（blockAt）。
  */
 export function rollAmount(roll: number, amountFloor: number): number {
   const floor = clampFloor(amountFloor);
-  return floor + Math.min(AMOUNT_MAX - floor, Math.floor(roll * (AMOUNT_MAX - floor + 1)));
+  const { base } = payoutOf(roll);
+  return floor + Math.round((base * (AMOUNT_MAX - floor)) / AMOUNT_MAX);
+}
+
+/** 苦手な語・取り返せの上乗せを抽選値に掛ける */
+function boostRoll(seed: number, depth: number, weak: boolean, revenge: boolean): number {
+  const roll = weak
+    ? Math.max(hash01(seed, depth, 3), hash01(seed, depth, 5))
+    : hash01(seed, depth, 3);
+  return revenge ? REVENGE_MIN_ROLL + roll * (1 - REVENGE_MIN_ROLL) : roll;
 }
 
 function clampFloor(value: number): number {
@@ -184,11 +237,19 @@ export interface MiningState {
   resources: Record<ResourceId, number>;
   /** 標本鉱物の所持数（id → 個数） */
   specimens: Record<string, number>;
+  /**
+   * 前に間違えた語（「取り返せ」）。次に出たとき正解すれば大当たり以上が確定する。
+   * 正解すると外れる。古いものから捨てる（REVENGE_LIMIT）
+   */
+  revenge: string[];
 }
+
+/** 「取り返せ」を覚えておく語数の上限 */
+export const REVENGE_LIMIT = 300;
 
 export type Find =
   /** isNew：その資源を初めて手に入れた */
-  | { kind: "resource"; ore: ResourceOre; amount: number; isNew: boolean }
+  | { kind: "resource"; ore: ResourceOre; amount: number; tier: PayoutTierId; isNew: boolean }
   | { kind: "specimen"; specimen: Specimen; isNew: boolean };
 
 /**
@@ -213,6 +274,7 @@ export function createMiningState(seed: number = randomSeed()): MiningState {
     discovered: [],
     resources: emptyResources(),
     specimens: {},
+    revenge: [],
   };
 }
 
@@ -253,7 +315,24 @@ export function normalizeMiningState(raw: unknown): MiningState {
     ).map((ore) => ore.id),
     resources,
     specimens,
+    revenge: Array.isArray(r.revenge)
+      ? [...new Set((r.revenge as unknown[]).filter((k): k is string => typeof k === "string"))].slice(
+          -REVENGE_LIMIT,
+        )
+      : [],
   };
+}
+
+/** 間違えた語を「取り返せ」に積む */
+export function markRevenge(state: MiningState, key: string): MiningState {
+  if (state.revenge.includes(key)) return state;
+  return { ...state, revenge: [...state.revenge, key].slice(-REVENGE_LIMIT) };
+}
+
+/** 正解した語を「取り返せ」から外す */
+export function clearRevenge(state: MiningState, key: string): MiningState {
+  if (!state.revenge.includes(key)) return state;
+  return { ...state, revenge: state.revenge.filter((k) => k !== key) };
 }
 
 /** 32bit 整数ハッシュ（シード×深さ×用途 → [0,1)）。抽選を先に固定するためのもの */
@@ -275,7 +354,7 @@ export type Block =
  * その深さのブロックの中身。答え方に依らず、シードと深さ（と苦手ボーナスの有無）だけで決まる。
  * 深さは問題が出た瞬間に割り当てる（スロットのレバーオン）ので、抽選はそこで済んでいる。
  */
-export function blockAt(seed: number, depth: number, weak = false): Block {
+export function blockAt(seed: number, depth: number, weak = false, revenge = false): Block {
   const specimenRate = weak ? SPECIMEN_RATE * WEAK_SPECIMEN_MULTIPLIER : SPECIMEN_RATE;
   if (hash01(seed, depth, 0) < specimenRate) {
     return { kind: "specimen", roll: hash01(seed, depth, 1) };
@@ -290,10 +369,7 @@ export function blockAt(seed: number, depth: number, weak = false): Block {
       break;
     }
   }
-  const amountRoll = weak
-    ? Math.max(hash01(seed, depth, 3), hash01(seed, depth, 5))
-    : hash01(seed, depth, 3);
-  return { kind: "resource", ore, amountRoll };
+  return { kind: "resource", ore, amountRoll: boostRoll(seed, depth, weak, revenge) };
 }
 
 /** 定着語数で岩盤が割れている地層の数（1〜STRATA.length） */
@@ -347,7 +423,13 @@ export function digOne(
     if (isNew) next.discovered = [...state.discovered, block.ore.id];
     return {
       state: next,
-      find: { kind: "resource", ore: block.ore, amount, isNew },
+      find: {
+        kind: "resource",
+        ore: block.ore,
+        amount,
+        tier: payoutOf(block.amountRoll).tier.id,
+        isNew,
+      },
     };
   }
   const specimen = resolveSpecimen(block.roll, retained, state.specimens);
@@ -370,13 +452,15 @@ export function peekAt(
   depth: number,
   retained: number,
   weak = false,
+  revenge = false,
 ): Find {
-  const block = blockAt(state.seed, depth, weak);
+  const block = blockAt(state.seed, depth, weak, revenge);
   if (block.kind === "resource") {
     return {
       kind: "resource",
       ore: block.ore,
       amount: rollAmount(block.amountRoll, state.amountFloor),
+      tier: payoutOf(block.amountRoll).tier.id,
       isNew: !state.discovered.includes(block.ore.id),
     };
   }
@@ -390,8 +474,9 @@ export function digAt(
   depth: number,
   retained: number,
   weak = false,
+  revenge = false,
 ): { state: MiningState; find: Find } {
-  const find = peekAt(state, depth, retained, weak);
+  const find = peekAt(state, depth, retained, weak, revenge);
   const next: MiningState = { ...state };
   if (find.kind === "resource") {
     next.resources = {

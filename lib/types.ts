@@ -115,6 +115,8 @@ export interface QuizEntry {
   audioOnly?: boolean;
   /** 苦手な語か（定着 Lv.1〜2）。出した瞬間に決めて固定する。採掘の配当が上がる */
   weak?: boolean;
+  /** 前に間違えた語か（「取り返せ」）。出した瞬間に決めて固定する。正解すれば大当たり以上が確定 */
+  revenge?: boolean;
   /** 回答欄に初めてカーソルが入った時刻（epoch ミリ秒）。想起時間の起点 */
   shownAt?: number;
   /**
