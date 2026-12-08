@@ -28,7 +28,7 @@ const MAX_LAMPS = 10;
 /**
  * 炭鉱夫のおっさん（ユーザーのラフ画を元にした絵）。
  * 白いヘルメットに黄色いライト、黒いひげ、黄色いシャツに青いつなぎ、赤い長靴。
- * ツルハシは肩に担いでいて、swinging のときだけ振り下ろす。
+ * ツルハシは肩に担いでいて、swinging のとき（swingKey が変わるたび）に一度振りかぶって振り下ろす。
  * キャラクターの服の色は絵の一部なのでテーマに依らず固定する。
  */
 function Miner({
@@ -46,9 +46,9 @@ function Miner({
       <motion.g
         key={swingKey}
         style={{ originX: "29px", originY: "31px" }}
-        initial={{ rotate: swinging ? 70 : 0 }}
-        animate={{ rotate: 0 }}
-        transition={{ duration: 0.2, ease: "easeIn" }}
+        initial={{ rotate: 0 }}
+        animate={swinging ? { rotate: [0, -35, 80, 0] } : { rotate: 0 }}
+        transition={{ duration: 0.38, times: [0, 0.35, 0.65, 1], ease: "easeInOut" }}
       >
         <path d="M8 39L34 8" stroke="#a3192c" strokeWidth="2.2" strokeLinecap="round" />
         <path
@@ -124,10 +124,12 @@ function SwingLamps({ count }: { count: number }) {
 /**
  * 出題中の地上。空・草・土の断面に縦穴の口が開いていて、炭鉱夫がその縁に立つ。
  * 下には答案（縦穴に積まれた岩盤）が続く（StudyScreen の .mine-shaft）。
- * 押せるものは無く、何も止めない。正解が返るたびに保留ランプが1つ点くだけで、
- * 掘るのは結果発表に回す。
+ * 押せるものは無く、何も止めない。正解が返るたびに炭鉱夫がその場で1振り掘り、
+ * 当たり（初めてなら「〇〇を手に入れた！ ★★」、2個目以降は「+15」）が空に出る。
+ * 演出中に次の正解が返ったぶんだけが保留ランプに溜まる。
  */
 export function MineSurface({ mine }: { mine: MineView }) {
+  const latest = mine.finds[mine.finds.length - 1];
   return (
     <div className="mine-surface relative h-24 overflow-hidden" aria-label="採掘">
       {/* 雲 */}
@@ -144,9 +146,20 @@ export function MineSurface({ mine }: { mine: MineView }) {
         <span className="tabular-nums text-ink-2">地下 {mine.depth}m</span>
         <SwingLamps count={mine.pendingSwings} />
       </div>
-      {/* 炭鉱夫は縦穴の縁（草の上）に立つ */}
+      {/* 掘り当てたもの。空の上なので地の色の札に載せて読ませる。
+          押すものではなく、入力も止めない */}
+      <div className="pointer-events-none absolute left-2 top-9 right-[26%]">
+        <AnimatePresence mode="wait" initial={false}>
+          {latest && <LatestFind key={mine.finds.length} find={latest} compact />}
+        </AnimatePresence>
+      </div>
+      {/* 炭鉱夫は縦穴の縁（草の上）に立ち、正解が返るたびにその場で1振り掘る */}
       <div className="absolute bottom-[20%] right-[10%]">
-        <Miner swinging={false} swingKey={0} className="h-[70px] w-[47px]" />
+        <Miner
+          swinging={mine.finds.length > 0}
+          swingKey={mine.finds.length}
+          className="h-[70px] w-[47px]"
+        />
       </div>
     </div>
   );
@@ -207,11 +220,37 @@ function findRarity(f: Find): number {
  * - 2個目以降：アイコンと「+15」だけを短く出す
  * - 鉱脈（資源が3倍）は「鉱脈！」を添える
  */
-function LatestFind({ find, index }: { find: Find; index: number }) {
+function LatestFind({ find, compact = false }: { find: Find; compact?: boolean }) {
+  if (compact) {
+    const bonanza = find.kind === "resource" && find.bonanza;
+    return (
+      <motion.div
+        initial={{ opacity: 0, y: 8, scale: find.isNew || bonanza ? 0.6 : 0.9 }}
+        animate={{ opacity: 1, y: 0, scale: find.isNew || bonanza ? [0.6, 1.12, 1] : 1 }}
+        exit={{ opacity: 0, y: -6 }}
+        transition={{ duration: find.isNew || bonanza ? 0.4 : 0.18, ease: "easeOut" }}
+        className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-surface-1 px-2 py-1 text-xs"
+      >
+        <OreIcon color={findColor(find)} specimen={find.kind === "specimen"} className="h-5 w-5" />
+        {find.isNew ? (
+          <>
+            <span className="truncate text-ink-1">{findName(find)}を手に入れた！</span>
+            <Stars count={findRarity(find)} />
+          </>
+        ) : (
+          <>
+            <span className={`tabular-nums text-sm ${bonanza ? "text-positive" : "text-ink-1"}`}>
+              +{find.kind === "resource" ? find.amount : 1}
+            </span>
+            {bonanza && <span className="text-positive">鉱脈！</span>}
+          </>
+        )}
+      </motion.div>
+    );
+  }
   if (find.isNew) {
     return (
       <motion.div
-        key={index}
         initial={{ opacity: 0, scale: 0.6 }}
         animate={{ opacity: 1, scale: [0.6, 1.12, 1] }}
         exit={{ opacity: 0, y: -8 }}
@@ -237,7 +276,6 @@ function LatestFind({ find, index }: { find: Find; index: number }) {
   const bonanza = find.kind === "resource" && find.bonanza;
   return (
     <motion.div
-      key={index}
       initial={{ opacity: 0, y: 10, scale: bonanza ? 0.7 : 0.9 }}
       animate={{ opacity: 1, y: 0, scale: bonanza ? [0.7, 1.2, 1] : 1 }}
       exit={{ opacity: 0, y: -10 }}
@@ -254,8 +292,8 @@ function LatestFind({ find, index }: { find: Find; index: number }) {
 }
 
 /**
- * 結果発表の採掘パネル。保留した振りをおっさんが1振りずつ消化して掘り進み、
- * 1振りごとに当たり（初めてなら「〇〇を手に入れた！ ★★」、2個目以降は
+ * 結果発表の採掘パネル。このセットで掘ったものの合計を見せる。保留が残って
+ * いれば（演出中に正解が重なったぶん）ここで続きを1振りずつ掘り、1振りごとに当たり（初めてなら「〇〇を手に入れた！ ★★」、2個目以降は
  * アイコンと「+15」）が出る。中身は坑道に先に埋まっていて、振りはそれを
  * 開けていくだけ（lib/mining.ts）。下には、このセットで掘った資源の合計が積み上がる。
  */
@@ -275,7 +313,7 @@ export function MinePanel({ mine }: { mine: MineView }) {
   return (
     <div className="prompt-card mb-3 p-3">
       <div className="flex items-center gap-3">
-        <Miner swinging={mine.digging} swingKey={finds.length} className="h-12 w-9" />
+        <Miner swinging={finds.length > 0} swingKey={finds.length} className="h-12 w-9" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-ink-3">
             <span>
@@ -287,7 +325,7 @@ export function MinePanel({ mine }: { mine: MineView }) {
           <div className="mt-1 min-h-[3.25rem]">
             <AnimatePresence mode="wait" initial={false}>
               {latest ? (
-                <LatestFind key={finds.length} find={latest} index={finds.length} />
+                <LatestFind key={finds.length} find={latest} />
               ) : (
                 <motion.div
                   key="idle"
@@ -295,7 +333,7 @@ export function MinePanel({ mine }: { mine: MineView }) {
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                 >
-                  {mine.pendingSwings > 0 ? "掘り始める…" : "正解するとツルハシの振りが溜まる"}
+                  {mine.pendingSwings > 0 ? "掘り始める…" : "正解するとその場で1振り掘る"}
                 </motion.div>
               )}
             </AnimatePresence>

@@ -114,8 +114,9 @@ import {
 } from "@/lib/mining";
 
 /**
- * 結果発表で保留の振りを1つ消化する間隔（ミリ秒）。ふだんは短く刻み、
- * 初めての鉱石（「〇〇を手に入れた！」）や鉱脈が出た直後だけ、見せるぶん間を取る。
+ * 1振りぶんの演出の長さ（ミリ秒）。次の振りはこれが終わってから。
+ * ふだんは短く、初めての鉱石（「〇〇を手に入れた！」）や鉱脈が出た直後だけ
+ * 見せるぶん間を取る。演出中に次の正解が返ったぶんだけが保留に溜まる。
  */
 const DIG_INTERVAL_MS = 420;
 const DIG_HIGHLIGHT_MS = 1400;
@@ -279,8 +280,11 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
    * 復元前は null（その間は積みも掘りもしない）。
    */
   const [mining, setMining] = useState<MiningState | null>(null);
-  /** この結果発表で掘り出したもの */
-  const [mineFinds, setMineFinds] = useState<Find[]>([]);
+  /** いまのセットで掘り出したもの。セットが変われば（setId で）空として扱う */
+  const [mineLog, setMineLog] = useState<{ setId: number; finds: Find[] }>({
+    setId: -1,
+    finds: [],
+  });
 
   const [dailyStreak, setDailyStreak] = useState<StreakState>(EMPTY_STREAK);
   const [dailyProgress, setDailyProgress] = useState<DailyProgressMap>(EMPTY_DAILY_PROGRESS);
@@ -689,9 +693,6 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     setSetAnswers(answers);
     setSetScore(score);
 
-    // 正解ぶんのツルハシの振りを保留に積む。掘るのは結果発表に着いてから
-    setMineFinds([]);
-    setMining((prev) => (prev ? addSwings(prev, score) : prev));
     setResultEvaluation(
       evaluatePlay({
         answers,
@@ -996,9 +997,32 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
   /** 収録語全体の定着語数。採掘の岩盤（深い地層の解放）はこれで割れる */
   const retainedAll = useMemo(() => countRetained(allIndices, stats), [allIndices, stats]);
 
-  // 結果発表に着いたら、保留の振りを1振りずつ消化して掘る。
-  // 出題画面へ戻れば止まり、残りは保留のまま次の結果発表へ持ち越す。
-  const digging = phase === "result" && (mining?.pendingSwings ?? 0) > 0;
+  // 正解が返ったらその場で1振りぶんを保留に積む（同じ設問は1度だけ）。
+  // ふつうは積んだそばから下の副作用が掘るので、保留は演出中に次の正解が
+  // 返ったときにしか溜まらない。
+  const creditedSlotsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!mining) return;
+    let earned = 0;
+    entries.forEach((entry, slot) => {
+      if (!entry.outcome?.correct) return;
+      const key = `${setId}-${slot}`;
+      if (creditedSlotsRef.current.has(key)) return;
+      creditedSlotsRef.current.add(key);
+      earned += 1;
+    });
+    if (earned > 0) setMining((prev) => (prev ? addSwings(prev, earned) : prev));
+  }, [entries, setId, mining]);
+
+  const mineFinds = useMemo(
+    () => (mineLog.setId === setId ? mineLog.finds : []),
+    [mineLog, setId],
+  );
+
+  // 保留があれば1振りずつ掘る。出題中も結果発表もその場で掘る（解き終わり次第）。
+  // 前の振りの演出が終わるまでは次を振らない。
+  const lastDigAtRef = useRef<number>(0);
+  const digging = mode === "test" && (mining?.pendingSwings ?? 0) > 0;
   useEffect(() => {
     if (!digging) return;
     // 更新関数の中で別の setState を呼ぶと StrictMode の二度呼びで鉱石が
@@ -1007,15 +1031,24 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     const last = mineFinds[mineFinds.length - 1];
     const highlight =
       last !== undefined && (last.isNew || (last.kind === "resource" && last.bonanza));
+    const wait = Math.max(
+      0,
+      lastDigAtRef.current + (highlight ? DIG_HIGHLIGHT_MS : DIG_INTERVAL_MS) - Date.now(),
+    );
     const timer = window.setTimeout(() => {
       if (!mining) return;
       const dug = digOne(mining, retainedAll);
       if (!dug) return;
+      lastDigAtRef.current = Date.now();
       setMining(dug.state);
-      setMineFinds((finds) => [...finds, dug.find]);
-    }, highlight ? DIG_HIGHLIGHT_MS : DIG_INTERVAL_MS);
+      setMineLog((prev) =>
+        prev.setId === setId
+          ? { setId, finds: [...prev.finds, dug.find] }
+          : { setId, finds: [dug.find] },
+      );
+    }, wait);
     return () => window.clearTimeout(timer);
-  }, [digging, mining, mineFinds, retainedAll]);
+  }, [digging, mining, mineFinds, retainedAll, setId]);
 
   // 全ボタン共通のクリック音
   useClickSound();
@@ -1114,20 +1147,14 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
   );
   const todaySets = getTodaySets(dailySets, toDateKey(new Date()));
 
-  /**
-   * 採掘の表示。出題中はまだ保留に積んでいない（セットの締めで積む）ので、
-   * このセットで正解が返ったぶんを足して見せる——正解が返るたびにランプが
-   * 1つ点く。押すものも待ちも無いので、10問の流れは止めない。
-   */
-  const liveSwings =
-    phase === "quiz" ? entries.filter((entry) => entry.outcome?.correct).length : 0;
+  /** 採掘の表示。正解が返るたびにその場で掘る（押すものも待ちも無い） */
   const mine = useMemo<MineView>(() => {
     const state = mining ?? createMiningState(0);
     const open = unlockedStrata(retainedAll);
     const next = STRATA[open];
     return {
       depth: state.depth,
-      pendingSwings: state.pendingSwings + liveSwings,
+      pendingSwings: state.pendingSwings,
       digging,
       finds: mineFinds,
       collected: countCollected(state),
@@ -1137,7 +1164,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         ? { name: next.name, retainedRequired: next.retainedRequired, retained: retainedAll }
         : null,
     };
-  }, [mining, liveSwings, digging, mineFinds, retainedAll]);
+  }, [mining, digging, mineFinds, retainedAll]);
   const setSize = entries.length || GAME.PLAY_LIMIT;
 
   /**
