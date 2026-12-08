@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  AMOUNT_MAX,
   SPECIMENS,
+  rollAmount,
   STRATA,
   addSwings,
   blockAt,
@@ -94,18 +96,31 @@ test("標本の id は重複しない", () => {
   assert.equal(new Set(ids).size, ids.length);
 });
 
-test("資源は1振りでまとまった数が出て、初めての1回だけ isNew になる", () => {
-  let state = addSwings(createMiningState(321), 300);
+test("資源は1振りで1種類、数は 0〜1000 の幅で振れ、初めての1回だけ isNew", () => {
+  let state = addSwings(createMiningState(321), 400);
   const seen = new Set();
+  const amounts = [];
   while (state.pendingSwings > 0) {
     const { state: next, find } = digOne(state, 0);
     if (find.kind === "resource") {
-      const [min, max] = find.ore.amount;
-      const cap = find.bonanza ? max * 3 : max;
-      assert.ok(find.amount >= min && find.amount <= cap, `${find.ore.id} ${find.amount}`);
+      assert.ok(find.amount >= 0 && find.amount <= AMOUNT_MAX, `${find.amount}`);
+      amounts.push(find.amount);
       assert.equal(find.isNew, !seen.has(find.ore.id));
       seen.add(find.ore.id);
     }
     state = next;
+  }
+  // 中央値の付近に寄らず、両端まで出る
+  assert.ok(Math.min(...amounts) < 100, `最小 ${Math.min(...amounts)}`);
+  assert.ok(Math.max(...amounts) > 900, `最大 ${Math.max(...amounts)}`);
+});
+
+test("強化で下限が上がると、同じ抽選値でも数が下限以上になる（上限は変わらない）", () => {
+  assert.equal(rollAmount(0, 0), 0);
+  assert.equal(rollAmount(0.9999, 0), AMOUNT_MAX);
+  assert.equal(rollAmount(0, 300), 300);
+  assert.equal(rollAmount(0.9999, 300), AMOUNT_MAX);
+  for (let r = 0; r < 1; r += 0.01) {
+    assert.ok(rollAmount(r, 300) >= rollAmount(r, 0));
   }
 });

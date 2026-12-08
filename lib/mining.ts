@@ -10,8 +10,8 @@
  *     中身が出る。消化し切らずに次のセットへ進めば、残りは保留に持ち越す。
  *
  * 出てくるものは2系統：
- *   - 資源鉱石（石炭・鉄・銅・銀・金）：1振りでまとまった数（+15 など）が出て、
- *     数が積み上がる。まれに鉱脈（個数3倍）に当たる。
+ *   - 資源鉱石（石炭・鉄・銅・銀・金）：1振りで1種類、数は 0〜1000 の広い幅で
+ *     振れる（下限は強化で上がる）。数が積み上がる。
  *     使い道（経済）は保留中で、いまは貯めるだけ。
  *   - 標本鉱物（実在の鉱物 50 種）：図鑑のコンプリート用。
  *     地層ごとに分かれ、深い地層は「定着語数」で岩盤が割れるまで出てこない。
@@ -25,28 +25,39 @@ export interface ResourceOre {
   name: string;
   /** 出現の重み（資源鉱石どうしの相対値） */
   weight: number;
-  /** 1振りで出る個数の幅（両端を含む） */
-  amount: [number, number];
   /** レア度（星の数 1〜5） */
   rarity: number;
   color: string;
 }
 
 /**
- * インフラ鉱石。1振りでまとまった数が出る（+15 のように数で手応えを出す）。
- * 珍しいものほど出にくく、出る数も少ない。
+ * インフラ鉱石。1振りで出るのは1種類で、数は種類に依らず AMOUNT_MAX までの
+ * 広い幅で振れる（毎問の手応えを数の振れ幅で出す）。種類の珍しさは出やすさだけで決める。
  */
 export const RESOURCE_ORES: ResourceOre[] = [
-  { id: "coal", name: "石炭", weight: 45, amount: [8, 30], rarity: 1, color: "#6b6b70" },
-  { id: "iron", name: "鉄鉱石", weight: 30, amount: [5, 20], rarity: 1, color: "#b5694a" },
-  { id: "copper", name: "銅鉱石", weight: 17, amount: [3, 12], rarity: 2, color: "#d08a4e" },
-  { id: "silver", name: "銀鉱石", weight: 6, amount: [1, 6], rarity: 3, color: "#c9cfd6" },
-  { id: "gold", name: "金鉱石", weight: 2, amount: [1, 3], rarity: 4, color: "#e8c547" },
+  { id: "coal", name: "石炭", weight: 45, rarity: 1, color: "#6b6b70" },
+  { id: "iron", name: "鉄鉱石", weight: 30, rarity: 1, color: "#b5694a" },
+  { id: "copper", name: "銅鉱石", weight: 17, rarity: 2, color: "#d08a4e" },
+  { id: "silver", name: "銀鉱石", weight: 6, rarity: 3, color: "#c9cfd6" },
+  { id: "gold", name: "金鉱石", weight: 2, rarity: 4, color: "#e8c547" },
 ];
 
-/** 資源のブロックが「鉱脈」（個数が BONANZA_MULTIPLIER 倍）になる確率 */
-export const BONANZA_RATE = 0.06;
-export const BONANZA_MULTIPLIER = 3;
+/** 1振りで出る資源の数の上限。幅は最初から最後まで変わらない */
+export const AMOUNT_MAX = 1000;
+
+/**
+ * 1振りで出る数。amountFloor（強化で上がる下限）から AMOUNT_MAX までを一様に振る。
+ * 中央値の付近に寄せず、0 に近い外れも 1000 に近い大当たりも同じだけ起きる。
+ * roll は坑道に先に埋まっている値（blockAt）なので、下限が上がっても抽選の順序は変わらない。
+ */
+export function rollAmount(roll: number, amountFloor: number): number {
+  const floor = clampFloor(amountFloor);
+  return floor + Math.min(AMOUNT_MAX - floor, Math.floor(roll * (AMOUNT_MAX - floor + 1)));
+}
+
+function clampFloor(value: number): number {
+  return Math.max(0, Math.min(AMOUNT_MAX, Math.floor(value)));
+}
 
 /** 標本鉱物のレア度（星の数）。地層が深いほど高い */
 export function specimenRarity(specimen: Specimen): number {
@@ -155,6 +166,13 @@ export interface MiningState {
   depth: number;
   /** 保留中のツルハシの振り。正解で積まれ、結果発表で消化される */
   pendingSwings: number;
+  /** 1振りで出る資源の数の下限。強化で上がる（使い道＝経済は保留中で、いまは 0 のまま） */
+  amountFloor: number;
+  /**
+   * 一度でも掘り当てた資源。在庫の数では判定しない（+0 を引いても
+   * 「手に入れた」ことにはなり、次から「〇〇を手に入れた！」を出さない）
+   */
+  discovered: ResourceId[];
   /** 資源鉱石の在庫（経済は保留。いまは貯めるだけ） */
   resources: Record<ResourceId, number>;
   /** 標本鉱物の所持数（id → 個数） */
@@ -162,8 +180,8 @@ export interface MiningState {
 }
 
 export type Find =
-  /** isNew：その資源を初めて手に入れた。bonanza：鉱脈（個数が倍増） */
-  | { kind: "resource"; ore: ResourceOre; amount: number; isNew: boolean; bonanza: boolean }
+  /** isNew：その資源を初めて手に入れた */
+  | { kind: "resource"; ore: ResourceOre; amount: number; isNew: boolean }
   | { kind: "specimen"; specimen: Specimen; isNew: boolean };
 
 export function emptyResources(): Record<ResourceId, number> {
@@ -171,7 +189,15 @@ export function emptyResources(): Record<ResourceId, number> {
 }
 
 export function createMiningState(seed: number = randomSeed()): MiningState {
-  return { seed, depth: 0, pendingSwings: 0, resources: emptyResources(), specimens: {} };
+  return {
+    seed,
+    depth: 0,
+    pendingSwings: 0,
+    amountFloor: 0,
+    discovered: [],
+    resources: emptyResources(),
+    specimens: {},
+  };
 }
 
 export function randomSeed(): number {
@@ -202,6 +228,13 @@ export function normalizeMiningState(raw: unknown): MiningState {
     seed: Math.floor(seed),
     depth: nonNegInt(r.depth),
     pendingSwings: nonNegInt(r.pendingSwings),
+    amountFloor: clampFloor(nonNegInt(r.amountFloor)),
+    // 発見の記録が無い古い保存値は、在庫があるものを発見済みとみなす
+    discovered: RESOURCE_ORES.filter(
+      (ore) =>
+        resources[ore.id] > 0 ||
+        (Array.isArray(r.discovered) && (r.discovered as unknown[]).includes(ore.id)),
+    ).map((ore) => ore.id),
     resources,
     specimens,
   };
@@ -217,7 +250,8 @@ export function hash01(seed: number, depth: number, salt: number): number {
 }
 
 export type Block =
-  | { kind: "resource"; ore: ResourceOre; amount: number; bonanza: boolean }
+  /** amountRoll：数の抽選値 [0,1)。下限（amountFloor）と合わせて数になる */
+  | { kind: "resource"; ore: ResourceOre; amountRoll: number }
   /** 標本の当たり。どの種かは掘った時点の解放状況と所持で決まる（roll は先に固定） */
   | { kind: "specimen"; roll: number };
 
@@ -236,15 +270,7 @@ export function blockAt(seed: number, depth: number): Block {
       break;
     }
   }
-  const [min, max] = ore.amount;
-  const base = min + Math.floor(hash01(seed, depth, 3) * (max - min + 1));
-  const bonanza = hash01(seed, depth, 4) < BONANZA_RATE;
-  return {
-    kind: "resource",
-    ore,
-    amount: bonanza ? base * BONANZA_MULTIPLIER : base,
-    bonanza,
-  };
+  return { kind: "resource", ore, amountRoll: hash01(seed, depth, 3) };
 }
 
 /** 定着語数で岩盤が割れている地層の数（1〜STRATA.length） */
@@ -292,16 +318,13 @@ export function digOne(
   };
   if (block.kind === "resource") {
     const had = state.resources[block.ore.id];
-    next.resources = { ...state.resources, [block.ore.id]: had + block.amount };
+    const amount = rollAmount(block.amountRoll, state.amountFloor);
+    const isNew = !state.discovered.includes(block.ore.id);
+    next.resources = { ...state.resources, [block.ore.id]: had + amount };
+    if (isNew) next.discovered = [...state.discovered, block.ore.id];
     return {
       state: next,
-      find: {
-        kind: "resource",
-        ore: block.ore,
-        amount: block.amount,
-        isNew: had === 0,
-        bonanza: block.bonanza,
-      },
+      find: { kind: "resource", ore: block.ore, amount, isNew },
     };
   }
   const specimen = resolveSpecimen(block.roll, retained, state.specimens);

@@ -114,12 +114,10 @@ import {
 } from "@/lib/mining";
 
 /**
- * 1振りぶんの演出の長さ（ミリ秒）。次の振りはこれが終わってから。
- * ふだんは短く、初めての鉱石（「〇〇を手に入れた！」）や鉱脈が出た直後だけ
- * 見せるぶん間を取る。演出中に次の正解が返ったぶんだけが保留に溜まる。
+ * 1振りぶんの演出（ツルハシを振る）の長さ（ミリ秒）。次の振りはこれが終わってから。
+ * 演出中に次の正解が返ったぶんだけが保留に溜まる。
  */
-const DIG_INTERVAL_MS = 420;
-const DIG_HIGHLIGHT_MS = 1400;
+const DIG_INTERVAL_MS = 400;
 
 const APPROVED_ANSWERS_KEY = "vocab-approved-answers";
 const REJECTED_ANSWERS_KEY = "vocab-rejected-answers";
@@ -280,11 +278,14 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
    * 復元前は null（その間は積みも掘りもしない）。
    */
   const [mining, setMining] = useState<MiningState | null>(null);
-  /** いまのセットで掘り出したもの。セットが変われば（setId で）空として扱う */
-  const [mineLog, setMineLog] = useState<{ setId: number; finds: Find[] }>({
-    setId: -1,
-    finds: [],
-  });
+  /**
+   * いまのセットで掘り出したもの。どの設問の正解で掘ったか（slot）も持ち、
+   * その設問の石板に当たりを出す。前の端末操作から持ち越した振りは slot が null。
+   * セットが変われば（setId で）空として扱う。
+   */
+  const [mineLog, setMineLog] = useState<{ setId: number; slot: number | null; find: Find }[]>(
+    [],
+  );
 
   const [dailyStreak, setDailyStreak] = useState<StreakState>(EMPTY_STREAK);
   const [dailyProgress, setDailyProgress] = useState<DailyProgressMap>(EMPTY_DAILY_PROGRESS);
@@ -1001,6 +1002,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
   // ふつうは積んだそばから下の副作用が掘るので、保留は演出中に次の正解が
   // 返ったときにしか溜まらない。
   const creditedSlotsRef = useRef<Set<string>>(new Set());
+  /** 積んだ振りがどの設問の正解か（掘る順）。持ち越しの振りはここに無い */
+  const swingQueueRef = useRef<{ setId: number; slot: number }[]>([]);
   useEffect(() => {
     if (!mining) return;
     let earned = 0;
@@ -1009,15 +1012,23 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       const key = `${setId}-${slot}`;
       if (creditedSlotsRef.current.has(key)) return;
       creditedSlotsRef.current.add(key);
+      swingQueueRef.current.push({ setId, slot });
       earned += 1;
     });
     if (earned > 0) setMining((prev) => (prev ? addSwings(prev, earned) : prev));
   }, [entries, setId, mining]);
 
-  const mineFinds = useMemo(
-    () => (mineLog.setId === setId ? mineLog.finds : []),
+  const currentMineLog = useMemo(
+    () => mineLog.filter((log) => log.setId === setId),
     [mineLog, setId],
   );
+  const mineFinds = useMemo(() => currentMineLog.map((log) => log.find), [currentMineLog]);
+  /** 設問ごとの当たり。その設問の石板に「鉄鉱石 +532」を出す */
+  const slotFinds = useMemo(() => {
+    const bySlot: Record<number, Find> = {};
+    for (const log of currentMineLog) if (log.slot !== null) bySlot[log.slot] = log.find;
+    return bySlot;
+  }, [currentMineLog]);
 
   // 保留があれば1振りずつ掘る。出題中も結果発表もその場で掘る（解き終わり次第）。
   // 前の振りの演出が終わるまでは次を振らない。
@@ -1028,27 +1039,29 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     // 更新関数の中で別の setState を呼ぶと StrictMode の二度呼びで鉱石が
     // 二重に並ぶので、いまの状態から1振りぶんを計算して両方へ置く。
     // mining が変わるたびに組み直されるので、1回の予約で掘るのは1振りだけ。
-    const last = mineFinds[mineFinds.length - 1];
-    const highlight =
-      last !== undefined && (last.isNew || (last.kind === "resource" && last.bonanza));
-    const wait = Math.max(
-      0,
-      lastDigAtRef.current + (highlight ? DIG_HIGHLIGHT_MS : DIG_INTERVAL_MS) - Date.now(),
-    );
+    const wait = Math.max(0, lastDigAtRef.current + DIG_INTERVAL_MS - Date.now());
     const timer = window.setTimeout(() => {
       if (!mining) return;
       const dug = digOne(mining, retainedAll);
       if (!dug) return;
       lastDigAtRef.current = Date.now();
+      // 持ち越しの振り（積んだ記録が無い）は、どの設問にも付けない
+      const origin = mining.pendingSwings > swingQueueRef.current.length
+        ? null
+        : swingQueueRef.current.shift() ?? null;
       setMining(dug.state);
-      setMineLog((prev) =>
-        prev.setId === setId
-          ? { setId, finds: [...prev.finds, dug.find] }
-          : { setId, finds: [dug.find] },
-      );
+      setMineLog((prev) => [
+        // 古いセットの記録は捨てる（いまのセットのぶんだけ持つ）
+        ...prev.filter((log) => log.setId === setId),
+        {
+          setId,
+          slot: origin && origin.setId === setId ? origin.slot : null,
+          find: dug.find,
+        },
+      ]);
     }, wait);
     return () => window.clearTimeout(timer);
-  }, [digging, mining, mineFinds, retainedAll, setId]);
+  }, [digging, mining, retainedAll, setId]);
 
   // 全ボタン共通のクリック音
   useClickSound();
@@ -1246,6 +1259,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           onCompositionStart: () => setIsComposing(true),
           onCompositionEnd: () => setIsComposing(false),
           registerInput,
+          slotFinds,
         },
         isGrading: allCommitted && !allGraded,
         mine,
@@ -1325,6 +1339,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       allGraded,
       mine,
       digging,
+      slotFinds,
       resultEvaluation,
       lastUnlockCount,
       retention,

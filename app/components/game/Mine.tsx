@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Find, RESOURCE_ORES, specimenRarity } from "@/lib/mining";
 
@@ -124,12 +125,11 @@ function SwingLamps({ count }: { count: number }) {
 /**
  * 出題中の地上。空・草・土の断面に縦穴の口が開いていて、炭鉱夫がその縁に立つ。
  * 下には答案（縦穴に積まれた岩盤）が続く（StudyScreen の .mine-shaft）。
- * 押せるものは無く、何も止めない。正解が返るたびに炭鉱夫がその場で1振り掘り、
- * 当たり（初めてなら「〇〇を手に入れた！ ★★」、2個目以降は「+15」）が空に出る。
+ * 押せるものは無く、何も止めない。正解が返るたびに炭鉱夫がその場で1振り掘る。
+ * 掘り当てたものは、その設問の石板の中に出す（SlotFind）。
  * 演出中に次の正解が返ったぶんだけが保留ランプに溜まる。
  */
 export function MineSurface({ mine }: { mine: MineView }) {
-  const latest = mine.finds[mine.finds.length - 1];
   return (
     <div className="mine-surface relative h-24 overflow-hidden" aria-label="採掘">
       {/* 雲 */}
@@ -145,13 +145,6 @@ export function MineSurface({ mine }: { mine: MineView }) {
       <div className="absolute left-2 top-1.5 flex items-center gap-2 rounded-md bg-surface-1 px-2 py-1 text-[11px] text-ink-3">
         <span className="tabular-nums text-ink-2">地下 {mine.depth}m</span>
         <SwingLamps count={mine.pendingSwings} />
-      </div>
-      {/* 掘り当てたもの。空の上なので地の色の札に載せて読ませる。
-          押すものではなく、入力も止めない */}
-      <div className="pointer-events-none absolute left-2 top-9 right-[26%]">
-        <AnimatePresence mode="wait" initial={false}>
-          {latest && <LatestFind key={mine.finds.length} find={latest} compact />}
-        </AnimatePresence>
       </div>
       {/* 炭鉱夫は縦穴の縁（草の上）に立ち、正解が返るたびにその場で1振り掘る */}
       <div className="absolute bottom-[20%] right-[10%]">
@@ -220,34 +213,7 @@ function findRarity(f: Find): number {
  * - 2個目以降：アイコンと「+15」だけを短く出す
  * - 鉱脈（資源が3倍）は「鉱脈！」を添える
  */
-function LatestFind({ find, compact = false }: { find: Find; compact?: boolean }) {
-  if (compact) {
-    const bonanza = find.kind === "resource" && find.bonanza;
-    return (
-      <motion.div
-        initial={{ opacity: 0, y: 8, scale: find.isNew || bonanza ? 0.6 : 0.9 }}
-        animate={{ opacity: 1, y: 0, scale: find.isNew || bonanza ? [0.6, 1.12, 1] : 1 }}
-        exit={{ opacity: 0, y: -6 }}
-        transition={{ duration: find.isNew || bonanza ? 0.4 : 0.18, ease: "easeOut" }}
-        className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-surface-1 px-2 py-1 text-xs"
-      >
-        <OreIcon color={findColor(find)} specimen={find.kind === "specimen"} className="h-5 w-5" />
-        {find.isNew ? (
-          <>
-            <span className="truncate text-ink-1">{findName(find)}を手に入れた！</span>
-            <Stars count={findRarity(find)} />
-          </>
-        ) : (
-          <>
-            <span className={`tabular-nums text-sm ${bonanza ? "text-positive" : "text-ink-1"}`}>
-              +{find.kind === "resource" ? find.amount : 1}
-            </span>
-            {bonanza && <span className="text-positive">鉱脈！</span>}
-          </>
-        )}
-      </motion.div>
-    );
-  }
+function LatestFind({ find }: { find: Find }) {
   if (find.isNew) {
     return (
       <motion.div
@@ -262,31 +228,91 @@ function LatestFind({ find, compact = false }: { find: Find; compact?: boolean }
           <div className="text-base text-ink-1">{findName(find)}を手に入れた！</div>
           <div className="flex items-center gap-2 text-xs text-ink-3">
             <Stars count={findRarity(find)} />
-            {find.kind === "specimen" && (
-              <span>
-                {find.specimen.formula}・硬度 {find.specimen.hardness}
-              </span>
-            )}
             {find.kind === "resource" && <span className="tabular-nums">+{find.amount}</span>}
           </div>
         </div>
       </motion.div>
     );
   }
-  const bonanza = find.kind === "resource" && find.bonanza;
   return (
     <motion.div
-      initial={{ opacity: 0, y: 10, scale: bonanza ? 0.7 : 0.9 }}
-      animate={{ opacity: 1, y: 0, scale: bonanza ? [0.7, 1.2, 1] : 1 }}
+      initial={{ opacity: 0, y: 10, scale: 0.9 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: -10 }}
-      transition={{ duration: bonanza ? 0.4 : 0.18, ease: "easeOut" }}
+      transition={{ duration: 0.18, ease: "easeOut" }}
       className="flex items-center justify-center gap-2 py-2"
     >
       <OreIcon color={findColor(find)} specimen={find.kind === "specimen"} className="h-6 w-6" />
-      <span className={`tabular-nums ${bonanza ? "text-2xl text-positive" : "text-xl text-ink-1"}`}>
+      <span className="tabular-nums text-xl text-ink-1">
         +{find.kind === "resource" ? find.amount : 1}
       </span>
-      {bonanza && <span className="text-sm text-positive">鉱脈！</span>}
+    </motion.div>
+  );
+}
+
+/** 0 から目標の数まで、短く数え上げる（数の大きさを目で追わせる） */
+function CountUp({ value, durationMs = 450 }: { value: number; durationMs?: number }) {
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    let frame = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / durationMs);
+      // 終わりに向けて減速する（最後の桁がゆっくり決まる）
+      setShown(Math.round(value * (1 - (1 - t) ** 3)));
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [value, durationMs]);
+  return <>{shown}</>;
+}
+
+/**
+ * 設問の石板の中に出す、その設問の正解で掘り当てたもの。
+ * 初めての鉱石は「〇〇を手に入れた！ ★★」、2個目以降はアイコンと「+532」。
+ * 数は 0〜1000 の幅で振れるので、大きいほど目立たせる。入力は止めない（押すものも無い）。
+ */
+export function SlotFind({ find }: { find: Find }) {
+  const amount = find.kind === "resource" ? find.amount : 1;
+  // 大きい数ほど文字を大きく（900 以上は大当たり扱い）
+  const big = find.kind === "resource" && amount >= 900;
+  const large = find.kind === "resource" && amount >= 600;
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 6, scale: 0.8 }}
+      animate={{ opacity: 1, y: 0, scale: big ? [0.8, 1.15, 1] : 1 }}
+      transition={{ duration: big ? 0.4 : 0.22, ease: "easeOut" }}
+      className="mt-1.5 flex items-center gap-1.5 pl-7"
+      aria-live="polite"
+    >
+      <OreIcon
+        color={findColor(find)}
+        specimen={find.kind === "specimen"}
+        className={big ? "h-6 w-6" : "h-5 w-5"}
+      />
+      {find.isNew ? (
+        <>
+          <span className="text-sm text-ink-1">{findName(find)}を手に入れた！</span>
+          <Stars count={findRarity(find)} />
+          {find.kind === "resource" && (
+            <span className="tabular-nums text-sm text-ink-2">
+              +<CountUp value={amount} />
+            </span>
+          )}
+        </>
+      ) : (
+        <>
+          <span className="text-xs text-ink-3">{findName(find)}</span>
+          <span
+            className={`tabular-nums ${
+              big ? "text-2xl text-positive" : large ? "text-xl text-ink-1" : "text-base text-ink-1"
+            }`}
+          >
+            +<CountUp value={amount} />
+          </span>
+        </>
+      )}
     </motion.div>
   );
 }
