@@ -148,6 +148,7 @@ import {
   loadPachinko,
   savePachinko,
 } from "@/lib/pachinkoSettings";
+import { DEFAULT_ECONOMY, EconomySettings, loadEconomy, saveEconomy } from "@/lib/economySettings";
 import {
   FACILITIES,
   PICKAXES,
@@ -231,6 +232,9 @@ interface SettingsProps {
   /** パチンコ寄りの演出・機能のオンオフ */
   pachinko: PachinkoSettings;
   onPachinkoChange: (id: PachinkoFeature, enabled: boolean) => void;
+  /** 施設・経済（集落）のオンオフ。オフは一時停止 */
+  economyEnabled: boolean;
+  onEconomyChange: (enabled: boolean) => void;
 }
 
 export interface ProgressProps {
@@ -273,6 +277,8 @@ export interface CostLine {
 
 /** 地上の集落（`/village`）。鉱石を払ってツルハシを強くし、施設を建てる */
 export interface VillageProps {
+  /** 施設・経済のオンオフ。オフの間は集落ページが停止中の案内だけを出す */
+  enabled: boolean;
   /** 復元前は false（その間は何も建てられない） */
   ready: boolean;
   resources: { id: ResourceId; name: string; color: string; count: number; rarity: number }[];
@@ -438,6 +444,13 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
    */
   const [pachinko, setPachinko] = useState<PachinkoSettings>(DEFAULT_PACHINKO);
   const pachinkoRef = useRef<PachinkoSettings>(DEFAULT_PACHINKO);
+  /** 施設・経済のオンオフ（lib/economySettings.ts）。既定はオン */
+  const [economy, setEconomy] = useState<EconomySettings>(DEFAULT_ECONOMY);
+  const handleEconomyChange = useCallback((enabled: boolean) => {
+    const next = { enabled };
+    setEconomy(next);
+    saveEconomy(next);
+  }, []);
   const handlePachinkoChange = useCallback((id: PachinkoFeature, enabled: boolean) => {
     const next = { ...pachinkoRef.current, [id]: enabled };
     pachinkoRef.current = next;
@@ -719,6 +732,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         const restoredPachinko = loadPachinko();
         pachinkoRef.current = restoredPachinko;
         setPachinko(restoredPachinko);
+        setEconomy(loadEconomy());
 
         // 単語進捗。旧ID `w${i}` で保存されたレコードは安定IDへ移行する
         const parsed = storage.get<unknown[] | null>(STORAGE_KEYS.PROGRESS, null);
@@ -1551,6 +1565,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     const refineryCostNow = refineryMaxed(state) ? null : refineryCost(state.refinery);
     const oreName = (id: ResourceId) => RESOURCE_ORES.find((ore) => ore.id === id)?.name ?? id;
     return {
+      enabled: economy.enabled,
       ready: mining !== null,
       resources: RESOURCE_ORES.map((ore) => ({
         id: ore.id,
@@ -1598,7 +1613,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       onBuild: (id) => spendMining((current) => buildFacility(current, id)),
       onUpgradeRefinery: () => spendMining(upgradeRefinery),
     };
-  }, [mining, costLines, spendMining]);
+  }, [mining, costLines, spendMining, economy.enabled]);
 
   /** 施設を建てると開く機能 */
   const unlocked = useMemo<UnlockedFeatures>(
@@ -1786,6 +1801,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           onReviewMistakes: reviewMistakesInFlash,
         },
         onOpenSettings,
+        economyEnabled: economy.enabled,
       },
       settings: {
         isOpen: isSettingsOpen,
@@ -1811,6 +1827,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         cloudSync,
         pachinko,
         onPachinkoChange: handlePachinkoChange,
+        economyEnabled: economy.enabled,
+        onEconomyChange: handleEconomyChange,
       },
       progress,
       village,
@@ -1857,6 +1875,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       slotFinds,
       pachinko,
       handlePachinkoChange,
+      economy.enabled,
+      handleEconomyChange,
       resultEvaluation,
       lastUnlockCount,
       retention,
