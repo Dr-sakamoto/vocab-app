@@ -492,7 +492,7 @@ a {
 .mine-shaft ol > li[data-omen="rainbow"] {
   border-color: transparent;
   background:
-    linear-gradient(var(--mine-stone), var(--mine-stone)) padding-box,
+    linear-gradient(var(--slab), var(--slab)) padding-box,
     linear-gradient(90deg, #ff4d4d, #ffb020, #ffe23d, #3ddc84, #3da5ff, #a35cff, #ff4d4d) border-box;
   background-size: 100% 100%, 300% 100%;
   animation:
