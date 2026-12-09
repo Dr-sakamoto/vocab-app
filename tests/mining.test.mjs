@@ -199,3 +199,16 @@ test("取り返せ：間違えた語を覚え、次に正解すれば3桁以上�
   assert.equal(state.revenge.length, REVENGE_LIMIT);
   assert.deepEqual(normalizeMiningState({ seed: 1, revenge: ["a", 3, "a"] }).revenge, ["a"]);
 });
+
+test("資源鉱石のレア度は石炭★1〜金★5、価値の倍率は珍しいほど高い", async () => {
+  const { RESOURCE_ORES, resourceValue, emptyResources } = await import("../lib/mining.js");
+  assert.deepEqual(
+    RESOURCE_ORES.map((ore) => ore.rarity),
+    [1, 2, 3, 4, 5],
+  );
+  for (let i = 1; i < RESOURCE_ORES.length; i += 1) {
+    assert.ok(RESOURCE_ORES[i].value > RESOURCE_ORES[i - 1].value);
+  }
+  const resources = { ...emptyResources(), coal: 10, gold: 2 };
+  assert.equal(resourceValue(resources), 10 * 1 + 2 * 100);
+});
