@@ -5,21 +5,31 @@ import SyncButton from "./SyncButton";
 import { buildReminderIcs, parseReminderTime } from "@/lib/reminderCalendar";
 import { SOUND, FLASH, GAME } from "@/lib/constants";
 import type { CloudSyncController } from "@/app/hooks/useCloudSync";
-import { isBgmEnabled, setBgmEnabled } from "@/lib/mineSound";
+import { isBgmEnabled, isCanaryEnabled, setBgmEnabled, setCanaryEnabled } from "@/lib/mineSound";
 
-/** 出題中に流す坑道の BGM のオン・オフ（音量は効果音に従う） */
-function BgmSwitch() {
-  const [enabled, setEnabled] = useState(isBgmEnabled);
+/** 設定の保存先を持つオン・オフのスイッチ */
+function StoredSwitch({
+  label,
+  ariaLabel,
+  read,
+  write,
+}: {
+  label: string;
+  ariaLabel: string;
+  read: () => boolean;
+  write: (enabled: boolean) => void;
+}) {
+  const [enabled, setEnabled] = useState(read);
   return (
     <div className="mb-4 flex items-center justify-between rounded-xl border border-line px-3 py-2.5">
-      <span className="text-sm text-ink-1">BGM</span>
+      <span className="text-sm text-ink-1">{label}</span>
       <button
         type="button"
         role="switch"
         aria-checked={enabled}
-        aria-label="出題中のBGMのオン・オフ"
+        aria-label={ariaLabel}
         onClick={() => {
-          setBgmEnabled(!enabled);
+          write(!enabled);
           setEnabled(!enabled);
         }}
         className={[
@@ -35,6 +45,30 @@ function BgmSwitch() {
         />
       </button>
     </div>
+  );
+}
+
+/** 出題中に流す坑道の BGM のオン・オフ（音量は効果音に従う） */
+function BgmSwitch() {
+  return (
+    <StoredSwitch
+      label="BGM"
+      ariaLabel="出題中のBGMのオン・オフ"
+      read={isBgmEnabled}
+      write={setBgmEnabled}
+    />
+  );
+}
+
+/** 25分ごとに鳴くカナリア（ポモドーロのタイマー）のオン・オフ */
+function CanarySwitch() {
+  return (
+    <StoredSwitch
+      label="カナリア（25分ごとに鳴くタイマー）"
+      ariaLabel="カナリアのタイマーのオン・オフ"
+      read={isCanaryEnabled}
+      write={setCanaryEnabled}
+    />
   );
 }
 
@@ -150,6 +184,7 @@ export default function SettingsModal({
         </div>
 
         <BgmSwitch />
+        <CanarySwitch />
 
         <div className="mb-4 flex items-center justify-between rounded-xl border border-line px-3 py-2.5">
           <span className="text-sm text-ink-1">発音</span>

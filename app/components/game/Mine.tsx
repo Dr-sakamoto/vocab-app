@@ -2,7 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { startBgm, stopBgm, unlockMineAudio } from "@/lib/mineSound";
+import {
+  isCanaryEnabled,
+  playCanary,
+  startBgm,
+  stopBgm,
+  unlockMineAudio,
+} from "@/lib/mineSound";
+import { canaryState, formatCanaryRemaining, resumeCanary } from "@/lib/canaryTimer";
 import { Find, PAYOUT_TIERS, PayoutTierId, RESOURCE_ORES, specimenRarity } from "@/lib/mining";
 
 /** 画面に出す採掘の状態（QuizGameContext が組み立てる） */
@@ -129,6 +136,120 @@ function SwingLamps({ count }: { count: number }) {
   );
 }
 
+/**
+ * 鳥籠のカナリア（ポモドーロのタイマー）。25分ごとに鳴いて跳ね、「鳴いた」と出す。
+ * 鳴くだけで出題も入力も止めない。休むかどうかは本人が決める。
+ * 出題画面を5分以上離れていたら休憩とみなし、戻ったときに最初から数え直す
+ * （数え始めはモジュールに置き、画面を行き来しても続きから数える）。
+ */
+let canaryStartedAt: number | null = null;
+let canaryLeftAt: number | null = null;
+/** もう鳴いた回数。数え直したら 0 に戻す */
+let canaryHeard = 0;
+
+function resumeCanaryClock(now: number) {
+  const next = resumeCanary(canaryStartedAt, canaryLeftAt, now);
+  if (next !== canaryStartedAt) canaryHeard = 0;
+  canaryStartedAt = next;
+  canaryLeftAt = null;
+}
+
+function CanaryBird({ singing }: { singing: boolean }) {
+  return (
+    <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0 overflow-visible" aria-hidden>
+      {/* 鳥籠 */}
+      <path
+        d="M3 18V9a7 7 0 0 1 14 0v9M6.5 18V6M10 18V3M13.5 18V6M2 18h16"
+        stroke="var(--mine-outline)"
+        strokeWidth="1"
+        fill="none"
+        opacity="0.55"
+      />
+      <motion.g
+        animate={singing ? { y: [0, -3, 0, -2, 0], rotate: [0, -8, 0, 6, 0] } : { y: 0, rotate: 0 }}
+        transition={singing ? { duration: 0.6, repeat: 6 } : { duration: 0.2 }}
+        style={{ originX: "10px", originY: "15px" }}
+      >
+        {/* 止まり木に乗ったカナリア */}
+        <path d="M5 16h10" stroke="#8a5b4f" strokeWidth="1.2" />
+        <path
+          d="M6 13.5q0-4 4-4.5q1-2.5 3-1.5q1.5.8.5 2.5l1.8.6-1.9.6q-.5 3.3-4.4 3.3z"
+          fill="#f5d33b"
+          stroke="var(--mine-outline)"
+          strokeWidth="0.9"
+          strokeLinejoin="round"
+        />
+        <circle cx="12.6" cy="9" r="0.6" fill="var(--mine-outline)" />
+        <path d="M6.2 13l-2 1.5" stroke="var(--mine-outline)" strokeWidth="0.9" />
+      </motion.g>
+      {singing && (
+        <motion.text
+          x="14"
+          y="4"
+          fontSize="6"
+          fill="currentColor"
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: [0, 1, 0], y: [4, -2, -6] }}
+          transition={{ duration: 1.2, repeat: 4 }}
+        >
+          ♪
+        </motion.text>
+      )}
+    </svg>
+  );
+}
+
+function Canary() {
+  const [now, setNow] = useState(() => Date.now());
+  const [enabled] = useState(isCanaryEnabled);
+
+  useEffect(() => {
+    if (!enabled) return;
+    resumeCanaryClock(Date.now());
+    const first = window.setTimeout(() => setNow(Date.now()), 0);
+    const tick = window.setInterval(() => setNow(Date.now()), 1000);
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        canaryLeftAt = Date.now();
+      } else {
+        resumeCanaryClock(Date.now());
+        setNow(Date.now());
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(tick);
+      document.removeEventListener("visibilitychange", onVisibility);
+      canaryLeftAt = Date.now();
+    };
+  }, [enabled]);
+
+  const state = canaryStartedAt === null ? null : canaryState(canaryStartedAt, now);
+  const songs = state?.songs ?? 0;
+
+  // 鳴いた回数が増えた瞬間にだけさえずる（画面を行き来しても鳴き直さない）
+  useEffect(() => {
+    if (!enabled || songs <= canaryHeard) return;
+    canaryHeard = songs;
+    playCanary();
+  }, [enabled, songs]);
+
+  if (!enabled || !state) return null;
+  const label = state.singing ? "鳴いた！" : formatCanaryRemaining(state.remainingMs);
+  return (
+    <span
+      className="absolute left-2 top-[34px] flex items-center gap-1 whitespace-nowrap rounded-md bg-surface-1 px-2 py-1 text-[11px] tabular-nums text-ink-3"
+      role="timer"
+      aria-label={`カナリア ${label}`}
+      title="25分ごとに鳴いて、ひと休みどきを知らせるカナリア（設定でオフにできます）"
+    >
+      <CanaryBird singing={state.singing} />
+      <span className={state.singing ? "text-ink-1" : undefined}>{label}</span>
+    </span>
+  );
+}
+
 /** 1ブロック掘るごとに地面が上へずれる量（px） */
 const BLOCK_PX = 12;
 /** 地表（草の上端）の位置。地上が見えているあいだの、炭鉱夫の足元 */
@@ -216,6 +337,8 @@ export function MineSurface({ mine }: { mine: MineView }) {
         {mine.depth > 0 && <span>{layer.name}</span>}
         <SwingLamps count={mine.pendingSwings} />
       </div>
+      {/* カナリアのタイマー。炭鉱夫のツルハシにかからないよう、深さの札の下に置く */}
+      <Canary />
       {/* 炭鉱夫は縦穴の底に立ち、正解が返るたびにその場で1振りして1ブロック潜る */}
       <div
         className="absolute right-[10%]"
