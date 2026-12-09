@@ -59,8 +59,16 @@ export const ORE_PICKAXE: Record<ResourceId, number> = {
   gold: 3,
 };
 
-/** まだ掘れない鉱石（硬い岩盤）に当たったとき、代わりに手に入る石炭の割合 */
-export const BEDROCK_COAL_RATE = 0.1;
+/** ツルハシの段の上限（金剛） */
+export const PICKAXE_MAX = 3;
+
+/**
+ * そのツルハシで掘れる鉱石。ブロックの中身はこの中からだけ抽選される
+ * （弱いツルハシでは石炭・鉄ばかりで、強くなるほど銅・銀・金が混ざる）。
+ */
+export function minableOres(pickaxe: number): ResourceOre[] {
+  return RESOURCE_ORES.filter((ore) => ORE_PICKAXE[ore.id] <= pickaxe);
+}
 
 /** 施設（lib/mineEconomy.ts の FACILITIES）の id */
 export type FacilityId = "survey" | "dressing" | "prospect";
@@ -331,18 +339,13 @@ export interface MiningState {
 export const REVENGE_LIMIT = 300;
 
 export type Find =
-  /**
-   * isNew：その資源を初めて手に入れた。
-   * blocked：まだ掘れない鉱石（硬い岩盤）に当たった。そのときの ore は代わりに
-   * 手に入る石炭で、blocked に埋まっていた鉱石と要るツルハシの段を持つ
-   */
+  /** isNew：その資源を初めて手に入れた */
   | {
       kind: "resource";
       ore: ResourceOre;
       amount: number;
       tier: PayoutTierId;
       isNew: boolean;
-      blocked?: { ore: ResourceOre; pickaxe: number };
     }
   | { kind: "specimen"; specimen: Specimen; isNew: boolean };
 
@@ -461,7 +464,8 @@ export type Block =
   | { kind: "specimen"; roll: number };
 
 /**
- * その深さのブロックの中身。答え方に依らず、シードと深さ（と苦手ボーナスの有無）だけで決まる。
+ * その深さのブロックの中身。答え方に依らず、シードと深さ（と苦手ボーナスの有無・ツルハシ）だけで決まる。
+ * 資源鉱石はツルハシで掘れる鉱石の中だけから、出やすさの重みで抽選する。
  * 深さは問題が出た瞬間に割り当てる（スロットのレバーオン）ので、抽選はそこで済んでいる。
  */
 export function blockAt(
@@ -470,6 +474,7 @@ export function blockAt(
   weak = false,
   revenge = false,
   bonus: BlockBonus = {},
+  pickaxe: number = PICKAXE_MAX,
 ): Block {
   const specimenRate =
     SPECIMEN_RATE *
@@ -478,10 +483,11 @@ export function blockAt(
   if (bonus.ceiling || hash01(seed, depth, 0) < specimenRate) {
     return { kind: "specimen", roll: hash01(seed, depth, 1) };
   }
-  const total = RESOURCE_ORES.reduce((sum, ore) => sum + ore.weight, 0);
+  const ores = minableOres(pickaxe);
+  const total = ores.reduce((sum, ore) => sum + ore.weight, 0);
   let r = hash01(seed, depth, 2) * total;
-  let ore = RESOURCE_ORES[0];
-  for (const candidate of RESOURCE_ORES) {
+  let ore = ores[0];
+  for (const candidate of ores) {
     r -= candidate.weight;
     if (r < 0) {
       ore = candidate;
@@ -555,8 +561,9 @@ export function omenAt(
   weak = false,
   revenge = false,
   bonus: BlockBonus = {},
+  pickaxe: number = PICKAXE_MAX,
 ): Omen {
-  const block = blockAt(seed, depth, weak, revenge, bonus);
+  const block = blockAt(seed, depth, weak, revenge, bonus, pickaxe);
   if (block.kind === "specimen") return "rainbow";
   const { tier } = payoutOf(block.amountRoll);
   if (tier.id === "max") return "rainbow";
@@ -601,7 +608,7 @@ export function digOne(
   retained: number,
 ): { state: MiningState; find: Find } | null {
   if (state.pendingSwings <= 0) return null;
-  const block = blockAt(state.seed, state.depth);
+  const block = blockAt(state.seed, state.depth, false, false, {}, state.pickaxe);
   const next: MiningState = {
     ...state,
     depth: state.depth + 1,
@@ -730,7 +737,7 @@ export function peekAt(
   revenge = false,
   bonus: BlockBonus = {},
 ): Find {
-  const block = blockAt(state.seed, depth, weak, revenge, bonus);
+  const block = blockAt(state.seed, depth, weak, revenge, bonus, state.pickaxe);
   if (block.kind === "resource") {
     return {
       kind: "resource",
@@ -772,59 +779,7 @@ export function digAt(
   return { state: next, find };
 }
 
-/** ツルハシの段の上限（金剛） */
-export const PICKAXE_MAX = 3;
-
-/**
- * ツルハシを通して見たブロックの中身。まだ掘れない鉱石なら「硬い岩盤」として、
- * 代わりに少しの石炭（BEDROCK_COAL_RATE）になる。手には入れない（見るだけ）。
- */
-export function previewMine(
-  state: MiningState,
-  depth: number,
-  retained: number,
-  weak = false,
-  revenge = false,
-  bonus: BlockBonus = {},
-): Find {
-  const find = peekAt(state, depth, retained, weak, revenge, bonus);
-  if (find.kind !== "resource") return find;
-  const need = ORE_PICKAXE[find.ore.id];
-  if (need <= state.pickaxe) return find;
-  const coal = RESOURCE_ORES[0];
-  return {
-    kind: "resource",
-    ore: coal,
-    amount: Math.max(1, Math.round(find.amount * BEDROCK_COAL_RATE)),
-    // 岩盤は当たりの演出を出さない
-    tier: "small",
-    isNew: !state.discovered.includes(coal.id),
-    blocked: { ore: find.ore, pickaxe: need },
-  };
-}
-
-/** ツルハシを通して掘って手に入れる（正解のとき）。まだ掘れない鉱石は少しの石炭になる */
-export function mineAt(
-  state: MiningState,
-  depth: number,
-  retained: number,
-  weak = false,
-  revenge = false,
-  bonus: BlockBonus = {},
-): { state: MiningState; find: Find } {
-  const find = previewMine(state, depth, retained, weak, revenge, bonus);
-  if (find.kind !== "resource" || !find.blocked) {
-    return digAt(state, depth, retained, weak, revenge, bonus);
-  }
-  const next: MiningState = {
-    ...state,
-    resources: { ...state.resources, [find.ore.id]: state.resources[find.ore.id] + find.amount },
-  };
-  if (find.isNew) next.discovered = [...state.discovered, find.ore.id];
-  return { state: next, find };
-}
-
-/** ツルハシを通した予告。まだ掘れない鉱石のブロックには予告を出さない（当たらないので） */
+/** ツルハシを通した予告（そのツルハシで出るブロックの中身から決まる） */
 export function omenFor(
   state: MiningState,
   depth: number,
@@ -832,9 +787,7 @@ export function omenFor(
   revenge = false,
   bonus: BlockBonus = {},
 ): Omen {
-  const block = blockAt(state.seed, depth, weak, revenge, bonus);
-  if (block.kind === "resource" && ORE_PICKAXE[block.ore.id] > state.pickaxe) return "none";
-  return omenAt(state.seed, depth, weak, revenge, bonus);
+  return omenAt(state.seed, depth, weak, revenge, bonus, state.pickaxe);
 }
 
 /** 図鑑の完成度（持っている種の数） */

@@ -18,15 +18,15 @@ import {
   ORE_PICKAXE,
   blockAt,
   createMiningState,
-  mineAt,
+  minableOres,
   normalizeMiningState,
+  omenAt,
   omenFor,
   peekAt,
-  previewMine,
 } from "../lib/mining.js";
 
 // 鉱石の使い道（経済）。払えるときだけ建てられ、払った分だけ在庫が減る。
-// まだ掘れない鉱石は「硬い岩盤」になり、少しの石炭だけ手に入る。
+// ツルハシが弱いうちは、掘れる鉱石（石炭・鉄など）だけが出る。
 
 const rich = (state) => ({
   ...state,
@@ -84,38 +84,39 @@ test("費用の貯まり具合は足りている分だけを数える（0〜1）
   assert.equal(costProgress({ coal: 100, iron: 100, copper: 0, silver: 0, gold: 0 }, cost), 1);
 });
 
-test("まだ掘れない鉱石は硬い岩盤になり、少しの石炭だけ手に入る", () => {
-  const state = createMiningState(8);
-  let blocked = 0;
-  for (let d = 0; d < 400; d += 1) {
-    const raw = peekAt(state, d, 0);
-    const seen = previewMine(state, d, 0);
-    if (raw.kind !== "resource") {
-      assert.deepEqual(seen, raw);
-      continue;
-    }
-    if (ORE_PICKAXE[raw.ore.id] === 0) {
-      assert.deepEqual(seen, raw, "石のツルハシで掘れる鉱石はそのまま");
-      continue;
-    }
-    blocked += 1;
-    assert.equal(seen.ore.id, "coal");
-    assert.equal(seen.blocked.ore.id, raw.ore.id);
-    assert.equal(seen.blocked.pickaxe, ORE_PICKAXE[raw.ore.id]);
-    assert.ok(seen.amount >= 1 && seen.amount <= Math.max(1, Math.round(raw.amount * 0.1)));
-    assert.equal(seen.tier, "small", "岩盤は当たりの演出を出さない");
-    assert.equal(omenFor(state, d), "none", "岩盤には予告を出さない");
-    const dug = mineAt(state, d, 0);
-    assert.equal(dug.state.resources.coal, seen.amount);
-    assert.equal(dug.state.resources[raw.ore.id], 0);
+test("ツルハシが弱いと、掘れる鉱石だけが出る（石：石炭・鉄だけ）", () => {
+  const ids = new Set();
+  for (let d = 0; d < 600; d += 1) {
+    const block = blockAt(8, d, false, false, {}, 0);
+    if (block.kind !== "resource") continue;
+    assert.ok(ORE_PICKAXE[block.ore.id] <= 0, "石のツルハシで掘れない鉱石は出ない");
+    ids.add(block.ore.id);
+    // 出たものはそのまま手に入る（岩盤にはならない）
+    const state = createMiningState(8);
+    assert.equal(peekAt(state, d, 0).ore.id, block.ore.id);
   }
-  assert.ok(blocked > 0);
+  assert.deepEqual([...ids].sort(), ["coal", "iron"]);
+});
 
-  // 金剛のツルハシならすべて掘れる
-  const top = { ...state, pickaxe: 3 };
+test("ツルハシを強くすると掘れる鉱石が増え、金剛ならすべて出る", () => {
+  for (let level = 0; level < PICKAXES.length; level += 1) {
+    const allowed = new Set(minableOres(level).map((o) => o.id));
+    const seen = new Set();
+    for (let d = 0; d < 4000; d += 1) {
+      const block = blockAt(3, d, false, false, {}, level);
+      if (block.kind !== "resource") continue;
+      assert.ok(allowed.has(block.ore.id));
+      seen.add(block.ore.id);
+    }
+    assert.equal(seen.size, allowed.size, `段${level}で掘れる鉱石がすべて出る`);
+  }
+  assert.equal(minableOres(3).length, 5);
+});
+
+test("予告もツルハシに合わせた中身から決まる", () => {
+  const state = { ...createMiningState(8), pickaxe: 1 };
   for (let d = 0; d < 200; d += 1) {
-    const block = blockAt(top.seed, d);
-    if (block.kind === "resource") assert.deepEqual(previewMine(top, d, 0), peekAt(top, d, 0));
+    assert.equal(omenFor(state, d), omenAt(state.seed, d, false, false, {}, 1));
   }
 });
 

@@ -127,12 +127,12 @@ import {
   createMiningState,
   clearRevenge,
   markRevenge,
-  mineAt,
-  previewMine,
   reserveDepth,
   resourceValue,
   swingsToCeiling,
   omenFor,
+  peekAt,
+  digAt,
   gainHeat,
   inFever,
   HEAT_MAX,
@@ -1358,16 +1358,16 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         // 4択の正解は報酬を控えめにする（CLAUDE.md「4択モード」）。苦手・取り返せの
         // 上乗せも熱ゲージも付けず、「取り返せ」も外さない（記述式で取り返す）。
         // 標本のブロックは掘れずに逃す（図鑑は記述式でだけ埋まる）
-        const preview = previewMine(current, depth, retainedAll, false, false, bonus);
+        const preview = peekAt(current, depth, retainedAll, false, false, bonus);
         if (preview.kind === "specimen") {
           results.push({ slot, find: preview, missed: true });
           return;
         }
-        const dug = mineAt(current, depth, retainedAll, false, false, bonus);
+        const dug = digAt(current, depth, retainedAll, false, false, bonus);
         updateMining(dug.state);
         results.push({ slot, find: dug.find, missed: false });
       } else if (entry.outcome.correct) {
-        const dug = mineAt(current, depth, retainedAll, weak, revenge, bonus);
+        const dug = digAt(current, depth, retainedAll, weak, revenge, bonus);
         // 正解で熱ゲージが1たまる（満タン・MAX で確変の突入抽選）。確変を切っていればためない
         const heated = pachinkoRef.current.fever
           ? gainHeat(dug.state, depth, dug.find)
@@ -1380,7 +1380,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         updateMining(markRevenge(current, wordKey));
         results.push({
           slot,
-          find: previewMine(current, depth, retainedAll, weak, revenge, bonus),
+          find: peekAt(current, depth, retainedAll, weak, revenge, bonus),
           missed: true,
         });
       }
