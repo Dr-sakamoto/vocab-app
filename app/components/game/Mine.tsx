@@ -581,7 +581,7 @@ export function MineColumn({ mine }: { mine: MineView }) {
       <div
         aria-hidden
         className="mine-surface pointer-events-none absolute inset-x-0 top-0 -z-10"
-        style={{ height: Math.max(0, groundTop + 8), transition: move }}
+        style={{ height: Math.max(0, groundTop + 8), transition: `${move}, background-color 30s linear` }}
       >
         <div className="mine-grass-strip absolute inset-x-0 bottom-0 h-2" />
       </div>
@@ -596,7 +596,7 @@ export function MineColumn({ mine }: { mine: MineView }) {
       {groundTop > 40 && (
         <span
           className="absolute left-1.5 h-3 w-8 rounded-full"
-          style={{ top: Math.max(4, groundTop - 70), backgroundColor: "var(--mine-cloud)", transition: move }}
+          style={{ top: Math.max(4, groundTop - 70), backgroundColor: "var(--mine-cloud)", transition: `${move}, background-color 30s linear` }}
         />
       )}
       {/* 地面。上端が地表で、下へは模様を流して無限に続ける */}

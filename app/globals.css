@@ -103,6 +103,32 @@
   }
 }
 
+/* ── 時間帯の空（lib/timeOfDay.ts。見た目だけ） ──────────────────────────────
+   html に載った data-time-of-day で、坑道の地上と集落の空・雲の色を差し替える。
+   ダークモードに関わらず空は時間帯で決める（ダークモードは石板や文字の色にだけ効く）。
+   属性が無いとき（スクリプトが動かない環境）は上の既定の空のまま。
+   空の上には文字を置かないので（札は --surface-1 の上）、コントラストの縛りは無い。 */
+:root[data-time-of-day="dawn"] {
+  --mine-sky: #f4c3b0; /* 薄桃の朝焼け */
+  --mine-cloud: #fff1ea;
+}
+:root[data-time-of-day="morning"] {
+  --mine-sky: #c4ecf6; /* 澄んだ水色 */
+  --mine-cloud: #ffffff;
+}
+:root[data-time-of-day="day"] {
+  --mine-sky: #9fe3ef; /* 明るい青（これまでの空） */
+  --mine-cloud: #ffffff;
+}
+:root[data-time-of-day="evening"] {
+  --mine-sky: #ee9a68; /* 橙から茜 */
+  --mine-cloud: #ffd6b8;
+}
+:root[data-time-of-day="night"] {
+  --mine-sky: #1c2747; /* 紺の夜空 */
+  --mine-cloud: #3a4566;
+}
+
 @theme inline {
   --color-surface-0: var(--surface-0);
   --color-surface-1: var(--surface-1);
@@ -340,7 +366,9 @@ a {
    設問1問が石板1枚。窓が進むと上の石板が抜け（掘られ）、下から次がせり上がる。
    文字は岩盤（--mine-stone）の上にだけ乗せる。土や空の上には置かない。 */
 .mine-surface {
-  background: var(--mine-sky);
+  background-color: var(--mine-sky);
+  /* 開いたまま時間帯の境目をまたいだら、空の色はゆっくり移す（目を引かない） */
+  transition: background-color 30s linear;
 }
 /* 地面：地層の色（インラインで深さごとに変える）。小石と筋は MineColumn が不規則に描く */
 .mine-ground {

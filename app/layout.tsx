@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { Newsreader, Noto_Sans_JP } from "next/font/google";
 import "./globals.css";
 import RegisterServiceWorker from "./components/RegisterServiceWorker";
+import TimeOfDaySky from "./components/TimeOfDaySky";
+import { TIME_OF_DAY_INIT_SCRIPT } from "@/lib/timeOfDay";
 
 // 出題語以外のすべて（日本語・英数字とも）を受け持つ細めのゴシック。
 //
@@ -64,7 +66,13 @@ export default function RootLayout({
     <html
       lang="ja"
       className={`h-full antialiased ${notoSansJp.variable} ${newsreader.variable}`}
+      // 時間帯（data-time-of-day）は描画前のインライン script が載せるので、サーバーの HTML とずれてよい
+      suppressHydrationWarning
     >
+      <head>
+        {/* 空の色を時間帯（早朝・朝・昼・夕方・晩）に合わせる。描画前に載せて、既定の空が一瞬見えるのを防ぐ */}
+        <script dangerouslySetInnerHTML={{ __html: TIME_OF_DAY_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-dvh flex flex-col safe-area">
         {/*
           クイズの状態を持つ Provider はここではなく app/(quiz)/layout.tsx に
@@ -73,6 +81,7 @@ export default function RootLayout({
         */}
         {children}
         <RegisterServiceWorker />
+        <TimeOfDaySky />
       </body>
     </html>
   );
