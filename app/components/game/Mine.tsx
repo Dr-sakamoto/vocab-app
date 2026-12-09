@@ -288,12 +288,59 @@ function CountUp({
  * （最後の桁が決まるまでを見せる）。入力は止めない。
  */
 const TIER_COUNT: Record<PayoutTierId, { durationMs: number; power: number }> = {
-  small: { durationMs: 450, power: 3 },
-  mid: { durationMs: 700, power: 3 },
-  big: { durationMs: 1300, power: 4 },
-  huge: { durationMs: 1900, power: 5 },
-  max: { durationMs: 2600, power: 6 },
+  small: { durationMs: 300, power: 3 },
+  mid: { durationMs: 600, power: 3 },
+  big: { durationMs: 1600, power: 5 },
+  huge: { durationMs: 2200, power: 6 },
+  max: { durationMs: 3000, power: 7 },
 };
+
+/** 大当たり以上の段（石板ごと光らせる）。それ以外は null */
+export function slotHit(dig: SlotDig | undefined): "big" | "huge" | "max" | null {
+  if (!dig || dig.missed || dig.find.kind !== "resource") return null;
+  const { tier } = dig.find;
+  return tier === "big" || tier === "huge" || tier === "max" ? tier : null;
+}
+
+/** 当たりの瞬間に鉱石のかけらを飛び散らせる。数は段ごとに増やす */
+function Burst({ color, count, reach }: { color: string; count: number; reach: number }) {
+  return (
+    <span className="pointer-events-none absolute left-2.5 top-1/2" aria-hidden>
+      {Array.from({ length: count }, (_, i) => {
+        const angle = (i / count) * Math.PI * 2 + (i % 2 ? 0.25 : 0);
+        const r = reach * (i % 3 === 0 ? 1 : i % 3 === 1 ? 0.7 : 0.85);
+        return (
+          <motion.span
+            key={i}
+            className="absolute block h-1.5 w-1.5 rounded-[1px] border border-[var(--mine-outline)]"
+            style={{ backgroundColor: color }}
+            initial={{ x: 0, y: 0, opacity: 1, rotate: 0, scale: 1 }}
+            animate={{
+              x: Math.cos(angle) * r,
+              y: Math.sin(angle) * r * 0.6,
+              opacity: 0,
+              rotate: 180 + i * 40,
+              scale: 0.6,
+            }}
+            transition={{ duration: 0.9, ease: "easeOut", delay: 0.05 }}
+          />
+        );
+      })}
+    </span>
+  );
+}
+
+const HIT_STYLE: Record<
+  "big" | "huge" | "max",
+  { number: string; label: string; burst: number; reach: number }
+> = {
+  big: { number: "text-xl text-positive", label: "大当たり！", burst: 10, reach: 70 },
+  huge: { number: "text-xl text-positive", label: "特大！！", burst: 16, reach: 110 },
+  max: { number: "text-xl mine-rainbow", label: "MAX!!!", burst: 24, reach: 160 },
+};
+
+/** 大当たり以上の数の拡大率（行の高さは変えずに見た目だけ大きくする） */
+const HIT_SCALE: Record<"big" | "huge" | "max", number> = { big: 1.5, huge: 1.8, max: 2.1 };
 
 function tierLabel(tier: PayoutTierId): string {
   return PAYOUT_TIERS.find((t) => t.id === tier)?.label ?? "";
@@ -318,10 +365,10 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
   if (missed) {
     return (
       <motion.div
-        initial={{ opacity: 0, y: 6 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.25, ease: "easeOut" }}
-        className="mt-1.5 flex items-center gap-1.5 pl-7 text-ink-3"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.2, ease: "easeOut" }}
+        className="mt-1.5 flex h-7 items-center gap-1.5 whitespace-nowrap pl-7 text-ink-3"
         aria-live="polite"
       >
         <span className="tabular-nums text-base">+0</span>
@@ -341,58 +388,64 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
     );
   }
 
-  // 配当の段で見せ方を変える（大当たり以上は段の名前を出し、文字を大きく）
+  // 配当の段で見せ方を変える。普通（2桁）は控えめにして、大当たり以上との差を大きくする
   const tier = find.kind === "resource" ? find.tier : null;
-  const label = tier ? tierLabel(tier) : "";
-  const big = tier === "huge" || tier === "max";
-  const large = tier === "big" || big;
+  const hit = slotHit(dig);
+  const style = hit ? HIT_STYLE[hit] : null;
+  const numberClass = style
+    ? style.number
+    : tier === "mid"
+      ? "text-lg text-ink-1"
+      : "text-sm text-ink-2";
+  // 数は文字の大きさではなく拡大（transform）で大きく見せる。行の高さを変えない
+  // （石板が伸びて下の回答中の欄が動くのを防ぐ）
+  const number =
+    find.kind === "resource" ? (
+      <motion.span
+        className={`inline-block origin-left tabular-nums leading-none ${numberClass}`}
+        initial={{ scale: 1 }}
+        animate={{ scale: hit ? HIT_SCALE[hit] : 1 }}
+        transition={{ duration: 0.4, ease: "easeOut", delay: hit ? 0.1 : 0 }}
+      >
+        +<TierCountUp value={amount} tier={find.tier} />
+      </motion.span>
+    ) : null;
+
   return (
     <motion.div
-      initial={{ opacity: 0, y: 6, scale: 0.8 }}
-      animate={{ opacity: 1, y: 0, scale: big ? [0.8, 1.15, 1] : 1 }}
-      transition={{ duration: big ? 0.4 : 0.22, ease: "easeOut" }}
-      className="mt-1.5 flex items-center gap-1.5 pl-7"
+      initial={{ opacity: 0 }}
+      animate={hit ? { opacity: 1, x: [0, -5, 5, -4, 4, -2, 0] } : { opacity: 1 }}
+      transition={{ duration: hit ? 0.55 : 0.2, ease: "easeOut" }}
+      className="relative mt-1.5 flex h-7 items-center gap-1.5 whitespace-nowrap pl-7"
       aria-live="polite"
     >
+      {style && <Burst color={findColor(find)} count={style.burst} reach={style.reach} />}
       <OreIcon
         color={findColor(find)}
         specimen={find.kind === "specimen"}
-        className={big ? "h-6 w-6" : "h-5 w-5"}
+        className={hit ? "h-6 w-6" : tier === "mid" ? "h-5 w-5" : "h-4 w-4"}
       />
+      {style && (
+        <motion.span
+          initial={{ opacity: 0, scale: 2.4, rotate: -14 }}
+          animate={{ opacity: 1, scale: 1, rotate: -6 }}
+          transition={{ duration: 0.35, ease: "easeOut", delay: 0.2 }}
+          className={`rounded px-1.5 text-xs tracking-wider ${
+            hit === "max" ? "mine-rainbow-bg text-accent-ink" : "bg-positive text-accent-ink"
+          }`}
+        >
+          {style.label}
+        </motion.span>
+      )}
       {find.isNew ? (
         <>
           <span className="text-sm text-ink-1">{findName(find)}を手に入れた！</span>
           <Stars count={findRarity(find)} />
-          {find.kind === "resource" && (
-            <span className="tabular-nums text-sm text-ink-2">
-              +<TierCountUp value={amount} tier={find.tier} />
-            </span>
-          )}
         </>
       ) : (
-        <>
-          <span className="text-xs text-ink-3">{findName(find)}</span>
-          <span
-            className={`tabular-nums ${
-              big ? "text-2xl text-positive" : large ? "text-xl text-ink-1" : "text-base text-ink-1"
-            }`}
-          >
-            +{find.kind === "resource" ? <TierCountUp value={amount} tier={find.tier} /> : amount}
-          </span>
-        </>
+        <span className="text-xs text-ink-3">{findName(find)}</span>
       )}
-      {label && (
-        <motion.span
-          initial={{ opacity: 0, scale: 0.6 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.25, ease: "easeOut" }}
-          className={`rounded px-1.5 text-[11px] ${
-            big ? "bg-positive text-accent-ink" : "border border-positive text-positive"
-          }`}
-        >
-          {label}
-        </motion.span>
-      )}
+      {number}
     </motion.div>
   );
 }

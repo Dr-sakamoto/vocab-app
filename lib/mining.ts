@@ -59,20 +59,24 @@ export interface PayoutTier {
 }
 
 /**
- * 配当表。数は 0〜1000 の幅のまま、段ごとに当たる確率を決める。
- * 小さい数がほとんどで、まれに大きく跳ねる（毎問の結果に振れ幅を出す）。
+ * 配当表。数は 0〜1000 の幅のまま、ふだんは2桁に抑えて、まれに3桁へ跳ねる。
+ * 普通（〜99）と大当たり（500〜）の間を空けて、当たったときの差を桁で見せる。
+ * 大当たり以上は合わせて 6% 弱（20問に1回くらい）に絞り、出るたびに特別にする。
  * 1000 ちょうどは MAX として別枠にする。
  */
 export const PAYOUT_TIERS: PayoutTier[] = [
-  { id: "small", label: "", chance: 0.5, min: 0, max: 299 },
-  { id: "mid", label: "", chance: 0.3, min: 300, max: 699 },
-  { id: "big", label: "大当たり", chance: 0.14, min: 700, max: 949 },
-  { id: "huge", label: "特大", chance: 0.05, min: 950, max: 999 },
-  { id: "max", label: "MAX", chance: 0.01, min: AMOUNT_MAX, max: AMOUNT_MAX },
+  { id: "small", label: "", chance: 0.74, min: 1, max: 99 },
+  { id: "mid", label: "", chance: 0.2, min: 100, max: 299 },
+  { id: "big", label: "大当たり", chance: 0.045, min: 500, max: 899 },
+  { id: "huge", label: "特大", chance: 0.012, min: 900, max: 999 },
+  { id: "max", label: "MAX", chance: 0.003, min: AMOUNT_MAX, max: AMOUNT_MAX },
 ];
 
-/** 「取り返せ」の語は大当たり以上が確定する。抽選値をこの位置から上へ寄せる */
-export const REVENGE_MIN_ROLL = PAYOUT_TIERS.slice(0, 2).reduce((sum, t) => sum + t.chance, 0);
+/**
+ * 「取り返せ」の語は普通（2桁）を外し、3桁以上が確定する。抽選値をこの位置から上へ寄せる
+ * （大当たり以上は 1/4 ほどに上がる）。
+ */
+export const REVENGE_MIN_ROLL = PAYOUT_TIERS[0].chance;
 
 /** 抽選値 [0,1) → 配当表の段と、下限 0 のときの数 */
 export function payoutOf(roll: number): { tier: PayoutTier; base: number } {

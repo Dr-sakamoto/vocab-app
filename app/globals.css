@@ -356,4 +356,71 @@ a {
   border: 3px solid var(--mine-outline);
   border-radius: 6px;
   padding: 0.6rem 0.75rem 0.75rem 0.25rem;
+  /* 採点が返って正解の訳語・掘ったものが出ても高さが変わらないよう、2行ぶんを先に空けておく。
+     石板が伸びると下の回答中の欄が押し下げられ、目が追い直しになる */
+  min-height: 11rem;
+}
+
+/* 大当たり以上：石板ごと金色に光らせる（入力は止めない）。段が上がるほど強く・長く */
+.mine-shaft ol > li[data-hit] {
+  border-color: #e8b923;
+  animation: mine-hit-glow 0.9s ease-out 3;
+}
+.mine-shaft ol > li[data-hit="huge"] {
+  animation: mine-hit-glow-strong 0.7s ease-out 5;
+}
+.mine-shaft ol > li[data-hit="max"] {
+  border-color: transparent;
+  background:
+    linear-gradient(var(--mine-stone), var(--mine-stone)) padding-box,
+    linear-gradient(90deg, #ff4d4d, #ffb020, #ffe23d, #3ddc84, #3da5ff, #a35cff, #ff4d4d) border-box;
+  background-size: 100% 100%, 300% 100%;
+  animation:
+    mine-hit-glow-strong 0.7s ease-out 8,
+    mine-rainbow-shift 1.2s linear infinite;
+}
+@keyframes mine-hit-glow {
+  0% { box-shadow: 0 0 0 0 rgba(255, 200, 40, 0.9), 0 0 0 0 rgba(255, 200, 40, 0.6); }
+  60% { box-shadow: 0 0 0 4px rgba(255, 200, 40, 0.7), 0 0 28px 8px rgba(255, 200, 40, 0.45); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 200, 40, 0), 0 0 0 0 rgba(255, 200, 40, 0); }
+}
+@keyframes mine-hit-glow-strong {
+  0% { box-shadow: 0 0 0 0 rgba(255, 190, 30, 1), 0 0 0 0 rgba(255, 220, 80, 0.8); }
+  50% { box-shadow: 0 0 0 6px rgba(255, 190, 30, 0.8), 0 0 44px 16px rgba(255, 220, 80, 0.6); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 190, 30, 0), 0 0 0 0 rgba(255, 220, 80, 0); }
+}
+
+/* MAX の数字と札：虹色を流す */
+.mine-rainbow {
+  background: linear-gradient(90deg, #ff4d4d, #ffb020, #e6c200, #2fbf71, #3da5ff, #a35cff, #ff4d4d);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: mine-rainbow-shift 1.2s linear infinite;
+}
+.mine-rainbow-bg {
+  background: linear-gradient(90deg, #ff4d4d, #ffb020, #e6c200, #2fbf71, #3da5ff, #a35cff, #ff4d4d);
+  background-size: 300% 100%;
+  animation: mine-rainbow-shift 1.2s linear infinite;
+}
+@keyframes mine-rainbow-shift {
+  from { background-position: 0% 0, 0% 0; }
+  to { background-position: 0% 0, 300% 0; }
+}
+.mine-rainbow,
+.mine-rainbow-bg {
+  animation-name: mine-rainbow-text;
+}
+@keyframes mine-rainbow-text {
+  from { background-position: 0% 0; }
+  to { background-position: 300% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mine-shaft ol > li[data-hit],
+  .mine-rainbow,
+  .mine-rainbow-bg {
+    animation: none;
+  }
 }

@@ -6,7 +6,7 @@ import TypingAnswerRow from "./TypingAnswerRow";
 import { QuizEntry } from "@/lib/types";
 import { getPromptPhrase } from "@/lib/vocab/phrase";
 import { getConfusable } from "@/lib/vocab";
-import { SlotDig, SlotFind } from "./Mine";
+import { SlotDig, SlotFind, slotHit } from "./Mine";
 
 export interface QuizSheetProps {
   entries: QuizEntry[];
@@ -72,19 +72,25 @@ export default function QuizSheet({
 }: QuizSheetProps) {
   const activeSlot = firstOpenSlot(entries, visibleSlots);
   return (
-    <ol className="flex flex-col gap-4">
-      <AnimatePresence initial={false}>
+    // 送りは列ごと1枚ぶん、ひとかたまりで上へ動かす（目で追う動きを1つにする）。
+    // 抜ける石板は popLayout で流れから外し、残りと同時に動かす（2段階に分けない）。
+    // 石板の高さは採点の前後で変わらない（.mine-shaft の min-height）ので、
+    // 回答中の欄はいつも同じ位置に止まる。
+    <ol className="relative flex flex-col gap-4">
+      <AnimatePresence initial={false} mode="popLayout">
         {visibleSlots.map((slot) => {
           const entry = entries[slot];
           if (!entry) return null;
+          const hit = slotHit(slotFinds?.[slot]);
           return (
             <motion.li
               key={`${entry.item.id}-${slot}`}
+              data-hit={hit ?? undefined}
               layout="position"
-              initial={{ opacity: 0, y: 28 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+              initial={{ y: "calc(100% + 1rem)" }}
+              animate={{ y: 0 }}
+              exit={{ opacity: 0, y: "calc(-100% - 1rem)" }}
+              transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
             >
               <QuestionCard
                 number={slot + 1}

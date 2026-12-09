@@ -119,9 +119,9 @@ test("資源は1振りで1種類、数は 0〜1000 の幅で振れ、初めて�
 });
 
 test("強化で下限が上がると、同じ抽選値でも数が下限以上になる（上限は変わらない）", () => {
-  assert.equal(rollAmount(0, 0), 0);
+  assert.equal(rollAmount(0, 0), 1);
   assert.equal(rollAmount(0.9999, 0), AMOUNT_MAX);
-  assert.equal(rollAmount(0, 300), 300);
+  assert.ok(rollAmount(0, 300) >= 300 && rollAmount(0, 300) < 310);
   assert.equal(rollAmount(0.9999, 300), AMOUNT_MAX);
   for (let r = 0; r < 1; r += 0.01) {
     assert.ok(rollAmount(r, 300) >= rollAmount(r, 0));
@@ -178,10 +178,10 @@ test("配当表：段ごとの確率どおりに出て、MAX は 1000 ちょう�
     assert.ok(Math.abs(counts[tier.id] / N - tier.chance) < 0.001, tier.id);
   }
   assert.equal(payoutOf(0.9999).base, AMOUNT_MAX);
-  assert.equal(payoutOf(0).base, 0);
+  assert.equal(payoutOf(0).base, 1);
 });
 
-test("取り返せ：間違えた語を覚え、次に正解すれば大当たり以上が確定する", async () => {
+test("取り返せ：間違えた語を覚え、次に正解すれば3桁以上が確定する", async () => {
   const { markRevenge, clearRevenge, REVENGE_LIMIT } = await import("../lib/mining.js");
   let state = createMiningState(77);
   state = markRevenge(state, "apple");
@@ -190,8 +190,8 @@ test("取り返せ：間違えた語を覚え、次に正解すれば大当た�
   for (let d = 0; d < 300; d += 1) {
     const f = peekAt(state, d, 0, false, true);
     if (f.kind === "resource") {
-      assert.ok(["big", "huge", "max"].includes(f.tier), f.tier);
-      assert.ok(f.amount >= 700);
+      assert.ok(f.tier !== "small", f.tier);
+      assert.ok(f.amount >= 100);
     }
   }
   assert.deepEqual(clearRevenge(state, "apple").revenge, []);
