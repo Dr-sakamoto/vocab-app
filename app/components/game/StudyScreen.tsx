@@ -5,7 +5,7 @@ import InlineResult, { RetentionSummary } from "../InlineResult";
 import ModeTabs, { StudyMode } from "../ModeTabs";
 import QuizSheet, { QuizSheetProps } from "./QuizSheet";
 import WeeklyGoalBadge from "../WeeklyGoalBadge";
-import { MinePanel, MineAudio, MineSurface, MineView } from "./Mine";
+import { MinePanel, MineAudio, MineColumn, MineView, MINE_COLUMN_PX } from "./Mine";
 import { PlayEvaluation, PoolTier } from "@/lib/types";
 import { WeeklyGoalStatus } from "@/lib/weeklyGoal";
 import { schemeColor } from "@/lib/schemeColor";
@@ -228,15 +228,20 @@ export default function StudyScreen({
                下の答え合わせが済み次第、窓が1つずつ前へ進む。打っているあいだ
                答案が動かないので、次の設問を目で探し直す手間が要らない。
                出題中は答案を「縦穴に積まれた岩盤」として見せる（CLAUDE.md「採掘レイヤー」）。
-               地上（空・草・炭鉱夫）の下に土の壁が続き、設問1問が石板1枚。
+               石板の列の右に縦長の坑道（空・草・炭鉱夫）を立て、設問1問が石板1枚。
                押せるものは置かない（掘るのは結果発表）。 */
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg">
               <MineAudio />
-              <MineSurface mine={mine} />
               {/* 縦が詰まった画面では、この枠ごと回答中の欄まで送る（TypingAnswerRow の keepInView） */}
               <div data-quiz-viewport className="min-h-0 flex-1 overflow-hidden">
-                <div className="mine-shaft min-h-full px-3 pt-2 pb-4">
+                {/* 坑道は石板の列の右に縦に立てる（MineColumn）。石板と同じ枠に入れて、
+                    keepInView で枠ごと送られても炭鉱夫が回答中の石板の横から離れないようにする */}
+                <div
+                  className="mine-shaft relative isolate min-h-full pt-12 pb-4 pl-3"
+                  style={{ paddingRight: MINE_COLUMN_PX + 8 }}
+                >
                   <QuizSheet {...sheet} />
+                  <MineColumn mine={mine} />
 
                   {/* 全問打ち終えたのに採点が返っていないときだけ出る。
                       押すものが無いので割り込みにはならない（待ちの説明）。 */}
