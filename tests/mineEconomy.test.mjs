@@ -65,7 +65,7 @@ test("ツルハシは1段ずつ上がり、最上段の先は無い", () => {
   assert.equal(upgradePickaxe(state), null);
 });
 
-test("精錬所は何度でも上がり、1段ごとに下限が上がって費用が 1.6 倍になる", () => {
+test("増産所は何度でも上がり、1段ごとに下限が上がって費用が 1.6 倍になる", () => {
   let state = rich(createMiningState(1));
   const c0 = refineryCost(0);
   const c1 = refineryCost(1);
@@ -120,7 +120,7 @@ test("予告もツルハシに合わせた中身から決まる", () => {
   }
 });
 
-test("ツルハシ・施設・精錬所は保存値から復元される（壊れた値は捨てる）", () => {
+test("ツルハシ・施設・増産所は保存値から復元される（壊れた値は捨てる）", () => {
   const restored = normalizeMiningState({
     seed: 1,
     pickaxe: 9,

@@ -43,7 +43,7 @@ export default function VillagePage() {
   );
 }
 
-/** 最初に開いておく建物：建てられるもの → まだのもの → 精錬所 */
+/** 最初に開いておく建物：建てられるもの → まだのもの → 増産所 */
 function firstToBuild(village: VillageProps): BuildingKind {
   const ready = village.facilities.find((f) => !f.built && f.affordable);
   if (ready) return ready.id;
@@ -98,7 +98,7 @@ function spotsOf(village: VillageProps): Spot[] {
     })),
     {
       kind: "refinery" as const,
-      name: "精錬所",
+      name: "増産所",
       built: village.refinery.level > 0,
       affordable: village.refinery.affordable,
       progress: costProgress(village.refinery.cost),
@@ -247,7 +247,7 @@ function BuildingDetail({ village, kind }: { village: VillageProps; kind: Buildi
   const built = isRefinery ? false : facility?.built === true;
   const cost = isRefinery ? village.refinery.cost : (facility?.cost ?? []);
   const affordable = isRefinery ? village.refinery.affordable : facility?.affordable === true;
-  const name = isRefinery ? "精錬所" : (facility?.name ?? "");
+  const name = isRefinery ? "増産所" : (facility?.name ?? "");
 
   return (
     <motion.div
@@ -270,7 +270,7 @@ function BuildingDetail({ village, kind }: { village: VillageProps; kind: Buildi
             <FeatureIcon kind={kind} className="h-3.5 w-3.5" />
             {isRefinery ? (
               <span className="tabular-nums">
-                下限 {village.refinery.amountFloor}
+                1振りの最低 {village.refinery.amountFloor}
                 {cost && <> → {village.refinery.amountFloor + REFINERY_FLOOR_STEP}</>}
               </span>
             ) : (

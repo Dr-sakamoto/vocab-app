@@ -183,7 +183,7 @@ function isWeakForMining(stat: WordStat | undefined): boolean {
 const REJECTED_ANSWERS_KEY = "vocab-rejected-answers";
 
 /**
- * 施設を建てるまで使えないモードか（新規フラッシュ＝試掘場、苦手フラッシュ＝選鉱場）。
+ * 施設を建てるまで使えないモードか（新規フラッシュ＝新語の発掘場、苦手フラッシュ＝苦手特訓場）。
  * 採掘の状態の復元前（null）も使えない扱い
  */
 function isModeLocked(mining: MiningState | null, mode: StudyMode): boolean {
@@ -314,11 +314,11 @@ export interface VillageProps {
 
 /** 施設を建てると開く機能。建てるまでは使えない */
 export interface UnlockedFeatures {
-  /** 測量所：進捗ページ */
+  /** 記録所：進捗ページ */
   progress: boolean;
-  /** 試掘場：新規フラッシュ */
+  /** 新語の発掘場：新規フラッシュ */
   flash: boolean;
-  /** 選鉱場：苦手フラッシュ */
+  /** 苦手特訓場：苦手フラッシュ */
   mistakeFlash: boolean;
 }
 
@@ -1559,7 +1559,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     [updateMining],
   );
 
-  /** 地上の集落（ツルハシ・施設・精錬所） */
+  /** 地上の集落（ツルハシ・施設・増産所） */
   const village = useMemo<VillageProps>(() => {
     const state = mining ?? createMiningState(0);
     const upcoming = nextPickaxe(state);
