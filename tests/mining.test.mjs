@@ -267,3 +267,65 @@ test("予告：虹色は確定、金色・光る・ヒビの信頼度は 90%・6
   assert.ok(Math.abs(rel("crack") - 0.3) < 0.03, `ヒビ ${rel("crack")}`);
   assert.ok(counts.crack[1] > 0 && counts.glow[1] > 0, "ガセがある");
 });
+
+test("熱ゲージ：正解で1たまり減らない。満タンで突入抽選に入り、0から次の周へ", async () => {
+  const { gainHeat, HEAT_MAX } = await import("../lib/mining.js");
+  const small = { kind: "resource", ore: { id: "coal" }, amount: 10, tier: "small", isNew: false };
+  let state = createMiningState(3);
+  for (let i = 1; i < HEAT_MAX; i += 1) {
+    const r = gainHeat(state, i, small);
+    assert.equal(r.feverEvent, null);
+    state = r.state;
+    assert.equal(state.heat, i);
+  }
+  const full = gainHeat(state, 999, small);
+  assert.ok(full.feverEvent === "enter" || full.feverEvent === "miss");
+  assert.equal(full.state.heat, 0);
+
+  // MAX を引いたときも突入抽選に入る
+  const max = { ...small, tier: "max", amount: 1000 };
+  assert.notEqual(gainHeat(createMiningState(3), 1, max).feverEvent, null);
+});
+
+test("確変：突入抽選は 1/3 前後、確変中の10問は下限 +300、終わるたびに 65% 前後で継続", async () => {
+  const {
+    gainHeat,
+    HEAT_MAX,
+    FEVER_LENGTH,
+    FEVER_FLOOR_BONUS,
+  } = await import("../lib/mining.js");
+  const small = { kind: "resource", ore: { id: "coal" }, amount: 10, tier: "small", isNew: false };
+  let entered = 0;
+  const N = 6000;
+  for (let d = 0; d < N; d += 1) {
+    const s = { ...createMiningState(17), heat: HEAT_MAX - 1 };
+    if (gainHeat(s, d, small).feverEvent === "enter") entered += 1;
+  }
+  assert.ok(Math.abs(entered / N - 1 / 3) < 0.03, `突入率 ${entered / N}`);
+
+  // 突入した状態から10問はすべて確変のブロック（下限 +300）
+  let state = { ...createMiningState(17), feverLeft: FEVER_LENGTH, feverChain: 1 };
+  for (let i = 0; i < FEVER_LENGTH; i += 1) {
+    const r = reserveDepth(state);
+    assert.equal(r.bonus.fever, true);
+    const find = peekAt(r.state, r.depth, 0, false, false, r.bonus);
+    if (find.kind === "resource") assert.ok(find.amount >= FEVER_FLOOR_BONUS);
+    state = r.state;
+  }
+  assert.equal(state.feverLeft, 0);
+  // 11問目が出た瞬間に継続抽選
+  let continued = 0;
+  for (let d = 0; d < N; d += 1) {
+    const r = reserveDepth({ ...state, depth: d });
+    if (r.feverEvent === "continue") {
+      continued += 1;
+      assert.equal(r.bonus.fever, true);
+      assert.equal(r.state.feverChain, 2);
+    } else {
+      assert.equal(r.feverEvent, "end");
+      assert.equal(r.bonus.fever, undefined);
+      assert.equal(r.state.feverChain, 0);
+    }
+  }
+  assert.ok(Math.abs(continued / N - 0.65) < 0.03, `継続率 ${continued / N}`);
+});

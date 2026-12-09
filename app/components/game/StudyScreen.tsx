@@ -235,7 +235,10 @@ export default function StudyScreen({
               <MineSurface mine={mine} />
               {/* 縦が詰まった画面では、この枠ごと回答中の欄まで送る（TypingAnswerRow の keepInView） */}
               <div data-quiz-viewport className="min-h-0 flex-1 overflow-hidden">
-                <div className="mine-shaft min-h-full px-3 pt-2 pb-4">
+                <div
+                  className="mine-shaft min-h-full px-3 pt-2 pb-4"
+                  data-fever={mine.fever ? "" : undefined}
+                >
                   <QuizSheet {...sheet} />
 
                   {/* 全問打ち終えたのに採点が返っていないときだけ出る。

@@ -239,7 +239,28 @@ export const CEILING_SWINGS = 60;
 export interface BlockBonus {
   /** 天井に届いたブロック。標本が確定する */
   ceiling?: boolean;
+  /** 確変中に割り当てたブロック。下限 +300・標本の当たり率 ×3 */
+  fever?: boolean;
 }
+
+/** 熱ゲージの満タン。正解1問で1たまり、減らない。満タンで確変の突入抽選に入り、次の周へ */
+export const HEAT_MAX = 15;
+/** 確変の突入抽選（熱ゲージ満タン・MAX を引いたとき）の当選率 */
+export const FEVER_ENTRY_CHANCE = 1 / 3;
+/** 確変1回ぶんの問題数 */
+export const FEVER_LENGTH = 10;
+/** 確変の10問が終わるたびの継続率 */
+export const FEVER_CONTINUE_CHANCE = 0.65;
+/** 確変中の下限の上乗せ */
+export const FEVER_FLOOR_BONUS = 300;
+/** 確変中の標本の当たり率の倍率 */
+export const FEVER_SPECIMEN_MULTIPLIER = 3;
+
+/**
+ * 確変の出来事（画面に一言出す）。enter：突入、miss：突入抽選に外れた、
+ * continue：継続、end：終了
+ */
+export type FeverEvent = "enter" | "miss" | "continue" | "end";
 
 /**
  * 苦手な語（定着 Lv.1〜2）に正解したときの上乗せ。
@@ -257,6 +278,12 @@ export interface MiningState {
   pendingSwings: number;
   /** 最後に標本鉱物を手に入れてから割り当てたブロックの数（天井までの数え） */
   sinceSpecimen: number;
+  /** 熱ゲージ（0〜HEAT_MAX）。正解で増え、不正解では増えないだけで減らない */
+  heat: number;
+  /** 確変の残り問題数。0 で確変の連チャン数（feverChain）が残っていれば継続抽選待ち */
+  feverLeft: number;
+  /** 確変の連チャン数。0 なら通常時 */
+  feverChain: number;
   /** 1振りで出る資源の数の下限。強化で上がる（使い道＝経済は保留中で、いまは 0 のまま） */
   amountFloor: number;
   /**
@@ -302,6 +329,9 @@ export function createMiningState(seed: number = randomSeed()): MiningState {
     depth: 0,
     pendingSwings: 0,
     sinceSpecimen: 0,
+    heat: 0,
+    feverLeft: 0,
+    feverChain: 0,
     amountFloor: 0,
     discovered: [],
     resources: emptyResources(),
@@ -339,6 +369,9 @@ export function normalizeMiningState(raw: unknown): MiningState {
     depth: nonNegInt(r.depth),
     pendingSwings: nonNegInt(r.pendingSwings),
     sinceSpecimen: nonNegInt(r.sinceSpecimen),
+    heat: Math.min(HEAT_MAX - 1, nonNegInt(r.heat)),
+    feverLeft: nonNegInt(r.feverLeft),
+    feverChain: nonNegInt(r.feverChain),
     amountFloor: clampFloor(nonNegInt(r.amountFloor)),
     // 発見の記録が無い古い保存値は、在庫があるものを発見済みとみなす
     discovered: RESOURCE_ORES.filter(
@@ -394,7 +427,10 @@ export function blockAt(
   revenge = false,
   bonus: BlockBonus = {},
 ): Block {
-  const specimenRate = weak ? SPECIMEN_RATE * WEAK_SPECIMEN_MULTIPLIER : SPECIMEN_RATE;
+  const specimenRate =
+    SPECIMEN_RATE *
+    (weak ? WEAK_SPECIMEN_MULTIPLIER : 1) *
+    (bonus.fever ? FEVER_SPECIMEN_MULTIPLIER : 1);
   if (bonus.ceiling || hash01(seed, depth, 0) < specimenRate) {
     return { kind: "specimen", roll: hash01(seed, depth, 1) };
   }
@@ -560,13 +596,69 @@ export function reserveDepth(state: MiningState): {
   state: MiningState;
   depth: number;
   bonus: BlockBonus;
+  /** 確変の継続抽選があったときの結果 */
+  feverEvent: FeverEvent | null;
 } {
+  const depth = state.depth;
   const since = state.sinceSpecimen + 1;
-  return {
-    state: { ...state, depth: state.depth + 1, sinceSpecimen: since },
-    depth: state.depth,
-    bonus: since >= CEILING_SWINGS ? { ceiling: true } : {},
-  };
+  const next: MiningState = { ...state, depth: depth + 1, sinceSpecimen: since };
+  const bonus: BlockBonus = {};
+  if (since >= CEILING_SWINGS) bonus.ceiling = true;
+
+  // 確変の10問を使い切っていたら、次の問題が出た瞬間に継続抽選
+  let feverEvent: FeverEvent | null = null;
+  if (next.feverChain > 0 && next.feverLeft === 0) {
+    if (hash01(state.seed, depth, 13) < FEVER_CONTINUE_CHANCE) {
+      next.feverLeft = FEVER_LENGTH;
+      next.feverChain += 1;
+      feverEvent = "continue";
+    } else {
+      next.feverChain = 0;
+      feverEvent = "end";
+    }
+  }
+  if (next.feverLeft > 0) {
+    next.feverLeft -= 1;
+    bonus.fever = true;
+  }
+  return { state: next, depth, bonus, feverEvent };
+}
+
+/** 確変中か（継続抽選待ちを含む） */
+export function inFever(state: MiningState): boolean {
+  return state.feverChain > 0;
+}
+
+/**
+ * 正解1問ぶんの熱を足す。満タンになるか MAX を引いたら確変の突入抽選に入る
+ * （満タンのゲージは0から次の周へ。不正解では呼ばない＝増えないだけで減らない）。
+ * 抽選は掘ったブロックの深さで決まる。確変中に当選すれば10問ぶん延びる。
+ */
+export function gainHeat(
+  state: MiningState,
+  depth: number,
+  find: Find,
+): { state: MiningState; feverEvent: FeverEvent | null } {
+  let heat = state.heat + 1;
+  let lottery = false;
+  if (heat >= HEAT_MAX) {
+    heat = 0;
+    lottery = true;
+  }
+  if (find.kind === "resource" && find.tier === "max") lottery = true;
+  const next: MiningState = { ...state, heat };
+  if (!lottery) return { state: next, feverEvent: null };
+  if (hash01(state.seed, depth, 11) < FEVER_ENTRY_CHANCE) {
+    next.feverLeft += FEVER_LENGTH;
+    next.feverChain = Math.max(1, next.feverChain);
+    return { state: next, feverEvent: "enter" };
+  }
+  return { state: next, feverEvent: "miss" };
+}
+
+/** 下限（強化ぶん＋確変中の上乗せ） */
+function floorFor(state: MiningState, bonus: BlockBonus): number {
+  return clampFloor(state.amountFloor + (bonus.fever ? FEVER_FLOOR_BONUS : 0));
 }
 
 /** 天井まであと何振りか（0 なら次のブロックで標本が確定する） */
@@ -588,7 +680,7 @@ export function peekAt(
     return {
       kind: "resource",
       ore: block.ore,
-      amount: rollAmount(block.amountRoll, state.amountFloor),
+      amount: rollAmount(block.amountRoll, floorFor(state, bonus)),
       tier: payoutOf(block.amountRoll).tier.id,
       isNew: !state.discovered.includes(block.ore.id),
     };
