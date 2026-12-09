@@ -139,7 +139,8 @@ import {
   normalizeMiningState,
   unlockedStrata,
 } from "@/lib/mining";
-import { playGain, playMiss, playSwing } from "@/lib/mineSound";
+import { playCombo, playGain, playMiss, playSwing } from "@/lib/mineSound";
+import { comboOf, isComboMilestone } from "@/lib/combo";
 import {
   DEFAULT_PACHINKO,
   PachinkoFeature,
@@ -1332,6 +1333,9 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     syncAuto();
   }, [syncTick, syncAuto]);
 
+  /** 連続正解数（lib/combo.ts）。坑道の断面の「N連」の札に出す */
+  const combo = useMemo(() => comboOf(entries), [entries]);
+
   /** 収録語全体の定着語数。採掘の岩盤（深い地層の解放）はこれで割れる */
   const retainedAll = useMemo(() => countRetained(allIndices, stats), [allIndices, stats]);
 
@@ -1386,8 +1390,11 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       }
     });
     if (results.length === 0) return;
-    // 炭鉱夫の1振りの音と、掘り当てた音（同時に返ったときは一番いいものだけ鳴らす）
-    playSwing();
+    // 炭鉱夫の1振りの音と、掘り当てた音（同時に返ったときは一番いいものだけ鳴らす）。
+    // カツンは連続正解が伸びるほど高くし、節目ではファンファーレを足す（lib/combo.ts）
+    const combo = comboOf(entries);
+    playSwing(combo);
+    if (isComboMilestone(combo) && results.some((r) => !r.missed)) playCombo(combo);
     const best = results.find((r) => !r.missed && r.find.kind === "specimen") ??
       results
         .filter((r) => !r.missed && r.find.kind === "resource")
@@ -1656,6 +1663,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       feverNotice,
       omen: pachinko.omen ? activeOmen.omen : "none",
       omenKey: activeOmen.key,
+      combo,
       nextPickaxe: (() => {
         const upcoming = nextPickaxe(state);
         return upcoming
@@ -1671,7 +1679,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         ? { name: next.name, retainedRequired: next.retainedRequired, retained: retainedAll }
         : null,
     };
-  }, [mining, swingCount, mineFinds, retainedAll, feverNotice, activeOmen, pachinko]);
+  }, [mining, swingCount, mineFinds, retainedAll, feverNotice, activeOmen, pachinko, combo]);
   const setSize = entries.length || GAME.PLAY_LIMIT;
 
   /**
