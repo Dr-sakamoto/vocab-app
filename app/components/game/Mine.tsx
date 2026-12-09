@@ -284,6 +284,8 @@ function MineHud({ mine }: { mine: MineView }) {
 const BLOCK_PX = 12;
 /** 炭鉱夫の足元の位置が測れないあいだの仮置き（px） */
 const FALLBACK_FLOOR_PX = 160;
+/** 炭鉱夫の絵の高さ（px） */
+const MINER_HEIGHT_PX = 70;
 /** 地表の位置が測れないあいだの仮置き（px） */
 const FALLBACK_SURFACE_PX = 40;
 /** 坑道の幅（炭鉱夫1人ぶん）。石板の列はこのぶん右を空ける */
@@ -349,13 +351,19 @@ function measureColumn(column: HTMLElement): ColumnLayout | null {
     container.querySelectorAll<HTMLInputElement>("ol > li [data-quiz-answer]"),
   );
   if (!first || inputs.length === 0) return null;
-  const focused = inputs.find((input) => input === document.activeElement);
-  const open = inputs.filter((input) => !input.readOnly);
-  const active = focused ?? open[open.length - 1] ?? inputs[inputs.length - 1];
   const surface = offsetWithin(first, container);
-  const inputTop = offsetWithin(active, container);
-  if (surface === null || inputTop === null) return null;
-  return { surface, feet: inputTop + active.offsetHeight };
+  if (surface === null) return null;
+  // 炭鉱夫は石板（回答中の欄）には連動させず、見えている枠の縦の真ん中に立たせる。
+  // 枠が送られても（scroll）container 自体が動くので、画面上の位置から測り直す
+  const viewport = container.closest<HTMLElement>("[data-quiz-viewport]");
+  if (!viewport) return null;
+  const vp = viewport.getBoundingClientRect();
+  const box = container.getBoundingClientRect();
+  const center = vp.top + vp.height / 2 - box.top;
+  const feet = Math.round(
+    Math.min(Math.max(center + MINER_HEIGHT_PX / 2, MINER_HEIGHT_PX), container.offsetHeight),
+  );
+  return { surface, feet };
 }
 
 /**
@@ -390,10 +398,15 @@ export function MineColumn({ mine }: { mine: MineView }) {
     const mutation = new MutationObserver(update);
     mutation.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ["readonly"] });
     container.addEventListener("focusin", update);
+    // 枠が送られる（スクロール）と container の位置が変わるので測り直す
+    const viewport = container.closest<HTMLElement>("[data-quiz-viewport]");
+    viewport?.addEventListener("scroll", update);
+    if (viewport) resize.observe(viewport);
     return () => {
       resize.disconnect();
       mutation.disconnect();
       container.removeEventListener("focusin", update);
+      viewport?.removeEventListener("scroll", update);
     };
   }, []);
 
