@@ -114,16 +114,14 @@ export default function StudyScreen({
     >
       {phase === "quiz" && <MineWorld />}
       <div
-        className={`relative z-10 mx-auto flex h-full w-full max-w-2xl flex-col px-3 pt-3 ${
+        className={`relative z-10 mx-auto flex h-full w-full max-w-3xl flex-col px-3 pt-2 ${
           phase === "quiz" ? "" : "pb-3"
         }`}
       >
         <header className="shrink-0">
-          <div className={`mb-1.5 flex justify-start ${chromeClass}`} aria-hidden={focused}>
-            <ModeTabs mode={mode} onChange={onModeChange} locked={lockedModes} />
-          </div>
-          {/* 左右のまとまりは折り返さずに保ち、入りきらない幅ではまとまりごと
-              2行目へ送る（右端の設定ボタンが画面外へはみ出さないように） */}
+          {/* ヘッダーは1行に詰める（縦を出題に回す）。左＝集中中も残す数字、右＝集中中は隠す
+              モード切替・段階・語数・集落／進捗／設定。左右のまとまりは折り返さずに保ち、
+              入りきらない幅ではまとまりごと2行目へ送る（右端の設定ボタンが画面外へはみ出さないように） */}
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-ink-3">
             <div className="flex items-center gap-3 whitespace-nowrap rounded-md bg-surface-1 px-2 py-1">
               {/* 出題中に正解数を出すと、そこで正誤が漏れて小テストにならない。
@@ -149,15 +147,19 @@ export default function StudyScreen({
               <WeeklyGoalBadge status={status.weeklyGoal} />
             </div>
             <div
-              className={`flex items-center gap-3 whitespace-nowrap rounded-md bg-surface-1 px-2 py-0.5 ${chromeClass}`}
+              className={`flex items-center gap-2 whitespace-nowrap rounded-md bg-surface-1 px-1.5 py-0.5 ${chromeClass}`}
               aria-hidden={focused}
             >
+              <ModeTabs mode={mode} onChange={onModeChange} locked={lockedModes} compact />
               {/* 到達段階だけは色で示す。順序尺度なので明度が単調に上がる
                   連続スケールにしてある（lib/poolTier.ts）。 */}
-              <span className="tabular-nums" style={{ color: schemeColor(status.tier) }}>
+              <span
+                className="hidden tabular-nums sm:inline"
+                style={{ color: schemeColor(status.tier) }}
+              >
                 {status.tier.label}
               </span>
-              <span className="tabular-nums">
+              <span className="hidden tabular-nums sm:inline">
                 {status.unlockedWordCount} / {status.totalWords} 語
               </span>
               <Link
@@ -224,7 +226,7 @@ export default function StudyScreen({
           </div>
 
           <div
-            className="gauge-track mt-2 h-1 w-full overflow-hidden rounded-full"
+            className="gauge-track mt-1.5 h-1 w-full overflow-hidden rounded-full"
             role="progressbar"
             aria-valuenow={status.answered}
             aria-valuemin={0}
@@ -238,7 +240,7 @@ export default function StudyScreen({
 
         </header>
 
-        <main className="mt-3 flex min-h-0 flex-1 flex-col overflow-hidden">
+        <main className="mt-1.5 flex min-h-0 flex-1 flex-col overflow-hidden">
           {phase === "result" ? (
             <InlineResult
               evaluation={result.evaluation}
@@ -282,7 +284,7 @@ export default function StudyScreen({
                 {/* 坑道は石板の列の右に縦に立てる（MineColumn）。石板と同じ枠に入れて、
                     keepInView で枠ごと送られても炭鉱夫が回答中の石板の横から離れないようにする */}
                 <div
-                  className="mine-shaft relative isolate min-h-full pt-12 pb-4 pl-3"
+                  className="mine-shaft relative isolate min-h-full pt-10 pb-4 pl-3"
                   style={{ paddingRight: MINE_COLUMN_PX + 8 }}
                   data-fever={mine.fever ? "" : undefined}
                 >
