@@ -2,10 +2,16 @@
 
 import { useState } from "react";
 import SyncButton from "./SyncButton";
+import { PickaxeMark } from "./PageHeader";
 import { buildReminderIcs, parseReminderTime } from "@/lib/reminderCalendar";
 import { SOUND, FLASH, GAME } from "@/lib/constants";
 import type { CloudSyncController } from "@/app/hooks/useCloudSync";
 import { isBgmEnabled, isCanaryEnabled, setBgmEnabled, setCanaryEnabled } from "@/lib/mineSound";
+import {
+  PACHINKO_FEATURES,
+  type PachinkoFeature,
+  type PachinkoSettings,
+} from "@/lib/pachinkoSettings";
 
 /** 設定の保存先を持つオン・オフのスイッチ */
 function StoredSwitch({
@@ -21,7 +27,7 @@ function StoredSwitch({
 }) {
   const [enabled, setEnabled] = useState(read);
   return (
-    <div className="mb-4 flex items-center justify-between rounded-xl border border-line px-3 py-2.5">
+    <div className="mb-4 flex items-center justify-between stone-inset px-3 py-2.5">
       <span className="text-sm text-ink-1">{label}</span>
       <button
         type="button"
@@ -90,6 +96,54 @@ export interface SettingsModalProps {
   dailyGoal: number;
   onDailyGoalChange: (value: number) => void;
   cloudSync: CloudSyncController;
+  pachinko: PachinkoSettings;
+  onPachinkoChange: (id: PachinkoFeature, enabled: boolean) => void;
+}
+
+/** パチンコ寄りの演出・機能（予告・確変・天井）のオン・オフ。既定はすべてオフ */
+function PachinkoSection({
+  pachinko,
+  onChange,
+}: {
+  pachinko: PachinkoSettings;
+  onChange: (id: PachinkoFeature, enabled: boolean) => void;
+}) {
+  return (
+    <div className="mb-4 stone-inset px-3 py-2.5">
+      <span className="text-sm text-ink-1">採掘の演出</span>
+      <ul className="mt-2 space-y-2.5">
+        {PACHINKO_FEATURES.map((feature) => {
+          const enabled = pachinko[feature.id];
+          return (
+            <li key={feature.id} className="flex items-center justify-between gap-3">
+              <span className="min-w-0">
+                <span className="block text-sm text-ink-1">{feature.label}</span>
+                <span className="block text-[11px] text-ink-3">{feature.description}</span>
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={enabled}
+                aria-label={`${feature.label}のオン・オフ`}
+                onClick={() => onChange(feature.id, !enabled)}
+                className={[
+                  "relative h-7 w-12 shrink-0 rounded-full transition-colors",
+                  enabled ? "bg-accent" : "bg-line-strong",
+                ].join(" ")}
+              >
+                <span
+                  className={[
+                    "absolute left-0.5 top-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform",
+                    enabled ? "translate-x-5" : "translate-x-0",
+                  ].join(" ")}
+                />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
 }
 
 /** 設定モーダル。`/`・`/result` どちらの画面からも同じ内容で開く */
@@ -111,25 +165,30 @@ export default function SettingsModal({
   dailyGoal,
   onDailyGoalChange,
   cloudSync,
+  pachinko,
+  onPachinkoChange,
 }: SettingsModalProps) {
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-black/60 p-4">
-      <div className="my-auto max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-line bg-surface-1 p-4 shadow-xl">
-        <div className="sticky -top-4 -mt-4 mb-3 flex items-center justify-between bg-surface-1 pt-4">
-          <h2 className="text-base text-ink-1">設定</h2>
+      <div className="stone-panel my-auto max-h-[90vh] w-full max-w-md overflow-y-auto p-4 shadow-xl">
+        <div className="timber-beam sticky -top-2 z-10 mb-4 flex items-center justify-between py-1 pl-5 pr-4">
+          <h2 className="flex items-center gap-2 text-base">
+            <PickaxeMark className="h-4 w-4 shrink-0 opacity-80" />
+            設定
+          </h2>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-lg leading-none text-ink-3 transition hover:bg-surface-2 hover:text-ink-1"
+            className="timber-btn flex h-9 w-9 items-center justify-center text-lg leading-none"
             aria-label="close"
           >
             ×
           </button>
         </div>
 
-        <div className="mb-4 rounded-xl border border-line px-3 py-2.5">
+        <div className="mb-4 stone-inset px-3 py-2.5">
           <label className="flex items-center justify-between gap-3">
             <span className="text-sm text-ink-1">試験日</span>
             <input
@@ -145,7 +204,7 @@ export default function SettingsModal({
           </p>
         </div>
 
-        <div className="mb-4 rounded-xl border border-line px-3 py-2.5">
+        <div className="mb-4 stone-inset px-3 py-2.5">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-sm text-ink-1">1日の目標</span>
             <span className="text-xs tabular-nums text-ink-3">
@@ -164,7 +223,7 @@ export default function SettingsModal({
           />
         </div>
 
-        <div className="mb-4 rounded-xl border border-line px-3 py-2.5">
+        <div className="mb-4 stone-inset px-3 py-2.5">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-sm text-ink-1">効果音</span>
             <span className="text-xs tabular-nums text-ink-3">
@@ -186,7 +245,7 @@ export default function SettingsModal({
         <BgmSwitch />
         <CanarySwitch />
 
-        <div className="mb-4 flex items-center justify-between rounded-xl border border-line px-3 py-2.5">
+        <div className="mb-4 flex items-center justify-between stone-inset px-3 py-2.5">
           <span className="text-sm text-ink-1">発音</span>
           <button
             type="button"
@@ -208,7 +267,7 @@ export default function SettingsModal({
           </button>
         </div>
 
-        <div className="mb-4 rounded-xl border border-line px-3 py-2.5">
+        <div className="mb-4 stone-inset px-3 py-2.5">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-sm text-ink-1">発音の音量</span>
             <span className="text-xs tabular-nums text-ink-3">
@@ -228,7 +287,7 @@ export default function SettingsModal({
           />
         </div>
 
-        <div className="mb-4 rounded-xl border border-line px-3 py-2.5">
+        <div className="mb-4 stone-inset px-3 py-2.5">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-sm text-ink-1">フラッシュ速度</span>
             <span className="text-xs tabular-nums text-ink-3">
@@ -247,7 +306,7 @@ export default function SettingsModal({
           />
         </div>
 
-        <div className="mb-4 rounded-xl border border-line px-3 py-2.5">
+        <div className="mb-4 stone-inset px-3 py-2.5">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-sm text-ink-1">苦手フラッシュの苦手度</span>
             <span className="text-xs tabular-nums text-ink-3">
@@ -269,6 +328,8 @@ export default function SettingsModal({
             誤答の2倍以上正解できた語は、回数に関わらず卒業して対象から外れる
           </p>
         </div>
+
+        <PachinkoSection pachinko={pachinko} onChange={onPachinkoChange} />
 
         <ReminderSection />
 
@@ -299,7 +360,7 @@ function ReminderSection() {
   };
 
   return (
-    <div className="mb-4 rounded-xl border border-line px-3 py-2.5">
+    <div className="mb-4 stone-inset px-3 py-2.5">
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm text-ink-1">毎日のリマインダー</span>
         <input

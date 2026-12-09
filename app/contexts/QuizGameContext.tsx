@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { flushSync } from "react-dom";
-import { StudyMode } from "../components/ModeTabs";
+import { LockedModes, StudyMode } from "../components/ModeTabs";
 import { useQuizSet } from "../hooks/useQuizSet";
 import { useVocabPool } from "../hooks/useVocabPool";
 import { useClickSound } from "../hooks/useClickSound";
@@ -98,8 +98,12 @@ import storage from "@/lib/storage";
 import { StudyScreenProps } from "../components/game/StudyScreen";
 import { MineView, SlotDig } from "../components/game/Mine";
 import {
+  BlockBonus,
+  FacilityId,
+  FeverEvent,
   Find,
   MiningState,
+  Omen,
   RESOURCE_ORES,
   ResourceId,
   SPECIMENS,
@@ -108,17 +112,48 @@ import {
   countCollected,
   createMiningState,
   clearRevenge,
-  digAt,
   markRevenge,
-  peekAt,
+  mineAt,
+  previewMine,
   reserveDepth,
+  resourceValue,
+  swingsToCeiling,
+  omenFor,
+  gainHeat,
+  inFever,
+  HEAT_MAX,
   normalizeMiningState,
   unlockedStrata,
 } from "@/lib/mining";
 import { playGain, playMiss, playSwing } from "@/lib/mineSound";
+import {
+  DEFAULT_PACHINKO,
+  PachinkoFeature,
+  PachinkoSettings,
+  loadPachinko,
+  savePachinko,
+} from "@/lib/pachinkoSettings";
+import {
+  FACILITIES,
+  PICKAXES,
+  buildFacility,
+  costProgress,
+  hasFacility,
+  nextPickaxe,
+  refineryCost,
+  refineryMaxed,
+  upgradePickaxe,
+  upgradeRefinery,
+} from "@/lib/mineEconomy";
 
 /** 手元に残す採掘の記録の数。区切り無しで流れ続けるので直近ぶんだけ */
 const MINE_LOG_LIMIT = 60;
+
+/** 設問ごとに、問題が出た瞬間に割り当てたブロック（深さと上乗せ） */
+interface SlotReservation {
+  depth: number;
+  bonus: BlockBonus;
+}
 
 const APPROVED_ANSWERS_KEY = "vocab-approved-answers";
 
@@ -131,6 +166,16 @@ function isWeakForMining(stat: WordStat | undefined): boolean {
   return level === 1 || level === 2;
 }
 const REJECTED_ANSWERS_KEY = "vocab-rejected-answers";
+
+/**
+ * 施設を建てるまで使えないモードか（新規フラッシュ＝試掘場、苦手フラッシュ＝選鉱場）。
+ * 採掘の状態の復元前（null）も使えない扱い
+ */
+function isModeLocked(mining: MiningState | null, mode: StudyMode): boolean {
+  if (mode === "flash") return !hasFacility(mining, "prospect");
+  if (mode === "mistakeFlash") return !hasFacility(mining, "dressing");
+  return false;
+}
 
 interface FlashProps {
   vocabItems: typeof VOCAB_ITEMS;
@@ -146,6 +191,7 @@ interface FlashProps {
   /** 結果発表から「落とした語をフラッシュで流す」を選んだときの対象 */
   focusIndices: number[] | null;
   onModeChange: (mode: StudyMode) => void;
+  lockedModes: LockedModes;
   onOpenSettings: () => void;
 }
 
@@ -167,6 +213,9 @@ interface SettingsProps {
   dailyGoal: number;
   onDailyGoalChange: (value: number) => void;
   cloudSync: ReturnType<typeof useCloudSync>;
+  /** パチンコ寄りの演出・機能のオンオフ */
+  pachinko: PachinkoSettings;
+  onPachinkoChange: (id: PachinkoFeature, enabled: boolean) => void;
 }
 
 export interface ProgressProps {
@@ -183,10 +232,79 @@ export interface ProgressProps {
   /** 鉱物図鑑と資源の在庫 */
   mine: {
     specimens: { specimen: Specimen; count: number; unlocked: boolean }[];
-    resources: { id: ResourceId; name: string; color: string; count: number }[];
+    resources: {
+      id: ResourceId;
+      name: string;
+      color: string;
+      count: number;
+      /** レア度（星の数） */
+      rarity: number;
+    }[];
+    /** 資源の在庫の価値の合計（数 × 鉱石ごとの倍率） */
+    resourceValue: number;
     depth: number;
     collected: number;
   };
+}
+
+/** 費用1行ぶん（鉱石・要る数・持っている数） */
+export interface CostLine {
+  id: ResourceId;
+  name: string;
+  color: string;
+  need: number;
+  have: number;
+}
+
+/** 地上の集落（`/village`）。鉱石を払ってツルハシを強くし、施設を建てる */
+export interface VillageProps {
+  /** 復元前は false（その間は何も建てられない） */
+  ready: boolean;
+  resources: { id: ResourceId; name: string; color: string; count: number; rarity: number }[];
+  pickaxe: {
+    /** いまの段（0：石〜3：金剛） */
+    level: number;
+    /** 全段のツルハシと、その段で新しく掘れる鉱石（絵で並べる） */
+    all: { name: string; ores: { id: ResourceId; name: string; color: string }[] }[];
+    current: string;
+    /** いまのツルハシで掘れる鉱石 */
+    mineable: string[];
+    next: {
+      name: string;
+      unlocks: string[];
+      cost: CostLine[];
+      affordable: boolean;
+      progress: number;
+    } | null;
+  };
+  facilities: {
+    id: FacilityId;
+    name: string;
+    feature: string;
+    built: boolean;
+    cost: CostLine[];
+    affordable: boolean;
+  }[];
+  refinery: {
+    level: number;
+    amountFloor: number;
+    /** 上限に届いていれば null */
+    cost: CostLine[] | null;
+    affordable: boolean;
+  };
+  onUpgradePickaxe: () => void;
+  onBuild: (id: FacilityId) => void;
+  onUpgradeRefinery: () => void;
+}
+
+/** 施設を建てると開く機能。建てるまでは使えない */
+export interface UnlockedFeatures {
+  /** 測量所：進捗ページ */
+  progress: boolean;
+  /** 試掘場：新規フラッシュ */
+  flash: boolean;
+  /** 選鉱場：苦手フラッシュ */
+  mistakeFlash: boolean;
 }
 
 interface QuizGameContextValue {
@@ -197,6 +315,8 @@ interface QuizGameContextValue {
   study: Omit<StudyScreenProps, "phase">;
   settings: SettingsProps;
   progress: ProgressProps;
+  village: VillageProps;
+  unlocked: UnlockedFeatures;
 }
 
 const QuizGameContext = createContext<QuizGameContextValue | null>(null);
@@ -298,6 +418,18 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     miningRef.current = mining;
   }, [mining]);
+  /**
+   * パチンコ寄りの演出・機能（予告・確変・天井）のオンオフ。既定はすべてオフ
+   * （lib/pachinkoSettings.ts）。割り当て・掘削は同じ操作の中で読むので鏡も持つ。
+   */
+  const [pachinko, setPachinko] = useState<PachinkoSettings>(DEFAULT_PACHINKO);
+  const pachinkoRef = useRef<PachinkoSettings>(DEFAULT_PACHINKO);
+  const handlePachinkoChange = useCallback((id: PachinkoFeature, enabled: boolean) => {
+    const next = { ...pachinkoRef.current, [id]: enabled };
+    pachinkoRef.current = next;
+    setPachinko(next);
+    savePachinko(next);
+  }, []);
   const updateMining = useCallback((next: MiningState) => {
     miningRef.current = next;
     setMining(next);
@@ -479,7 +611,9 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
 
   // フラッシュモードもストリーク対象の学習時間として扱う。フラッシュ画面は
   // `/` にしか無いので、結果発表（`/result`）から選んだときはそこへ戻す。
+  // 施設を建てるまで使えないモードは、押されたら地上の集落へ案内する
   const handleModeChange = useCallback((next: StudyMode) => {
+    if (isModeLocked(miningRef.current, next)) return router.push("/village");
     setMode(next);
     setReviewIndices(null);
     if (next === "flash" || next === "mistakeFlash") {
@@ -564,6 +698,9 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
 
         setLapState(normalizeLapState(storage.get<unknown>(STORAGE_KEYS.LAP_ORDER, null)));
         setMining(normalizeMiningState(storage.get<unknown>(STORAGE_KEYS.MINING, null)));
+        const restoredPachinko = loadPachinko();
+        pachinkoRef.current = restoredPachinko;
+        setPachinko(restoredPachinko);
 
         // 単語進捗。旧ID `w${i}` で保存されたレコードは安定IDへ移行する
         const parsed = storage.get<unknown[] | null>(STORAGE_KEYS.PROGRESS, null);
@@ -896,25 +1033,57 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     };
   }, [phase, entries, windowStart, canAdvance, advanceWindow]);
 
-  /** 設問ごとに割り当てた坑道の深さ（スロットのレバーオン）。キーは `${setId}-${slot}` */
-  const slotDepthRef = useRef<Map<string, number>>(new Map());
+  /**
+   * 設問ごとに割り当てた坑道の深さと上乗せ（スロットのレバーオン）。
+   * キーは `${setId}-${slot}`
+   */
+  const slotDepthRef = useRef<Map<string, SlotReservation>>(new Map());
+  /** 確変の出来事（突入・継続・終了）。坑道の断面に一言出す。key は出すたびに進む */
+  const [feverNotice, setFeverNotice] = useState<{ event: FeverEvent; key: number } | null>(
+    null,
+  );
+  const announceFever = useCallback((event: FeverEvent) => {
+    setFeverNotice((prev) => ({ event, key: (prev?.key ?? 0) + 1 }));
+  }, []);
+  /**
+   * 設問ごとの予告（lib/mining.ts の omenAt）。割り当てた瞬間に決まり、答えている間
+   * その設問の石板に出す。セットが変われば（setId で）空として扱う。
+   */
+  const [slotOmenState, setSlotOmenState] = useState<{
+    setId: number;
+    omens: Record<number, Omen>;
+  }>({ setId: 0, omens: {} });
   /**
    * 問題が出た瞬間（回答欄にカーソルが入ったとき）に、その問題で掘るブロックを
    * 割り当てる。抽選はここで済んでいて、答え方では中身が変わらない。
    */
   const reserveSlotDepth = useCallback(
-    (slot: number): number | null => {
+    (slot: number): SlotReservation | null => {
       const key = `${setId}-${slot}`;
       const reserved = slotDepthRef.current.get(key);
       if (reserved !== undefined) return reserved;
       const current = miningRef.current;
       if (!current) return null;
-      const { state, depth } = reserveDepth(current);
-      slotDepthRef.current.set(key, depth);
+      const features = pachinkoRef.current;
+      const { state, depth, bonus, feverEvent } = reserveDepth(current, {
+        ceiling: features.ceiling,
+        fever: features.fever,
+      });
+      if (feverEvent) announceFever(feverEvent);
+      const reservation = { depth, bonus };
+      slotDepthRef.current.set(key, reservation);
       updateMining(state);
-      return depth;
+      const entry = entries[slot];
+      const omen = features.omen
+        ? omenFor(state, depth, entry?.weak === true, entry?.revenge === true, bonus)
+        : "none";
+      setSlotOmenState((prev) => ({
+        setId,
+        omens: { ...(prev.setId === setId ? prev.omens : {}), [slot]: omen },
+      }));
+      return reservation;
     },
-    [setId, updateMining],
+    [setId, entries, updateMining, announceFever],
   );
 
   /** 回答欄にカーソルが入ったら、その設問を読み上げ、想起時間の計測を始める */
@@ -990,6 +1159,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       .filter((entry) => entry.outcome !== null && !entry.outcome.correct)
       .map((entry) => entry.poolIndex);
     if (missed.length === 0) return;
+    if (isModeLocked(miningRef.current, "mistakeFlash")) return;
     setReviewIndices(missed);
     setMode("mistakeFlash");
     markDailyPlay();
@@ -1117,23 +1287,29 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       if (!entry.committed || entry.outcome === null) return;
       const key = `${setId}-${slot}`;
       if (processedSlotsRef.current.has(key)) return;
-      const depth = reserveSlotDepth(slot);
+      const reservation = reserveSlotDepth(slot);
       const current = miningRef.current;
-      if (depth === null || !current) return;
+      if (reservation === null || !current) return;
+      const { depth, bonus } = reservation;
       processedSlotsRef.current.add(key);
       const weak = entry.weak === true;
       const revenge = entry.revenge === true;
       const wordKey = entry.item.id;
       if (entry.outcome.correct) {
-        const dug = digAt(current, depth, retainedAll, weak, revenge);
-        updateMining(clearRevenge(dug.state, wordKey));
+        const dug = mineAt(current, depth, retainedAll, weak, revenge, bonus);
+        // 正解で熱ゲージが1たまる（満タン・MAX で確変の突入抽選）。確変を切っていればためない
+        const heated = pachinkoRef.current.fever
+          ? gainHeat(dug.state, depth, dug.find)
+          : { state: dug.state, feverEvent: null };
+        if (heated.feverEvent) announceFever(heated.feverEvent);
+        updateMining(clearRevenge(heated.state, wordKey));
         results.push({ slot, find: dug.find, missed: false });
       } else {
         // 外した語は「取り返せ」に積む（次に出たとき大当たり以上が確定）
         updateMining(markRevenge(current, wordKey));
         results.push({
           slot,
-          find: peekAt(current, depth, retainedAll, weak, revenge),
+          find: previewMine(current, depth, retainedAll, weak, revenge, bonus),
           missed: true,
         });
       }
@@ -1158,7 +1334,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         // 区切り無しで流れ続けるので、手元に残すのは直近ぶんだけ
         .slice(-MINE_LOG_LIMIT),
     );
-  }, [entries, setId, retainedAll, reserveSlotDepth, updateMining, mining]);
+  }, [entries, setId, retainedAll, reserveSlotDepth, updateMining, announceFever, mining]);
 
   const currentMineLog = useMemo(
     () => mineLog.filter((log) => log.setId === setId),
@@ -1174,6 +1350,11 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     for (const log of currentMineLog) bySlot[log.slot] = { find: log.find, missed: log.missed };
     return bySlot;
   }, [currentMineLog]);
+  /** いまのセットの設問ごとの予告 */
+  const slotOmens = useMemo(
+    () => (slotOmenState.setId === setId ? slotOmenState.omens : {}),
+    [slotOmenState, setId],
+  );
   /** 炭鉱夫がツルハシを振った回数（外れも振る）。振るアニメーションの合図 */
   const swingCount = currentMineLog.length;
 
@@ -1242,7 +1423,9 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           name: ore.name,
           color: ore.color,
           count: mining?.resources[ore.id] ?? 0,
+          rarity: ore.rarity,
         })),
+        resourceValue: mining ? resourceValue(mining.resources) : 0,
         depth: mining?.depth ?? 0,
         collected: mining ? countCollected(mining) : 0,
       },
@@ -1274,7 +1457,113 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
   );
   const todaySets = getTodaySets(dailySets, toDateKey(new Date()));
 
+  /** 費用を、鉱石の名前・色と持っている数つきの行にする */
+  const costLines = useCallback(
+    (cost: Partial<Record<ResourceId, number>>): CostLine[] =>
+      RESOURCE_ORES.filter((ore) => (cost[ore.id] ?? 0) > 0).map((ore) => ({
+        id: ore.id,
+        name: ore.name,
+        color: ore.color,
+        need: cost[ore.id] as number,
+        have: mining?.resources[ore.id] ?? 0,
+      })),
+    [mining],
+  );
+
+  /** 鉱石を払う操作の共通部分。足りなければ何もしない */
+  const spendMining = useCallback(
+    (apply: (state: MiningState) => MiningState | null) => {
+      const current = miningRef.current;
+      if (!current) return;
+      const next = apply(current);
+      if (next) updateMining(next);
+    },
+    [updateMining],
+  );
+
+  /** 地上の集落（ツルハシ・施設・精錬所） */
+  const village = useMemo<VillageProps>(() => {
+    const state = mining ?? createMiningState(0);
+    const upcoming = nextPickaxe(state);
+    const refineryCostNow = refineryMaxed(state) ? null : refineryCost(state.refinery);
+    const oreName = (id: ResourceId) => RESOURCE_ORES.find((ore) => ore.id === id)?.name ?? id;
+    return {
+      ready: mining !== null,
+      resources: RESOURCE_ORES.map((ore) => ({
+        id: ore.id,
+        name: ore.name,
+        color: ore.color,
+        count: state.resources[ore.id],
+        rarity: ore.rarity,
+      })),
+      pickaxe: {
+        level: state.pickaxe,
+        all: PICKAXES.map((p) => ({
+          name: p.name,
+          ores: p.unlocks.map((id) => {
+            const ore = RESOURCE_ORES.find((o) => o.id === id)!;
+            return { id, name: ore.name, color: ore.color };
+          }),
+        })),
+        current: PICKAXES[state.pickaxe].name,
+        mineable: PICKAXES.slice(0, state.pickaxe + 1).flatMap((p) => p.unlocks.map(oreName)),
+        next: upcoming
+          ? {
+              name: upcoming.name,
+              unlocks: upcoming.unlocks.map(oreName),
+              cost: costLines(upcoming.cost),
+              affordable: upgradePickaxe(state) !== null,
+              progress: costProgress(state.resources, upcoming.cost),
+            }
+          : null,
+      },
+      facilities: FACILITIES.map((f) => ({
+        id: f.id,
+        name: f.name,
+        feature: f.feature,
+        built: hasFacility(state, f.id),
+        cost: costLines(f.cost),
+        affordable: buildFacility(state, f.id) !== null,
+      })),
+      refinery: {
+        level: state.refinery,
+        amountFloor: state.amountFloor,
+        cost: refineryCostNow ? costLines(refineryCostNow) : null,
+        affordable: upgradeRefinery(state) !== null,
+      },
+      onUpgradePickaxe: () => spendMining(upgradePickaxe),
+      onBuild: (id) => spendMining((current) => buildFacility(current, id)),
+      onUpgradeRefinery: () => spendMining(upgradeRefinery),
+    };
+  }, [mining, costLines, spendMining]);
+
+  /** 施設を建てると開く機能 */
+  const unlocked = useMemo<UnlockedFeatures>(
+    () => ({
+      progress: hasFacility(mining, "survey"),
+      flash: hasFacility(mining, "prospect"),
+      mistakeFlash: hasFacility(mining, "dressing"),
+    }),
+    [mining],
+  );
+
+  /** 建てるまで使えないモードと、要る施設の名前（モード切替に鍵を出す） */
+  const lockedModes = useMemo<LockedModes>(() => {
+    const locked: LockedModes = {};
+    if (!unlocked.flash) locked.flash = FACILITIES.find((f) => f.id === "prospect")?.name;
+    if (!unlocked.mistakeFlash) {
+      locked.mistakeFlash = FACILITIES.find((f) => f.id === "dressing")?.name;
+    }
+    return locked;
+  }, [unlocked]);
+
   /** 採掘の表示。正解が返るたびにその場で掘る（押すものも待ちも無い） */
+  // いま答えている設問（窓のうち、まだ確定していない最初の1問）の予告。坑道の足元に出す
+  const activeOmen = useMemo<{ omen: Omen; key: number }>(() => {
+    const slot = windowSlots(windowStart, entries.length).find((s) => !entries[s].committed);
+    if (slot === undefined) return { omen: "none", key: -1 };
+    return { omen: slotOmens[slot] ?? "none", key: setId * 100 + slot };
+  }, [windowStart, entries, slotOmens, setId]);
   const mine = useMemo<MineView>(() => {
     const state = mining ?? createMiningState(0);
     const open = unlockedStrata(retainedAll);
@@ -1286,12 +1575,32 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       finds: mineFinds,
       collected: countCollected(state),
       totalSpecimens: SPECIMENS.length,
+      ceilingLeft: pachinko.ceiling ? swingsToCeiling(state) : null,
+      heatEnabled: pachinko.fever,
+      heat: state.heat,
+      heatMax: HEAT_MAX,
+      fever: pachinko.fever && inFever(state),
+      feverLeft: state.feverLeft,
+      feverChain: state.feverChain,
+      feverNotice,
+      omen: pachinko.omen ? activeOmen.omen : "none",
+      omenKey: activeOmen.key,
+      nextPickaxe: (() => {
+        const upcoming = nextPickaxe(state);
+        return upcoming
+          ? {
+              name: upcoming.name,
+              level: state.pickaxe + 1,
+              progress: costProgress(state.resources, upcoming.cost),
+            }
+          : null;
+      })(),
       stratumName: STRATA[open - 1].name,
       nextStratum: next
         ? { name: next.name, retainedRequired: next.retainedRequired, retained: retainedAll }
         : null,
     };
-  }, [mining, swingCount, mineFinds, retainedAll]);
+  }, [mining, swingCount, mineFinds, retainedAll, feverNotice, activeOmen, pachinko]);
   const setSize = entries.length || GAME.PLAY_LIMIT;
 
   /**
@@ -1358,11 +1667,13 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         mistakeThreshold,
         focusIndices: mode === "mistakeFlash" ? reviewIndices : null,
         onModeChange: handleModeChange,
+        lockedModes,
         onOpenSettings,
       },
       study: {
         mode,
         onModeChange: handleModeChange,
+        lockedModes,
         status: {
           answered: answeredCount,
           setSize,
@@ -1386,6 +1697,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           onCompositionEnd: () => setIsComposing(false),
           registerInput,
           slotFinds,
+          flashOnHit: pachinko.omen,
         },
         isGrading: allCommitted && !allGraded,
         mine,
@@ -1429,10 +1741,17 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         dailyGoal,
         onDailyGoalChange: handleDailyGoalChange,
         cloudSync,
+        pachinko,
+        onPachinkoChange: handlePachinkoChange,
       },
       progress,
+      village,
+      unlocked,
     }),
     [
+      village,
+      unlocked,
+      lockedModes,
       phase,
       mode,
       stats,
@@ -1465,6 +1784,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       allGraded,
       mine,
       slotFinds,
+      pachinko,
+      handlePachinkoChange,
       resultEvaluation,
       lastUnlockCount,
       retention,

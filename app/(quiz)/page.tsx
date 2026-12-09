@@ -19,7 +19,7 @@ export default function Page() {
     return (
       <div className="app-shell flex min-h-screen items-center justify-center p-6">
         <div className="prompt-card w-full max-w-xl p-6">
-          <h1 className="text-xl text-ink-1">英単語クイズ</h1>
+          <h1 className="text-xl text-ink-1">VocabMine</h1>
           <p className="mt-3 text-ink-2">問題データがありません。</p>
         </div>
       </div>
