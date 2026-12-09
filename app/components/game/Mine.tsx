@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { startBgm, stopBgm, unlockMineAudio } from "@/lib/mineSound";
 import {
@@ -159,7 +159,7 @@ function CeilingCounter({ left }: { left: number }) {
   }
   return (
     <span className={`tabular-nums ${left <= 10 ? "text-accent" : ""}`}>
-      天井まで あと {left} 振り
+      天井 あと {left} 振り
     </span>
   );
 }
@@ -170,14 +170,14 @@ function HeatGauge({ heat, max }: { heat: number; max: number }) {
   return (
     <span className="flex items-center gap-1.5" role="img" aria-label={`熱 ${heat} / ${max}`}>
       <span>熱</span>
-      <span className="relative h-1.5 w-16 overflow-hidden rounded-full bg-line">
+      <span className="relative h-1.5 w-12 overflow-hidden rounded-full bg-line">
         <span
           className="absolute inset-y-0 left-0 rounded-full bg-accent transition-[width] duration-300"
           style={{ width: `${(heat / max) * 100}%` }}
         />
       </span>
       <span className={`tabular-nums ${left <= 3 ? "text-accent" : ""}`}>
-        あと {left} 問で満タン
+        あと {left} 問
       </span>
     </span>
   );
@@ -216,7 +216,7 @@ function FeverBanner({ notice }: { notice: MineView["feverNotice"] }) {
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0, y: -8 }}
           transition={{ duration: 0.3, ease: "easeOut" }}
-          className="pointer-events-none absolute inset-x-0 top-9 flex justify-center"
+          className="pointer-events-none absolute inset-x-0 top-8 z-10 flex justify-center"
           aria-live="polite"
         >
           <span
@@ -232,21 +232,55 @@ function FeverBanner({ notice }: { notice: MineView["feverNotice"] }) {
   );
 }
 
+/**
+ * 石板の列の上の帯（出題欄の上の余白）に並べる札。細い坑道には収まらない
+ * 進み具合（天井まで・熱ゲージ／確変）と確変の一言をここに出す。押すものは無い。
+ */
+function MineHud({ mine }: { mine: MineView }) {
+  return (
+    <div
+      className="pointer-events-none absolute left-3 top-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-3"
+      style={{ right: MINE_COLUMN_PX + 8 }}
+    >
+      <span className="rounded-md bg-surface-1 px-2 py-1">
+        <CeilingCounter left={mine.ceilingLeft} />
+      </span>
+      {/* 熱ゲージ（確変中は残り問題数）。減らないので、満タンまでの近さだけを見せる */}
+      <span className="rounded-md bg-surface-1 px-2 py-1">
+        {mine.fever ? (
+          <span className="mine-rainbow tabular-nums">
+            確変 残り {mine.feverLeft} 問{mine.feverChain > 1 ? `（${mine.feverChain}連）` : ""}
+          </span>
+        ) : (
+          <HeatGauge heat={mine.heat} max={mine.heatMax} />
+        )}
+      </span>
+      <FeverBanner notice={mine.feverNotice} />
+    </div>
+  );
+}
+
 /** 1ブロック掘るごとに地面が上へずれる量（px） */
 const BLOCK_PX = 12;
-/** 地表（草の上端）の位置。地上が見えているあいだの、炭鉱夫の足元 */
-const GROUND_TOP_PX = 76;
-/** 地下に入ったあと炭鉱夫の足元を置く位置。ここから先は地面のほうが上へ流れる */
-const MINER_FLOOR_PX = 90;
+/** 炭鉱夫の足元の位置が測れないあいだの仮置き（px） */
+const FALLBACK_FLOOR_PX = 160;
+/** 地表の位置が測れないあいだの仮置き（px） */
+const FALLBACK_SURFACE_PX = 40;
+/** 坑道の幅（炭鉱夫1人ぶん）。石板の列はこのぶん右を空ける */
+export const MINE_COLUMN_PX = 52;
 
-/** 深さごとの地層の見た目（色だけの飾り。図鑑の地層＝岩盤の解放とは別） */
+/**
+ * 深さごとの地層の見た目（色だけの飾り。図鑑の地層＝岩盤の解放とは別）。
+ * tone は地面と縦穴の壁、slab（ライト/ダーク）は設問の石板の色。出題UIも同じ地層の色に揃える。
+ * 石板は文字が乗るので、粘板岩の灰色と同じ明るさのまま色味だけ寄せる（コントラストを保つ）。
+ */
 const LAYER_BANDS = [
-  { from: 0, name: "表土", tone: "var(--mine-dirt)" },
-  { from: 60, name: "粘土層", tone: "#8a5b4f" },
-  { from: 160, name: "砂岩層", tone: "#a07f5a" },
-  { from: 320, name: "石灰岩層", tone: "#8f8b80" },
-  { from: 560, name: "花崗岩層", tone: "#6f6a72" },
-  { from: 900, name: "玄武岩層", tone: "#4a4650" },
+  { from: 0, name: "表土", tone: "var(--mine-dirt)", slab: "#c8c5c4", slabDark: "#363739" },
+  { from: 60, name: "粘土層", tone: "#8a5b4f", slab: "#d2bdb7", slabDark: "#403336" },
+  { from: 160, name: "砂岩層", tone: "#a07f5a", slab: "#d3c7b0", slabDark: "#3e382d" },
+  { from: 320, name: "石灰岩層", tone: "#8f8b80", slab: "#cbcac2", slabDark: "#383a36" },
+  { from: 560, name: "花崗岩層", tone: "#6f6a72", slab: "#c5c2cc", slabDark: "#37353f" },
+  { from: 900, name: "玄武岩層", tone: "#4a4650", slab: "#c0bfca", slabDark: "#302f3a" },
 ];
 
 function layerAt(depth: number) {
@@ -255,46 +289,136 @@ function layerAt(depth: number) {
   return band;
 }
 
+/** 出題欄（縦穴の壁と石板）を、いま掘っている地層の色に揃える CSS 変数 */
+export function layerVars(depth: number): React.CSSProperties {
+  const l = layerAt(depth);
+  return {
+    "--layer-tone": l.tone,
+    "--layer-slab": l.slab,
+    "--layer-slab-dark": l.slabDark,
+  } as React.CSSProperties;
+}
+
+/** el の上端から container の上端までの距離。offsetTop で測るので送りの transform に引きずられない */
+function offsetWithin(el: HTMLElement, container: HTMLElement): number | null {
+  let top = 0;
+  let node: HTMLElement | null = el;
+  while (node && node !== container) {
+    top += node.offsetTop;
+    node = node.offsetParent as HTMLElement | null;
+  }
+  return node === container ? top : null;
+}
+
+interface ColumnLayout {
+  /** 地表（掘る前の草の上端）の高さ：いちばん上の石板の上端。石板は最初から地面の中に埋まっている */
+  surface: number;
+  /** 炭鉱夫の足元の高さ：回答中の欄の下端 */
+  feet: number;
+}
+
 /**
- * 地上から坑道の断面。炭鉱夫は掘った縦穴の底に立ち、1振りごとに1ブロックずつ潜る。
- * 最初は炭鉱夫が穴の中へ下りていき、足元が枠の下に着いたあとは、地面のほうが
- * 上へ流れて（カメラが追って）潜り続けているように見せる。深くなるほど暗くなり、
- * 地層の色も変わる。入力は止めない（見せるだけ）。
+ * 坑道の寸法を石板の列から測る。回答中の欄は、フォーカスのある欄、なければ
+ * まだ確定していない最後の欄、それも無ければいちばん下の欄。
  */
-export function MineSurface({ mine }: { mine: MineView }) {
+function measureColumn(column: HTMLElement): ColumnLayout | null {
+  const container = column.parentElement;
+  if (!container) return null;
+  const first = container.querySelector<HTMLElement>("ol > li");
+  const inputs = Array.from(
+    container.querySelectorAll<HTMLInputElement>("ol > li [data-quiz-answer]"),
+  );
+  if (!first || inputs.length === 0) return null;
+  const focused = inputs.find((input) => input === document.activeElement);
+  const open = inputs.filter((input) => !input.readOnly);
+  const active = focused ?? open[open.length - 1] ?? inputs[inputs.length - 1];
+  const surface = offsetWithin(first, container);
+  const inputTop = offsetWithin(active, container);
+  if (surface === null || inputTop === null) return null;
+  return { surface, feet: inputTop + active.offsetHeight };
+}
+
+/**
+ * 石板の列の右に立てる、縦長の坑道の断面。上が地上で、下へ縦穴が続く。
+ * 石板は最初から地面の中（地表はいちばん上の石板の上端）に埋まっていて、
+ * 炭鉱夫はいつも回答中の石板の横（回答欄の高さ）に立つ。1振りごとに1ブロック
+ * 潜り、潜ったぶん地面のほうが上へ流れる。石板も答えるたびに上へ流れるので、
+ * 坑道と石板が同じ向きに動き、答える場所・答え合わせ・掘る演出が画面の同じ
+ * 高さにまとまる（視線を上下に往復させない）。深くなるほど暗く、地層の色も
+ * 変わる。入力は止めない（見せるだけ）。
+ *
+ * 親（石板の列を包む枠）は position: relative にしておくこと。
+ */
+export function MineColumn({ mine }: { mine: MineView }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [layout, setLayout] = useState<ColumnLayout | null>(null);
+
+  useLayoutEffect(() => {
+    const column = ref.current;
+    const container = column?.parentElement;
+    if (!column || !container) return;
+    const update = () => {
+      const next = measureColumn(column);
+      if (!next) return;
+      setLayout((prev) =>
+        prev && prev.surface === next.surface && prev.feet === next.feet ? prev : next,
+      );
+    };
+    update();
+    const resize = new ResizeObserver(update);
+    resize.observe(container);
+    const mutation = new MutationObserver(update);
+    mutation.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ["readonly"] });
+    container.addEventListener("focusin", update);
+    return () => {
+      resize.disconnect();
+      mutation.disconnect();
+      container.removeEventListener("focusin", update);
+    };
+  }, []);
+
+  const minerFeet = layout?.feet ?? FALLBACK_FLOOR_PX;
   const dug = mine.depth * BLOCK_PX;
-  // カメラ：炭鉱夫が床の位置に着くまでは動かさず、そのあとは掘ったぶんだけ下へ追う
-  const camera = Math.max(0, dug - (MINER_FLOOR_PX - GROUND_TOP_PX));
-  const groundTop = GROUND_TOP_PX - camera;
-  const minerFeet = GROUND_TOP_PX + dug - camera;
+  // 炭鉱夫は回答中の欄の横に置いたまま、掘ったぶん地面（地表）を上へ流す
+  const groundTop = (layout?.surface ?? FALLBACK_SURFACE_PX) - dug;
   const layer = layerAt(mine.depth);
   const darkness = Math.min(0.45, mine.depth / 1500);
-  const move = "transform 0.45s cubic-bezier(0.22,1,0.36,1), top 0.45s cubic-bezier(0.22,1,0.36,1), background-position 0.45s cubic-bezier(0.22,1,0.36,1)";
+  const move = "top 0.45s cubic-bezier(0.22,1,0.36,1), height 0.45s cubic-bezier(0.22,1,0.36,1), background-position 0.45s cubic-bezier(0.22,1,0.36,1)";
+  const holeTop = Math.max(0, groundTop + 8);
 
   return (
+    <>
+      {/* 石板の列の上（地上の帯）に、坑道の進み具合の札を並べる */}
+      <MineHud mine={mine} />
+      {/* 地上（空と草）は列の幅いっぱいに。掘り進むと上へ抜けて見えなくなる */}
+      <div
+        aria-hidden
+        className="mine-surface pointer-events-none absolute inset-x-0 top-0 -z-10"
+        style={{ height: Math.max(0, groundTop + 8), transition: move }}
+      >
+        <div className="mine-grass-strip absolute inset-x-0 bottom-0 h-2" />
+      </div>
     <div
-      className="mine-surface relative h-24 overflow-hidden"
+      ref={ref}
+      className="mine-surface absolute inset-y-0 right-0 overflow-hidden"
+      style={{ width: MINE_COLUMN_PX }}
       aria-label="採掘"
       data-fever={mine.fever ? "" : undefined}
     >
       {/* 雲（地上が見えているあいだだけ） */}
-      <div className="absolute inset-0" style={{ transform: `translateY(${-camera}px)`, transition: move }}>
+      {groundTop > 40 && (
         <span
-          className="absolute left-[30%] top-9 h-4 w-14 rounded-full"
-          style={{ backgroundColor: "var(--mine-cloud)" }}
+          className="absolute left-1.5 h-3 w-8 rounded-full"
+          style={{ top: Math.max(4, groundTop - 70), backgroundColor: "var(--mine-cloud)", transition: move }}
         />
-        <span
-          className="absolute left-[58%] top-2 h-3 w-10 rounded-full"
-          style={{ backgroundColor: "var(--mine-cloud)" }}
-        />
-      </div>
+      )}
       {/* 地面。上端が地表で、下へは模様を流して無限に続ける */}
       <div
         className="mine-ground absolute inset-x-0 bottom-0"
         style={{
           top: Math.max(-8, groundTop),
           backgroundColor: layer.tone,
-          backgroundPosition: `0 ${-camera}px`,
+          backgroundPosition: `0 ${groundTop}px`,
           transition: `${move}, background-color 1.2s`,
         }}
       >
@@ -302,41 +426,25 @@ export function MineSurface({ mine }: { mine: MineView }) {
       </div>
       {/* 掘った縦穴（炭鉱夫の背後の暗い筒） */}
       <div
-        className="mine-hole absolute right-[10%] w-[47px]"
-        style={{
-          top: Math.max(0, groundTop + 8),
-          height: Math.max(0, minerFeet - Math.max(0, groundTop + 8)),
-          transition: move,
-        }}
+        className="mine-hole absolute left-1/2 w-[47px] -translate-x-1/2"
+        style={{ top: holeTop, height: Math.max(0, minerFeet - holeTop), transition: move }}
       />
       {/* 深くなるほど暗く。炭鉱夫のヘルメットの灯りだけが残る */}
       <div
         className="pointer-events-none absolute inset-0"
         style={{
-          background: `radial-gradient(circle at calc(90% - 23px) ${minerFeet - 58}px, transparent 0 48px, rgba(0,0,0,${darkness}) 110px)`,
+          background: `radial-gradient(circle at 50% ${minerFeet - 58}px, transparent 0 40px, rgba(0,0,0,${darkness}) 100px)`,
           transition: "background 0.45s",
         }}
       />
-      {/* 深さと保留ランプ。地の色の札に載せて読ませる */}
-      <div className="absolute left-2 top-1.5 flex items-center gap-2 rounded-md bg-surface-1 px-2 py-1 text-[11px] text-ink-3">
-        <span className="tabular-nums text-ink-2">地下 {mine.depth}m</span>
-        {mine.depth > 0 && <span>{layer.name}</span>}
-        <CeilingCounter left={mine.ceilingLeft} />
+      {/* 深さと地層。細い坑道に収まるよう2段に積む */}
+      <div className="absolute inset-x-1 top-1.5 flex flex-col items-center rounded-md bg-surface-1 px-0.5 py-0.5 text-center text-[10px] leading-tight text-ink-3">
+        <span className="tabular-nums text-ink-2">{mine.depth}m</span>
+        {mine.depth > 0 && <span className="whitespace-nowrap">{layer.name}</span>}
       </div>
-      {/* 熱ゲージ（確変中は残り問題数）。減らないので、満タンまでの近さだけを見せる */}
-      <div className="absolute left-2 top-8 flex items-center gap-2 rounded-md bg-surface-1 px-2 py-1 text-[11px] text-ink-3">
-        {mine.fever ? (
-          <span className="mine-rainbow tabular-nums">
-            確変 残り {mine.feverLeft} 問{mine.feverChain > 1 ? `（${mine.feverChain}連）` : ""}
-          </span>
-        ) : (
-          <HeatGauge heat={mine.heat} max={mine.heatMax} />
-        )}
-      </div>
-      <FeverBanner notice={mine.feverNotice} />
-      {/* 炭鉱夫は縦穴の底に立ち、正解が返るたびにその場で1振りして1ブロック潜る */}
+      {/* 炭鉱夫は回答中の石板の横に立ち、採点が返るたびにその場で1振りして1ブロック潜る */}
       <div
-        className="absolute right-[10%]"
+        className="absolute left-1/2 -translate-x-1/2"
         style={{ top: minerFeet - 70, transition: move }}
       >
         <Miner
@@ -346,6 +454,7 @@ export function MineSurface({ mine }: { mine: MineView }) {
         />
       </div>
     </div>
+    </>
   );
 }
 
