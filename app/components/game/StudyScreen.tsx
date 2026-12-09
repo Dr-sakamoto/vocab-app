@@ -5,7 +5,7 @@ import InlineResult, { RetentionSummary } from "../InlineResult";
 import ModeTabs, { StudyMode } from "../ModeTabs";
 import QuizSheet, { QuizSheetProps } from "./QuizSheet";
 import WeeklyGoalBadge from "../WeeklyGoalBadge";
-import { MinePanel, MineAudio, MineSurface, MineView } from "./Mine";
+import { MinePanel, MineAudio, MineSurface, MineView, layerVars } from "./Mine";
 import { PlayEvaluation, PoolTier } from "@/lib/types";
 import { WeeklyGoalStatus } from "@/lib/weeklyGoal";
 import { schemeColor } from "@/lib/schemeColor";
@@ -235,7 +235,7 @@ export default function StudyScreen({
               <MineSurface mine={mine} />
               {/* 縦が詰まった画面では、この枠ごと回答中の欄まで送る（TypingAnswerRow の keepInView） */}
               <div data-quiz-viewport className="min-h-0 flex-1 overflow-hidden">
-                <div className="mine-shaft min-h-full px-3 pt-2 pb-4">
+                <div className="mine-shaft min-h-full px-3 pt-2 pb-4" style={layerVars(mine.depth)}>
                   <QuizSheet {...sheet} />
 
                   {/* 全問打ち終えたのに採点が返っていないときだけ出る。
