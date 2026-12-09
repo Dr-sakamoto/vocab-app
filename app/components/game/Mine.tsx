@@ -15,12 +15,8 @@ import {
   formatCanaryRemaining,
   resumeCanary,
 } from "@/lib/canaryTimer";
-import { PICKAXES } from "@/lib/mineEconomy";
 import { PickaxeArt } from "../village/VillageArt";
 
-function pickaxeName(level: number): string {
-  return PICKAXES[level]?.name ?? "ツルハシ";
-}
 import {
   FeverEvent,
   Find,
@@ -1057,26 +1053,6 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
         {find.kind === "resource" && tierLabel(find.tier) && (
           <span className="text-[11px] line-through">{tierLabel(find.tier)}</span>
         )}
-      </motion.div>
-    );
-  }
-
-  // まだ掘れない鉱石（硬い岩盤）：埋まっていた鉱石と要るツルハシを見せ、石炭を少しだけ
-  if (find.kind === "resource" && find.blocked) {
-    return (
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1, x: [0, -3, 3, 0] }}
-        transition={{ duration: 0.3, ease: "easeOut" }}
-        className="mt-1.5 flex h-7 items-center gap-1.5 whitespace-nowrap pl-7 text-ink-3"
-        aria-live="polite"
-      >
-        <OreIcon color={find.blocked.ore.color} className="h-4 w-4" />
-        <span className="text-xs">
-          硬い岩盤（{find.blocked.ore.name}）… {pickaxeName(find.blocked.pickaxe)}が要る
-        </span>
-        <OreIcon color={find.ore.color} className="h-3.5 w-3.5" />
-        <span className="tabular-nums text-sm text-ink-2">+{find.amount}</span>
       </motion.div>
     );
   }
