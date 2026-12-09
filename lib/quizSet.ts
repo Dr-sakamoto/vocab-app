@@ -1,4 +1,4 @@
-import { applyAnswerToStat, isHesitantRecall } from "./reviewSchedule";
+import { applyAnswerToStat, isFluentRecall, isHesitantRecall } from "./reviewSchedule";
 import { QuizEntry, SessionAnswer, WordStat } from "./types";
 
 /**
@@ -131,6 +131,7 @@ export function applySetToStats(
       entry.outcome?.correct ?? false,
       now,
       isHesitantRecall(entry.recallMs),
+      isFluentRecall(entry.recallMs),
     );
   }
   return next;
