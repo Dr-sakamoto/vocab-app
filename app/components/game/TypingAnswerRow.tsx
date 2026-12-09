@@ -149,7 +149,9 @@ export default function TypingAnswerRow({
           readOnly={revealed}
           placeholder={revealed ? "未回答" : "日本語訳（ひらがなOK）"}
           aria-label="日本語訳を入力してください"
-          className={`answer-field w-full rounded-lg py-3 pl-4 text-base outline-none ${fieldStateClass} ${
+          // 狭い画面では案内文（placeholder）だけを小さくして、石板の幅に収める。
+          // 入力した文字は 16px のまま（iOS で入力欄にズームさせない）
+          className={`answer-field w-full rounded-lg py-3 pl-3 text-base outline-none placeholder:text-sm max-[359px]:placeholder:text-xs sm:pl-4 sm:placeholder:text-base ${fieldStateClass} ${
             revealed ? "pr-10" : "pr-14"
           }`}
         />

@@ -97,10 +97,20 @@ export default function StudyScreen({
    *
    * 消さずに invisible で隠すのは、レイアウトを動かさないため。消すと
    * 1問目を送った瞬間に答案がせり上がり、打っている位置がずれる。
+   *
+   * ただしスマホ（幅が sm 未満、または横向きで背が 30rem 未満）では、モード切替の行だけは畳む（topRowClass）。
+   * 記述式なので回答中は常にソフトウェアキーボードが出ていて、見える高さが
+   * 半分ほどになる。そこで空いた1行（約44px）を残すと石板が窓に収まらない。
+   * 畳むのは1問目を送ったときの1回だけで、窓送りの動きと同じ 0.3 秒で滑らせる。
    */
   const focused = phase === "quiz" && status.answered > 0;
   const chromeClass = `transition-opacity duration-300 ${
     focused ? "pointer-events-none invisible opacity-0" : "opacity-100"
+  }`;
+  const topRowClass = `grid transition-[grid-template-rows,margin] duration-300 ${
+    focused
+      ? "grid-rows-[1fr] mb-1.5 max-sm:mb-0 max-sm:grid-rows-[0fr] [@media(height<30rem)]:mb-0 [@media(height<30rem)]:grid-rows-[0fr]"
+      : "grid-rows-[1fr] mb-1.5"
   }`;
 
   return (
@@ -114,58 +124,24 @@ export default function StudyScreen({
     >
       {phase === "quiz" && <MineWorld />}
       <div
-        className={`relative z-10 mx-auto flex h-full w-full max-w-3xl flex-col px-3 pt-2 ${
+        className={`relative z-10 mx-auto flex h-full w-full max-w-3xl flex-col px-3 pt-3 ${
           phase === "quiz" ? "" : "pb-3"
         }`}
       >
         <header className="shrink-0">
-          {/* ヘッダーは1行に詰める（縦を出題に回す）。左＝集中中も残す数字、右＝集中中は隠す
-              モード切替・段階・語数・集落／進捗／設定。左右のまとまりは折り返さずに保ち、
-              入りきらない幅ではまとまりごと2行目へ送る（右端の設定ボタンが画面外へはみ出さないように） */}
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-ink-3">
-            <div className="flex items-center gap-3 whitespace-nowrap rounded-md bg-surface-1 px-2 py-1">
-              {/* 出題中に正解数を出すと、そこで正誤が漏れて小テストにならない。
-                  集中中に残す数字はこれだけなので、一段大きく濃くする */}
-              <span className="tabular-nums text-sm text-ink-2">
-                {phase === "result" ? (
-                  <>
-                    <span className="text-ink-1">{status.score}</span>
-                    {" / "}
-                    {status.setSize} 正解
-                  </>
-                ) : (
-                  /* 区切り無しで流れ続けるので、分母（10問）は出さない */
-                  <>
-                    <span className="text-ink-1">{status.answered}</span> 問
-                  </>
-                )}
-              </span>
-              {phase === "quiz" && (
-                <AnswerStyleToggle value={answerStyle} onChange={onAnswerStyleChange} />
-              )}
-              <DailyGoalDots done={status.todaySets} goal={status.dailyGoal} />
-              <WeeklyGoalBadge status={status.weeklyGoal} />
-            </div>
-            <div className="flex items-center gap-2 whitespace-nowrap">
-              {/* モード切替はそれ自体が札（丸い面）なので、そのまま並べる */}
-              <div className={chromeClass} aria-hidden={focused}>
-                <ModeTabs mode={mode} onChange={onModeChange} locked={lockedModes} compact />
+          {/* モード切替と操作ボタン（集落・進捗・設定）は同じ1行に置き、回答中はこの行ごと隠す。
+              隠す行を1つにまとめ、残す数字の行との間に空いた行（穴）を作らないため */}
+          <div className={topRowClass}>
+            <div
+              className={`flex min-h-0 items-center justify-between gap-2 ${focused ? "overflow-hidden" : ""}`}
+            >
+              <div className={`min-w-0 ${chromeClass}`} aria-hidden={focused}>
+                <ModeTabs mode={mode} onChange={onModeChange} locked={lockedModes} />
               </div>
-              <div
-                className={`flex items-center gap-2 rounded-md bg-surface-1 px-1.5 py-0.5 ${chromeClass}`}
+              <nav
+                className={`flex shrink-0 items-center gap-1 rounded-md bg-surface-1 px-1 py-0.5 ${chromeClass}`}
                 aria-hidden={focused}
               >
-                {/* 到達段階だけは色で示す。順序尺度なので明度が単調に上がる
-                    連続スケールにしてある（lib/poolTier.ts）。 */}
-                <span
-                  className="hidden tabular-nums sm:inline"
-                  style={{ color: schemeColor(status.tier) }}
-                >
-                  {status.tier.label}
-                </span>
-                <span className="hidden tabular-nums sm:inline">
-                  {status.unlockedWordCount} / {status.totalWords} 語
-                </span>
                 <Link
                   href="/village"
                   aria-label="集落を開く"
@@ -226,12 +202,54 @@ export default function StudyScreen({
                     <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
                   </svg>
                 </button>
-              </div>
+              </nav>
+            </div>
+          </div>
+          {/* 左右のまとまりは折り返さずに保ち、入りきらない幅ではまとまりごと
+              2行目へ送る。操作ボタンを上の行へ移したので、スマホの幅でもふつうは1行に収まる。
+              1行に収まっていれば、回答中に右のまとまりを隠しても空いた行が残らない */}
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-ink-3">
+            <div className="flex items-center gap-3 whitespace-nowrap rounded-md bg-surface-1 px-2 py-1">
+              {/* 出題中に正解数を出すと、そこで正誤が漏れて小テストにならない。
+                  集中中に残す数字はこれだけなので、一段大きく濃くする */}
+              <span className="tabular-nums text-sm text-ink-2">
+                {phase === "result" ? (
+                  <>
+                    <span className="text-ink-1">{status.score}</span>
+                    {" / "}
+                    {status.setSize} 正解
+                  </>
+                ) : (
+                  /* 区切り無しで流れ続けるので、分母（10問）は出さない */
+                  <>
+                    <span className="text-ink-1">{status.answered}</span> 問
+                  </>
+                )}
+              </span>
+              {phase === "quiz" && (
+                <AnswerStyleToggle value={answerStyle} onChange={onAnswerStyleChange} />
+              )}
+              <DailyGoalDots done={status.todaySets} goal={status.dailyGoal} />
+              <WeeklyGoalBadge status={status.weeklyGoal} />
+            </div>
+            <div
+              /* 狭い画面では出さない（数字の札と並ぶと2行目に折れ、回答中に空いた行として残る） */
+              className={`flex items-center gap-3 whitespace-nowrap rounded-md bg-surface-1 px-2 py-1 max-sm:hidden ${chromeClass}`}
+              aria-hidden={focused}
+            >
+              {/* 到達段階だけは色で示す。順序尺度なので明度が単調に上がる
+                  連続スケールにしてある（lib/poolTier.ts）。 */}
+              <span className="tabular-nums" style={{ color: schemeColor(status.tier) }}>
+                {status.tier.label}
+              </span>
+              <span className="tabular-nums">
+                {status.unlockedWordCount} / {status.totalWords} 語
+              </span>
             </div>
           </div>
 
           <div
-            className="gauge-track mt-1.5 h-1 w-full overflow-hidden rounded-full"
+            className="gauge-track mt-2 h-1 w-full overflow-hidden rounded-full"
             role="progressbar"
             aria-valuenow={status.answered}
             aria-valuemin={0}
@@ -245,7 +263,7 @@ export default function StudyScreen({
 
         </header>
 
-        <main className="mt-1.5 flex min-h-0 flex-1 flex-col overflow-hidden">
+        <main className="mt-3 flex min-h-0 flex-1 flex-col overflow-hidden">
           {phase === "result" ? (
             <InlineResult
               evaluation={result.evaluation}
@@ -289,7 +307,7 @@ export default function StudyScreen({
                 {/* 坑道は石板の列の右に縦に立てる（MineColumn）。石板と同じ枠に入れて、
                     keepInView で枠ごと送られても炭鉱夫が回答中の石板の横から離れないようにする */}
                 <div
-                  className="mine-shaft relative isolate min-h-full pt-10 pb-4 pl-3"
+                  className="mine-shaft relative isolate min-h-full pt-12 pb-4 pl-3"
                   style={{ paddingRight: MINE_COLUMN_PX + 8 }}
                   data-fever={mine.fever ? "" : undefined}
                 >

@@ -199,8 +199,9 @@ textarea {
    通常フロー + sticky だとキーボード表示時に視覚ビューポートだけが
    縮小・パンして上部のバーが画面外に消えるため、
    useVisualViewportVars が :root に反映する --vvh / --vvt を使って
-   画面全体を視覚ビューポートにピン留めする。 */
-@media (width < 40rem) {
+   画面全体を視覚ビューポートにピン留めする。
+   横向きのスマホ（幅は広いが背が低い）もキーボードで同じことが起きるので含める。 */
+@media (width < 40rem), (height < 30rem) {
   .quiz-shell {
     position: fixed;
     left: 0;
@@ -602,8 +603,12 @@ a {
 }
 
 /* 坑口の梁（見出し）。木目の筋と、両端の釘 */
-.timber-beam {
+/* 釘（::before/::after）の基準にする。sticky を付けた梁（設定の見出し）には当てない。
+   ここで relative を当てると Tailwind の sticky より強く、見出しが ✕ ごとスクロールで流れていた */
+.timber-beam:not(.sticky) {
   position: relative;
+}
+.timber-beam {
   color: #fbecd2;
   background-color: #6b4423;
   background-image:

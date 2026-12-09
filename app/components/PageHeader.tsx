@@ -33,7 +33,7 @@ export default function PageHeader({
         </svg>
       </Link>
       <PickaxeMark className="h-4 w-4 shrink-0 opacity-80" />
-      <h1 className="text-sm tracking-wide">{title}</h1>
+      <h1 className="shrink-0 whitespace-nowrap text-sm tracking-wide">{title}</h1>
       {children}
     </header>
   );
