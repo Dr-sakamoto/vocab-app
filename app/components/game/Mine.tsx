@@ -138,20 +138,34 @@ const FALLBACK_SURFACE_PX = 40;
 /** 坑道の幅（炭鉱夫1人ぶん）。石板の列はこのぶん右を空ける */
 export const MINE_COLUMN_PX = 52;
 
-/** 深さごとの地層の見た目（色だけの飾り。図鑑の地層＝岩盤の解放とは別） */
+/**
+ * 深さごとの地層の見た目（色だけの飾り。図鑑の地層＝岩盤の解放とは別）。
+ * tone は地面と縦穴の壁、slab（ライト/ダーク）は設問の石板の色。出題UIも同じ地層の色に揃える。
+ * 石板は文字が乗るので、粘板岩の灰色と同じ明るさのまま色味だけ寄せる（コントラストを保つ）。
+ */
 const LAYER_BANDS = [
-  { from: 0, name: "表土", tone: "var(--mine-dirt)" },
-  { from: 60, name: "粘土層", tone: "#8a5b4f" },
-  { from: 160, name: "砂岩層", tone: "#a07f5a" },
-  { from: 320, name: "石灰岩層", tone: "#8f8b80" },
-  { from: 560, name: "花崗岩層", tone: "#6f6a72" },
-  { from: 900, name: "玄武岩層", tone: "#4a4650" },
+  { from: 0, name: "表土", tone: "var(--mine-dirt)", slab: "#c8c5c4", slabDark: "#363739" },
+  { from: 60, name: "粘土層", tone: "#8a5b4f", slab: "#d2bdb7", slabDark: "#403336" },
+  { from: 160, name: "砂岩層", tone: "#a07f5a", slab: "#d3c7b0", slabDark: "#3e382d" },
+  { from: 320, name: "石灰岩層", tone: "#8f8b80", slab: "#cbcac2", slabDark: "#383a36" },
+  { from: 560, name: "花崗岩層", tone: "#6f6a72", slab: "#c5c2cc", slabDark: "#37353f" },
+  { from: 900, name: "玄武岩層", tone: "#4a4650", slab: "#c0bfca", slabDark: "#302f3a" },
 ];
 
 function layerAt(depth: number) {
   let band = LAYER_BANDS[0];
   for (const b of LAYER_BANDS) if (depth >= b.from) band = b;
   return band;
+}
+
+/** 出題欄（縦穴の壁と石板）を、いま掘っている地層の色に揃える CSS 変数 */
+export function layerVars(depth: number): React.CSSProperties {
+  const l = layerAt(depth);
+  return {
+    "--layer-tone": l.tone,
+    "--layer-slab": l.slab,
+    "--layer-slab-dark": l.slabDark,
+  } as React.CSSProperties;
 }
 
 /** el の上端から container の上端までの距離。offsetTop で測るので送りの transform に引きずられない */

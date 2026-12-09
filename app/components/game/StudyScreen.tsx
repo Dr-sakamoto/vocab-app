@@ -5,7 +5,7 @@ import InlineResult, { RetentionSummary } from "../InlineResult";
 import ModeTabs, { StudyMode } from "../ModeTabs";
 import QuizSheet, { QuizSheetProps } from "./QuizSheet";
 import WeeklyGoalBadge from "../WeeklyGoalBadge";
-import { MinePanel, MineAudio, MineColumn, MineView, MINE_COLUMN_PX } from "./Mine";
+import { MinePanel, MineAudio, MineColumn, MineView, MINE_COLUMN_PX, layerVars } from "./Mine";
 import { PlayEvaluation, PoolTier } from "@/lib/types";
 import { WeeklyGoalStatus } from "@/lib/weeklyGoal";
 import { schemeColor } from "@/lib/schemeColor";
@@ -238,7 +238,7 @@ export default function StudyScreen({
                     keepInView で枠ごと送られても炭鉱夫が回答中の石板の横から離れないようにする */}
                 <div
                   className="mine-shaft relative isolate min-h-full pt-12 pb-4 pl-3"
-                  style={{ paddingRight: MINE_COLUMN_PX + 8 }}
+                  style={{ ...layerVars(mine.depth), paddingRight: MINE_COLUMN_PX + 8 }}
                 >
                   <QuizSheet {...sheet} />
                   <MineColumn mine={mine} />
