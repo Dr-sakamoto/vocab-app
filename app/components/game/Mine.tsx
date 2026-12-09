@@ -9,18 +9,15 @@ import {
   stopBgm,
   unlockMineAudio,
 } from "@/lib/mineSound";
+import { comboStage, isComboMilestone } from "@/lib/combo";
 import {
   CANARY_SONG_MS,
   canaryState,
   formatCanaryRemaining,
   resumeCanary,
 } from "@/lib/canaryTimer";
-import { PICKAXES } from "@/lib/mineEconomy";
 import { PickaxeArt } from "../village/VillageArt";
 
-function pickaxeName(level: number): string {
-  return PICKAXES[level]?.name ?? "ツルハシ";
-}
 import {
   FeverEvent,
   Find,
@@ -69,6 +66,8 @@ export interface MineView {
   omen: Omen;
   /** 設問ごとに変わる値。変わるたびに次の鉱石が下から上がってくる */
   omenKey: number;
+  /** 連続正解数（lib/combo.ts）。3連から炭鉱夫の頭の上に「N連」の札を出す。省略は0 */
+  combo?: number;
   /** 次のツルハシと、その費用の貯まり具合（0〜1）。最上段なら null */
   nextPickaxe: { name: string; level: number; progress: number } | null;
   /** 岩盤が割れている一番深い地層 */
@@ -425,6 +424,27 @@ function MineHud({ mine }: { mine: MineView }) {
   );
 }
 
+/**
+ * 出題画面の背景。画面全体を坑道にする（UI の枠の中に地層を置かない）。
+ * 地表（MineColumn が書き込む --surface-y）より上が空、下が地層。
+ * 掘り進むと地表が上へ抜け、画面全体が地層になる。押せるものは置かない
+ */
+export function MineWorld() {
+  return (
+    <div aria-hidden className="mine-world pointer-events-none absolute inset-0">
+      <div
+        className="mine-surface absolute inset-x-0 top-0"
+        style={{
+          height: "max(0px, calc(var(--surface-y, 0px) + 8px))",
+          transition: "height 0.45s cubic-bezier(0.22,1,0.36,1), background-color 30s linear",
+        }}
+      >
+        <div className="mine-grass-strip absolute inset-x-0 bottom-0 h-2" />
+      </div>
+    </div>
+  );
+}
+
 /** 1ブロック掘るごとに地面が上へずれる量（px） */
 const BLOCK_PX = 12;
 /** 炭鉱夫の足元の位置が測れないあいだの仮置き（px） */
@@ -494,10 +514,8 @@ function measureColumn(column: HTMLElement): ColumnLayout | null {
   const container = column.parentElement;
   if (!container) return null;
   const first = container.querySelector<HTMLElement>("ol > li");
-  const inputs = Array.from(
-    container.querySelectorAll<HTMLInputElement>("ol > li [data-quiz-answer]"),
-  );
-  if (!first || inputs.length === 0) return null;
+  // 4択では回答欄（入力欄）が無いので、石板があれば測る
+  if (!first) return null;
   const surface = offsetWithin(first, container);
   if (surface === null) return null;
   // 炭鉱夫は石板（回答中の欄）には連動させず、見えている枠の縦の真ん中に立たせる。
@@ -603,17 +621,27 @@ function GroundStones({
 }
 
 /** 予告の鉱石の色（面・明るい面・縁） */
-const OMEN_ORE: Record<"crack" | "glow" | "gold", { fill: string; lit: string; edge: string }> = {
+const OMEN_ORE: Record<"crack" | "glow" | "gold" | "rainbow", { fill: string; lit: string; edge: string }> = {
   crack: { fill: "#6b6f78", lit: "#8a8f99", edge: "#2a2d33" },
   glow: { fill: "#e9eef2", lit: "#ffffff", edge: "#8d99a5" },
   gold: { fill: "#e8b923", lit: "#ffe27a", edge: "#8a5e0a" },
+  rainbow: { fill: "url(#omen-rainbow)", lit: "rgba(255,255,255,0.6)", edge: "#4a3a66" },
 };
 
 /** 地面に埋まった、予告色の鉱石（原石のかたまり）。形は四角ではなく不揃いな塊 */
-function OmenOre({ omen }: { omen: "crack" | "glow" | "gold" }) {
+function OmenOre({ omen }: { omen: "crack" | "glow" | "gold" | "rainbow" }) {
   const c = OMEN_ORE[omen];
   return (
     <svg viewBox="0 0 44 30" width="44" height="30" aria-hidden>
+      <defs>
+        <linearGradient id="omen-rainbow" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#ff4d4d" />
+          <stop offset="0.25" stopColor="#ffb020" />
+          <stop offset="0.5" stopColor="#3ddc84" />
+          <stop offset="0.75" stopColor="#3da5ff" />
+          <stop offset="1" stopColor="#a35cff" />
+        </linearGradient>
+      </defs>
       {/* 塊の本体 */}
       <path
         d="M3 21L8 10L15 6L21 2L28 7L36 8L41 16L38 25L28 28L12 28Z"
@@ -697,18 +725,27 @@ export function MineColumn({ mine }: { mine: MineView }) {
   const move = "top 0.45s cubic-bezier(0.22,1,0.36,1), height 0.45s cubic-bezier(0.22,1,0.36,1), background-position 0.45s cubic-bezier(0.22,1,0.36,1)";
   const holeTop = Math.max(0, groundTop + 8);
 
+  // 地表の位置を出題画面（.quiz-shell）に書き込む。画面全体の空と地層（MineWorld）は
+  // これで切り替わる。掘り進むと地表が上へ抜け、画面全体が地層になる
+  useLayoutEffect(() => {
+    const container = ref.current?.parentElement;
+    const shell = ref.current?.closest<HTMLElement>(".quiz-shell");
+    if (!container || !shell) return;
+    const y =
+      container.getBoundingClientRect().top - shell.getBoundingClientRect().top + groundTop;
+    shell.style.setProperty("--surface-y", `${Math.round(y)}px`);
+  }, [groundTop, layout]);
+  useEffect(() => {
+    const shell = ref.current?.closest<HTMLElement>(".quiz-shell");
+    return () => {
+      shell?.style.removeProperty("--surface-y");
+    };
+  }, []);
+
   return (
     <>
       {/* 石板の列の上（地上の帯）に、坑道の進み具合の札を並べる */}
       <MineHud mine={mine} />
-      {/* 地上（空と草）は列の幅いっぱいに。掘り進むと上へ抜けて見えなくなる */}
-      <div
-        aria-hidden
-        className="mine-surface pointer-events-none absolute inset-x-0 top-0 -z-10"
-        style={{ height: Math.max(0, groundTop + 8), transition: `${move}, background-color 30s linear` }}
-      >
-        <div className="mine-grass-strip absolute inset-x-0 bottom-0 h-2" />
-      </div>
     <div
       ref={ref}
       className="mine-surface absolute inset-y-0 right-0 overflow-hidden"
@@ -728,7 +765,7 @@ export function MineColumn({ mine }: { mine: MineView }) {
         className="mine-ground absolute inset-x-0 bottom-0"
         style={{
           top: Math.max(-8, groundTop),
-          backgroundColor: layer.tone,
+          backgroundColor: `var(--world-ground, ${layer.tone})`,
           backgroundPosition: `0 ${groundTop}px`,
           transition: `${move}, background-color 1.2s`,
         }}
@@ -785,8 +822,50 @@ export function MineColumn({ mine }: { mine: MineView }) {
         />
         <Canary />
       </div>
+      {/* 連続正解の札。炭鉱夫の頭の上に出し、炭鉱夫と一緒に動く */}
+      <div
+        className="pointer-events-none absolute inset-x-0 flex justify-center"
+        style={{ top: minerFeet - 70 - 24, transition: move }}
+      >
+        <ComboBadge combo={mine.combo ?? 0} />
+      </div>
     </div>
     </>
+  );
+}
+
+/** 札の段ごとの見た目（3連〜・5連〜・10連〜・20連〜） */
+const COMBO_STYLE: Record<1 | 2 | 3 | 4, string> = {
+  1: "bg-surface-1 text-ink-2",
+  2: "bg-accent text-accent-ink",
+  3: "mine-combo-gold text-[#3a2a00]",
+  4: "mine-rainbow-bg text-accent-ink",
+};
+
+/**
+ * 連続正解の「N連」の札（lib/combo.ts）。正解で数が伸びるたびにポンと跳ね、
+ * 節目（5・10・20連…）では大きく跳ねて「！」を付ける。外したら消える。
+ * 見せるだけで、押すものも待ちも無い。
+ */
+function ComboBadge({ combo }: { combo: number }) {
+  const stage = comboStage(combo);
+  const milestone = isComboMilestone(combo);
+  return (
+    <AnimatePresence>
+      {stage > 0 && (
+        <motion.span
+          key={combo}
+          className={`whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] tabular-nums leading-tight ${COMBO_STYLE[stage as 1 | 2 | 3 | 4]}`}
+          initial={{ scale: milestone ? 2 : 1.35, y: milestone ? -6 : -2 }}
+          animate={{ scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.6, transition: { duration: 0.2 } }}
+          transition={{ type: "spring", stiffness: 520, damping: milestone ? 12 : 20 }}
+          aria-label={`${combo}連続正解`}
+        >
+          {combo}連{milestone ? "！" : ""}
+        </motion.span>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -1019,26 +1098,6 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
         {find.kind === "resource" && tierLabel(find.tier) && (
           <span className="text-[11px] line-through">{tierLabel(find.tier)}</span>
         )}
-      </motion.div>
-    );
-  }
-
-  // まだ掘れない鉱石（硬い岩盤）：埋まっていた鉱石と要るツルハシを見せ、石炭を少しだけ
-  if (find.kind === "resource" && find.blocked) {
-    return (
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1, x: [0, -3, 3, 0] }}
-        transition={{ duration: 0.3, ease: "easeOut" }}
-        className="mt-1.5 flex h-7 items-center gap-1.5 whitespace-nowrap pl-7 text-ink-3"
-        aria-live="polite"
-      >
-        <OreIcon color={find.blocked.ore.color} className="h-4 w-4" />
-        <span className="text-xs">
-          硬い岩盤（{find.blocked.ore.name}）… {pickaxeName(find.blocked.pickaxe)}が要る
-        </span>
-        <OreIcon color={find.ore.color} className="h-3.5 w-3.5" />
-        <span className="tabular-nums text-sm text-ink-2">+{find.amount}</span>
       </motion.div>
     );
   }

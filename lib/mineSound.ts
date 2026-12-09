@@ -97,14 +97,18 @@ function noiseBurst(c: AudioContext, out: AudioNode, at: number, freq: number, g
   src.stop(at + dur + 0.02);
 }
 
-/** ツルハシが岩に当たる「カツン」 */
-export function playSwing(): void {
+/**
+ * ツルハシが岩に当たる「カツン」。連続正解（combo）が伸びるほど音を高くする
+ * （半音ずつ、1オクターブ＝12連で頭打ち）。続けるほど手応えが上がっていく。
+ */
+export function playSwing(combo = 0): void {
   const r = ready();
   if (!r) return;
   const { c, out, volume } = r;
   const t = c.currentTime;
-  noiseBurst(c, out, t, 2600, 0.5 * volume, 0.09);
-  tone(c, out, { freq: 1900, at: t, dur: 0.12, gain: 0.18 * volume, type: "triangle" });
+  const rise = 2 ** (Math.min(Math.max(0, combo), 12) / 12);
+  noiseBurst(c, out, t, 2600 * rise, 0.5 * volume, 0.09);
+  tone(c, out, { freq: 1900 * rise, at: t, dur: 0.12, gain: 0.18 * volume, type: "triangle" });
   noiseBurst(c, out, t + 0.02, 380, 0.35 * volume, 0.14);
 }
 
@@ -156,6 +160,19 @@ export function playGain(tier: PayoutTierId | "specimen", isNew = false): void {
   if (isNew) {
     seq([NOTE.G5, NOTE.A5, NOTE.C6], 0.08, 0.1, "sine");
   }
+}
+
+/** 連続正解の節目（5・10・20連…）の短いファンファーレ。節目が大きいほど1音ずつ伸ばす */
+export function playCombo(combo: number): void {
+  const r = ready();
+  if (!r) return;
+  const { c, out, volume } = r;
+  const t = c.currentTime + 0.18; // カツンと当たりの音のあとに続ける
+  const notes = [NOTE.C6, NOTE.E6, NOTE.G6, NOTE.C6 * 2];
+  const count = combo >= 20 ? 4 : combo >= 10 ? 3 : 2;
+  notes.slice(0, count).forEach((freq, i) =>
+    tone(c, out, { freq, at: t + i * 0.06, dur: 0.22, gain: 0.09 * volume, type: "square" }),
+  );
 }
 
 /** 外したときの鈍い音（0確定） */
