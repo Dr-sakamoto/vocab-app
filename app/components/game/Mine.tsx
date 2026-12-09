@@ -498,6 +498,15 @@ export function slotHit(dig: SlotDig | undefined): "big" | "huge" | "max" | null
   return tier === "big" || tier === "huge" || tier === "max" ? tier : null;
 }
 
+/**
+ * 告知（採点が返った瞬間に石板がペカッと光る）を出すか。正解で大当たり以上、
+ * または標本を掘り当てたとき。大当たりの演出の前段として一瞬だけ光らせる
+ */
+export function slotFlash(dig: SlotDig | undefined): boolean {
+  if (!dig || dig.missed) return false;
+  return dig.find.kind === "specimen" || slotHit(dig) !== null;
+}
+
 /** 当たりの瞬間に鉱石のかけらを飛び散らせる。数は段ごとに増やす */
 function Burst({ color, count, reach }: { color: string; count: number; reach: number }) {
   return (
