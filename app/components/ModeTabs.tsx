@@ -15,10 +15,14 @@ interface ModeTabsProps {
   locked?: LockedModes;
 }
 
-const TABS: { mode: StudyMode; label: string }[] = [
+/**
+ * short はスマホの狭い幅（480px 未満）で出す短い名前。正式名のままだと
+ * 3つのタブだけで 320px 幅の画面からはみ出し、右に並べる操作ボタンも置けない
+ */
+const TABS: { mode: StudyMode; label: string; short?: string }[] = [
   { mode: "test", label: "テスト" },
-  { mode: "flash", label: "新規フラッシュ" },
-  { mode: "mistakeFlash", label: "苦手フラッシュ" },
+  { mode: "flash", label: "新規フラッシュ", short: "新規" },
+  { mode: "mistakeFlash", label: "苦手フラッシュ", short: "苦手" },
 ];
 
 /** 鍵のアイコン（まだ建てていない施設の機能） */
@@ -56,13 +60,21 @@ export default function ModeTabs({ mode, onChange, locked = {} }: ModeTabsProps)
             type="button"
             onClick={() => onChange(tab.mode)}
             aria-pressed={mode === tab.mode}
+            aria-label={tab.label}
             title={facility ? `${facility}を建てると使える` : undefined}
-            className={`min-h-8 rounded-full px-3 py-1.5 transition ${
+            className={`min-h-8 whitespace-nowrap rounded-full px-2.5 py-1.5 transition min-[480px]:px-3 ${
               mode === tab.mode ? "bg-line text-ink-1" : "text-ink-3 hover:text-ink-2"
             } ${facility ? "opacity-60" : ""}`}
           >
             {facility && <LockIcon />}
-            {tab.label}
+            {tab.short ? (
+              <>
+                <span className="min-[480px]:hidden">{tab.short}</span>
+                <span className="hidden min-[480px]:inline">{tab.label}</span>
+              </>
+            ) : (
+              tab.label
+            )}
           </button>
         );
       })}

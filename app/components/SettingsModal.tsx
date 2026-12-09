@@ -171,9 +171,16 @@ export default function SettingsModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-black/60 p-4">
-      <div className="stone-panel my-auto max-h-[90vh] w-full max-w-md overflow-y-auto p-4 shadow-xl">
-        <div className="timber-beam sticky -top-2 z-10 mb-4 flex items-center justify-between py-1 pl-5 pr-4">
+    // 試験日・時刻・メールなどを入力するとソフトウェアキーボードが出る。見える範囲
+    // （visualViewport。useVisualViewportVars が --vvt / --vvh に載せる）に合わせて置き、
+    // パネルがキーボードの裏に回り込まないようにする
+    <div
+      className="fixed inset-x-0 z-[70] flex items-center justify-center bg-black/60 p-4"
+      style={{ top: "var(--vvt, 0px)", height: "var(--vvh, 100dvh)" }}
+    >
+      <div className="stone-panel max-h-full w-full max-w-md overflow-y-auto p-4 shadow-xl">
+        {/* -top-4 でパネルの内側の余白ぶん上に貼り付け、見出しの上に本文が透けて見えないようにする */}
+        <div className="timber-beam sticky -top-4 z-10 mb-4 flex items-center justify-between py-1 pl-5 pr-4">
           <h2 className="flex items-center gap-2 text-base">
             <PickaxeMark className="h-4 w-4 shrink-0 opacity-80" />
             設定
