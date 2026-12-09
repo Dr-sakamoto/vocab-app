@@ -149,6 +149,16 @@
   /* 出題語専用のセリフ体。UIはすべてサンセリフなので、書体系統の違いが
      そのまま「コンテンツ／インターフェース」の区別になる。 */
   --font-word: var(--font-word);
+
+  /* ドット絵のUI：角丸は使わず四角にそろえる（rounded-full の丸だけは残す） */
+  --radius-xs: 0;
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-xl: 0;
+  --radius-2xl: 0;
+  --radius-3xl: 0;
+  --radius-4xl: 0;
 }
 
 html {
@@ -275,8 +285,13 @@ a {
    視線が奪われる（動きによる注意の外因性捕捉）。 */
 .prompt-card {
   background-color: var(--surface-1);
-  border: 1px solid var(--line);
-  border-radius: 0.75rem;
+  border: 2px solid var(--line);
+  border-radius: 0;
+  --px-frame: var(--line);
+  background-image: var(--px-corner), var(--px-corner), var(--px-corner), var(--px-corner);
+  background-position: 0 0, 100% 0, 0 100%, 100% 100%;
+  background-size: 2px 2px, 2px 2px, 2px 2px, 2px 2px;
+  background-repeat: no-repeat;
 }
 
 /* 回答欄。操作可能な境界なので --line-strong（3.1:1）を使う。
@@ -312,7 +327,14 @@ a {
    「いま押すべきもの」が一つに定まるときだけ使う（.btn-accent）。 */
 .btn-quiet {
   background-color: var(--surface-1);
-  border: 1px solid var(--line);
+  border: 2px solid var(--line);
+  border-radius: 0;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.08);
+  --px-frame: var(--line);
+  background-image: var(--px-corner), var(--px-corner), var(--px-corner), var(--px-corner);
+  background-position: 0 0, 100% 0, 0 100%, 100% 100%;
+  background-size: 2px 2px, 2px 2px, 2px 2px, 2px 2px;
+  background-repeat: no-repeat;
   color: var(--ink-2);
   transition:
     background-color 0.12s ease,
@@ -321,6 +343,7 @@ a {
 }
 .btn-quiet:hover:not(:disabled) {
   border-color: var(--line-strong);
+  --px-frame: var(--line-strong);
   color: var(--ink-1);
 }
 .btn-quiet:active:not(:disabled) {
@@ -331,6 +354,10 @@ a {
   background-color: var(--accent);
   color: var(--accent-ink);
   border: 1px solid transparent;
+  border-radius: 0;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.25);
   transition:
     filter 0.12s ease,
     transform 0.08s ease;
@@ -626,15 +653,19 @@ a {
 .timber-beam {
   color: #fbecd2;
   background-color: #6b4423;
+  --px-frame: #2a1a0c;
   background-image:
+    var(--px-corner), var(--px-corner), var(--px-corner), var(--px-corner),
     repeating-linear-gradient(180deg, rgba(0, 0, 0, 0) 0 5px, rgba(0, 0, 0, 0.12) 5px 6px, rgba(0, 0, 0, 0) 6px 11px),
     linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(0, 0, 0, 0.18));
+  background-position: 0 0, 100% 0, 0 100%, 100% 100%, 0 0, 0 0;
+  background-size: 2px 2px, 2px 2px, 2px 2px, 2px 2px, auto, auto;
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat, repeat;
   border: 2px solid #2a1a0c;
-  border-radius: 6px;
+  border-radius: 0;
   box-shadow:
     inset 0 2px 0 rgba(255, 255, 255, 0.18),
-    inset 0 -3px 0 rgba(0, 0, 0, 0.28),
-    0 3px 0 rgba(0, 0, 0, 0.18);
+    inset 0 -4px 0 rgba(0, 0, 0, 0.28);
 }
 .timber-beam::before,
 .timber-beam::after {
@@ -644,9 +675,9 @@ a {
   width: 6px;
   height: 6px;
   margin-top: -3px;
-  border-radius: 9999px;
+  border-radius: 0;
   background: #c9b28a;
-  box-shadow: inset -1px -1px 0 rgba(0, 0, 0, 0.45);
+  box-shadow: inset -2px -2px 0 rgba(0, 0, 0, 0.45);
 }
 .timber-beam::before {
   left: 7px;
@@ -658,12 +689,13 @@ a {
   .timber-beam {
     background-color: #4a2f18;
     border-color: #0b0704;
+    --px-frame: #0b0704;
   }
 }
 /* 梁の上のボタン（戻る・設定など） */
 .timber-btn {
   color: #f3dcb4;
-  border-radius: 4px;
+  border-radius: 0;
   transition: background-color 0.12s ease, color 0.12s ease;
 }
 .timber-btn:hover {
@@ -674,31 +706,38 @@ a {
 /* 石の板（パネル）。出題の石板と同じ厚みの表現を、周辺画面の地の色で */
 .stone-panel {
   background-color: var(--surface-1);
+  --px-frame: var(--line-strong);
   background-image:
+    var(--px-corner), var(--px-corner), var(--px-corner), var(--px-corner),
     radial-gradient(circle at 18% 22%, color-mix(in srgb, var(--line-strong) 10%, transparent) 0 1.5px, transparent 2px),
     radial-gradient(circle at 72% 64%, color-mix(in srgb, var(--line-strong) 8%, transparent) 0 1.5px, transparent 2px);
-  background-size: 37px 29px, 53px 41px;
+  background-position: 0 0, 100% 0, 0 100%, 100% 100%, 0 0, 0 0;
+  background-size: 2px 2px, 2px 2px, 2px 2px, 2px 2px, 37px 29px, 53px 41px;
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat, repeat;
   border: 2px solid var(--line-strong);
-  border-radius: 6px;
+  border-radius: 0;
   box-shadow:
     inset 0 2px 0 rgba(255, 255, 255, 0.35),
-    inset 0 -3px 0 rgba(0, 0, 0, 0.1),
-    0 2px 0 rgba(0, 0, 0, 0.08);
+    inset 0 -4px 0 rgba(0, 0, 0, 0.1);
 }
 @media (prefers-color-scheme: dark) {
   .stone-panel {
     box-shadow:
       inset 0 2px 0 rgba(255, 255, 255, 0.05),
-      inset 0 -3px 0 rgba(0, 0, 0, 0.35),
-      0 2px 0 rgba(0, 0, 0, 0.4);
+      inset 0 -4px 0 rgba(0, 0, 0, 0.35);
   }
 }
 /* 石の板の中の区画（設定の各項目など）。板に彫った浅い窪み */
 .stone-inset {
   background-color: var(--surface-2);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.08);
+  border: 2px solid var(--line);
+  border-radius: 0;
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.08);
+  --px-frame: var(--line);
+  background-image: var(--px-corner), var(--px-corner), var(--px-corner), var(--px-corner);
+  background-position: 0 0, 100% 0, 0 100%, 100% 100%;
+  background-size: 2px 2px, 2px 2px, 2px 2px, 2px 2px;
+  background-repeat: no-repeat;
 }
 /* パネルの見出し（鉱山の札） */
 .stone-heading {
@@ -714,8 +753,38 @@ a {
   width: 0.5rem;
   height: 0.5rem;
   flex-shrink: 0;
-  transform: rotate(45deg);
-  border-radius: 1px;
+  border-radius: 0;
   background: var(--accent);
-  box-shadow: inset -1px -1px 0 rgba(0, 0, 0, 0.25);
+  box-shadow: inset -2px -2px 0 rgba(0, 0, 0, 0.25);
+}
+
+/* ドット絵の枠：角を1マス（2px）欠いて、輪郭が段で曲がるようにする。色は各部品のまま。
+   影はぼかさず段（inset）で付ける。clip-path は外側を描けないので、フォーカスの輪は内側に出す */
+.prompt-card,
+.btn-quiet,
+.btn-accent,
+.timber-beam,
+.stone-panel,
+.stone-inset {
+  --px: 2px;
+  --px-corner: linear-gradient(var(--px-frame, transparent), var(--px-frame, transparent));
+  clip-path: polygon(
+    0 var(--px),
+    var(--px) var(--px),
+    var(--px) 0,
+    calc(100% - var(--px)) 0,
+    calc(100% - var(--px)) var(--px),
+    100% var(--px),
+    100% calc(100% - var(--px)),
+    calc(100% - var(--px)) calc(100% - var(--px)),
+    calc(100% - var(--px)) 100%,
+    var(--px) 100%,
+    var(--px) calc(100% - var(--px)),
+    0 calc(100% - var(--px))
+  );
+}
+.btn-quiet:focus-visible,
+.btn-accent:focus-visible {
+  outline: 2px solid var(--ink-1);
+  outline-offset: -5px;
 }
