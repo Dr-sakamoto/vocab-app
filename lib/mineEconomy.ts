@@ -4,10 +4,10 @@
  *
  * - ツルハシ：段が上がると掘れる鉱石が増える（lib/mining.ts の ORE_PICKAXE）。
  *   ブロックの中身は掘れる鉱石の中だけから抽選される（弱いうちは石炭・鉄ばかり）
- * - 施設：建てると機能が開く（測量所＝進捗ページ・選鉱場＝苦手フラッシュ・試掘場＝新規フラッシュ）
- * - 精錬所：何度でも強化でき、1段ごとに下限（amountFloor）が上がる。費用は1段ごとに 1.6 倍
+ * - 施設：建てると機能が開く（記録所＝進捗ページ・苦手特訓場＝苦手フラッシュ・新語の発掘場＝新規フラッシュ）
+ * - 増産所：何度でも強化でき、1段ごとに下限（amountFloor）が上がる。費用は1段ごとに 1.6 倍
  *
- * 費用の目安：1問正解あたり平均 約120、1日 30〜50問。測量所と選鉱場は初日に届く。
+ * 費用の目安：1問正解あたり平均 約120、1日 30〜50問。記録所と苦手特訓場は初日に届く。
  * 既存の利用者も建設済みにはせず、それまで貯めた在庫で建てる。
  */
 
@@ -46,20 +46,20 @@ export interface Facility {
 }
 
 export const FACILITIES: Facility[] = [
-  { id: "survey", name: "測量所", feature: "進捗ページ", cost: { coal: 500, iron: 300 } },
-  { id: "dressing", name: "選鉱場", feature: "苦手フラッシュ", cost: { coal: 1500, iron: 1000 } },
-  { id: "prospect", name: "試掘場", feature: "新規フラッシュ", cost: { iron: 2000, copper: 500 } },
+  { id: "survey", name: "記録所", feature: "進捗ページが開く", cost: { coal: 500, iron: 300 } },
+  { id: "dressing", name: "苦手特訓場", feature: "苦手フラッシュが開く", cost: { coal: 1500, iron: 1000 } },
+  { id: "prospect", name: "新語の発掘場", feature: "新規フラッシュが開く", cost: { iron: 2000, copper: 500 } },
 ];
 
-/** 精錬所の1段目の費用。2段目からは 1.6 倍ずつ */
+/** 増産所の1段目の費用。2段目からは 1.6 倍ずつ */
 export const REFINERY_BASE_COST: Cost = { coal: 1000, iron: 800 };
 export const REFINERY_COST_GROWTH = 1.6;
-/** 精錬所1段ごとに上がる下限 */
+/** 増産所1段ごとに上がる下限 */
 export const REFINERY_FLOOR_STEP = 10;
-/** 精錬所で上げられる下限の上限（幅を潰さない） */
+/** 増産所で上げられる下限の上限（幅を潰さない） */
 export const REFINERY_FLOOR_MAX = 500;
 
-/** 精錬所を level 段から1段上げる費用 */
+/** 増産所を level 段から1段上げる費用 */
 export function refineryCost(level: number): Cost {
   const factor = REFINERY_COST_GROWTH ** Math.max(0, level);
   const cost: Cost = {};
@@ -69,7 +69,7 @@ export function refineryCost(level: number): Cost {
   return cost;
 }
 
-/** 精錬所をこれ以上上げられないか */
+/** 増産所をこれ以上上げられないか */
 export function refineryMaxed(state: MiningState): boolean {
   return state.amountFloor + REFINERY_FLOOR_STEP > Math.min(REFINERY_FLOOR_MAX, AMOUNT_MAX);
 }
@@ -126,7 +126,7 @@ export function buildFacility(state: MiningState, id: FacilityId): MiningState |
   return paid && { ...paid, facilities: [...state.facilities, id] };
 }
 
-/** 精錬所を1段上げて下限を上げる。足りない・上限なら null */
+/** 増産所を1段上げて下限を上げる。足りない・上限なら null */
 export function upgradeRefinery(state: MiningState): MiningState | null {
   if (refineryMaxed(state)) return null;
   const paid = pay(state, refineryCost(state.refinery));

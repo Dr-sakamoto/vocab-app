@@ -311,13 +311,13 @@ export interface MiningState {
   feverLeft: number;
   /** 確変の連チャン数。0 なら通常時 */
   feverChain: number;
-  /** 1振りで出る資源の数の下限。精錬所の強化で上がる */
+  /** 1振りで出る資源の数の下限。増産所の強化で上がる */
   amountFloor: number;
   /** ツルハシの段（0：石・1：鉄・2：鋼・3：金剛）。段が上がると掘れる鉱石が増える */
   pickaxe: number;
   /** 建てた施設 */
   facilities: FacilityId[];
-  /** 精錬所の段。1段ごとに下限が上がる */
+  /** 増産所の段。1段ごとに下限が上がる */
   refinery: number;
   /**
    * 一度でも掘り当てた資源。在庫の数では判定しない（+0 を引いても

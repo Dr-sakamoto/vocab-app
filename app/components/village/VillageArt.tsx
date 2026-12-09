@@ -12,7 +12,7 @@ export type BuildingKind = "survey" | "dressing" | "prospect" | "refinery";
 
 const OUTLINE = "var(--mine-outline)";
 
-/** 測量所：小屋と、三脚に載った測量機、旗 */
+/** 記録所：小屋と、三脚に載った測量機、旗 */
 function Survey() {
   return (
     <g stroke={OUTLINE} strokeWidth="1.6" strokeLinejoin="round">
@@ -31,7 +31,7 @@ function Survey() {
   );
 }
 
-/** 選鉱場：屋根付きの作業小屋と、鉱石を運ぶ斜めのベルト */
+/** 苦手特訓場：屋根付きの作業小屋と、鉱石を運ぶ斜めのベルト */
 function Dressing() {
   return (
     <g stroke={OUTLINE} strokeWidth="1.6" strokeLinejoin="round">
@@ -49,7 +49,7 @@ function Dressing() {
   );
 }
 
-/** 試掘場：鉄骨の櫓とドリル */
+/** 新語の発掘場：鉄骨の櫓とドリル */
 function Prospect() {
   return (
     <g stroke={OUTLINE} strokeWidth="1.6" strokeLinejoin="round" fill="none">
@@ -64,7 +64,7 @@ function Prospect() {
   );
 }
 
-/** 精錬所：レンガの炉と煙突。建っていれば火と煙が動く。段が高いほど煙突が高い */
+/** 増産所：レンガの炉と煙突。建っていれば火と煙が動く。段が高いほど煙突が高い */
 function Refinery({ built, level }: { built: boolean; level: number }) {
   const stack = Math.min(16, 4 + level * 2);
   return (

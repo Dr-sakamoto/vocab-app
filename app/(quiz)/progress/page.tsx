@@ -29,10 +29,10 @@ export default function ProgressPage() {
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 py-3">
         <PageHeader title="進捗" />
 
-        {/* 測量所を建てるまでは学習の進捗を伏せ、図鑑だけを見せる */}
+        {/* 記録所を建てるまでは学習の進捗を伏せ、図鑑だけを見せる */}
         {!unlocked.progress ? (
           <div className="stone-panel p-4 text-xs text-ink-3">
-            集落に測量所を建てると、ここに定着の内訳・毎日の伸び・試験までの見込みが出る。{" "}
+            集落に記録所を建てると、ここに定着の内訳・毎日の伸び・試験までの見込みが出る。{" "}
             <Link href="/village" className="text-accent underline-offset-2 hover:underline">
               集落へ
             </Link>
