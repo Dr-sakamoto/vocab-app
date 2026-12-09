@@ -201,19 +201,9 @@ function Scene({
   ].sort((p, q) => p.pos[0] + p.pos[1] - (q.pos[0] + q.pos[1]) || p.pos[0] - q.pos[0]);
 
   return (
-    <div className="mine-surface relative overflow-hidden rounded-lg" style={{ aspectRatio: `${w} / ${h}` }}>
-      {/* 雲 */}
-      <span
-        className="absolute left-[8%] top-3 h-4 w-14 rounded-full"
-        style={{ backgroundColor: "var(--mine-cloud)" }}
-      />
-      <span
-        className="absolute left-[72%] top-6 h-3 w-10 rounded-full"
-        style={{ backgroundColor: "var(--mine-cloud)" }}
-      />
+    <div className="relative overflow-hidden rounded-lg" style={{ aspectRatio: `${w} / ${h}`, backgroundColor: "var(--mine-grass)" }}>
       <svg viewBox={`0 0 ${w} ${h}`} className="absolute inset-0 h-full w-full" aria-hidden>
-        {/* 地面：画面の端まで続く野原。区画の輪郭は描かず、同じ地面の上に建物が立つ絵にする */}
-        <rect x="0" y={oy - 6} width={w} height={h - oy + 6} fill="var(--mine-grass)" />
+        {/* 地面：全面が野原（空は見せない）。区画の輪郭は描かず、同じ地面の上に建物が立つ絵にする */}
         <polygon points={`${top} ${right} ${bottom} ${left}`} fill="#fff" opacity="0.06" />
         {Array.from({ length: cols * rows }, (_, n) => {
           const i = n % cols;
