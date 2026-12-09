@@ -246,3 +246,24 @@ test("天井の数えは保存値から復元される", () => {
   assert.equal(normalizeMiningState({ seed: 1, sinceSpecimen: 12 }).sinceSpecimen, 12);
   assert.equal(normalizeMiningState({ seed: 1 }).sinceSpecimen, 0);
 });
+
+test("予告：虹色は確定、金色・光る・ヒビの信頼度は 90%・60%・30% 前後", async () => {
+  const { omenAt, payoutOf } = await import("../lib/mining.js");
+  const counts = { crack: [0, 0], glow: [0, 0], gold: [0, 0], rainbow: [0, 0], none: [0, 0] };
+  const N = 400000;
+  for (let d = 0; d < N; d += 1) {
+    const omen = omenAt(5, d);
+    const block = blockAt(5, d);
+    const hit =
+      block.kind === "specimen" ||
+      ["big", "huge", "max"].includes(payoutOf(block.amountRoll).tier.id);
+    counts[omen][hit ? 0 : 1] += 1;
+    assert.equal(omen, omenAt(5, d), "予告は中身とシード・深さだけで決まる");
+  }
+  assert.equal(counts.rainbow[1], 0, "虹色は外れない");
+  const rel = (o) => counts[o][0] / (counts[o][0] + counts[o][1]);
+  assert.ok(Math.abs(rel("gold") - 0.9) < 0.04, `金色 ${rel("gold")}`);
+  assert.ok(Math.abs(rel("glow") - 0.6) < 0.04, `光る ${rel("glow")}`);
+  assert.ok(Math.abs(rel("crack") - 0.3) < 0.03, `ヒビ ${rel("crack")}`);
+  assert.ok(counts.crack[1] > 0 && counts.glow[1] > 0, "ガセがある");
+});

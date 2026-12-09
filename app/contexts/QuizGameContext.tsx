@@ -101,6 +101,7 @@ import {
   BlockBonus,
   Find,
   MiningState,
+  Omen,
   RESOURCE_ORES,
   ResourceId,
   SPECIMENS,
@@ -115,6 +116,7 @@ import {
   reserveDepth,
   resourceValue,
   swingsToCeiling,
+  omenAt,
   normalizeMiningState,
   unlockedStrata,
 } from "@/lib/mining";
@@ -920,6 +922,14 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
    */
   const slotDepthRef = useRef<Map<string, SlotReservation>>(new Map());
   /**
+   * 設問ごとの予告（lib/mining.ts の omenAt）。割り当てた瞬間に決まり、答えている間
+   * その設問の石板に出す。セットが変われば（setId で）空として扱う。
+   */
+  const [slotOmenState, setSlotOmenState] = useState<{
+    setId: number;
+    omens: Record<number, Omen>;
+  }>({ setId: 0, omens: {} });
+  /**
    * 問題が出た瞬間（回答欄にカーソルが入ったとき）に、その問題で掘るブロックを
    * 割り当てる。抽選はここで済んでいて、答え方では中身が変わらない。
    */
@@ -934,9 +944,21 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       const reservation = { depth, bonus };
       slotDepthRef.current.set(key, reservation);
       updateMining(state);
+      const entry = entries[slot];
+      const omen = omenAt(
+        state.seed,
+        depth,
+        entry?.weak === true,
+        entry?.revenge === true,
+        bonus,
+      );
+      setSlotOmenState((prev) => ({
+        setId,
+        omens: { ...(prev.setId === setId ? prev.omens : {}), [slot]: omen },
+      }));
       return reservation;
     },
-    [setId, updateMining],
+    [setId, entries, updateMining],
   );
 
   /** 回答欄にカーソルが入ったら、その設問を読み上げ、想起時間の計測を始める */
@@ -1197,6 +1219,11 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     for (const log of currentMineLog) bySlot[log.slot] = { find: log.find, missed: log.missed };
     return bySlot;
   }, [currentMineLog]);
+  /** いまのセットの設問ごとの予告 */
+  const slotOmens = useMemo(
+    () => (slotOmenState.setId === setId ? slotOmenState.omens : {}),
+    [slotOmenState, setId],
+  );
   /** 炭鉱夫がツルハシを振った回数（外れも振る）。振るアニメーションの合図 */
   const swingCount = currentMineLog.length;
 
@@ -1412,6 +1439,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           onCompositionEnd: () => setIsComposing(false),
           registerInput,
           slotFinds,
+          slotOmens,
         },
         isGrading: allCommitted && !allGraded,
         mine,
@@ -1491,6 +1519,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       allGraded,
       mine,
       slotFinds,
+      slotOmens,
       resultEvaluation,
       lastUnlockCount,
       retention,
