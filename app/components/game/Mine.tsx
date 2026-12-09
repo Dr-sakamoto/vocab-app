@@ -425,6 +425,27 @@ function MineHud({ mine }: { mine: MineView }) {
   );
 }
 
+/**
+ * 出題画面の背景。画面全体を坑道にする（UI の枠の中に地層を置かない）。
+ * 地表（MineColumn が書き込む --surface-y）より上が空、下が地層。
+ * 掘り進むと地表が上へ抜け、画面全体が地層になる。押せるものは置かない
+ */
+export function MineWorld() {
+  return (
+    <div aria-hidden className="mine-world pointer-events-none absolute inset-0">
+      <div
+        className="mine-surface absolute inset-x-0 top-0"
+        style={{
+          height: "max(0px, calc(var(--surface-y, 0px) + 8px))",
+          transition: "height 0.45s cubic-bezier(0.22,1,0.36,1), background-color 30s linear",
+        }}
+      >
+        <div className="mine-grass-strip absolute inset-x-0 bottom-0 h-2" />
+      </div>
+    </div>
+  );
+}
+
 /** 1ブロック掘るごとに地面が上へずれる量（px） */
 const BLOCK_PX = 12;
 /** 炭鉱夫の足元の位置が測れないあいだの仮置き（px） */
@@ -494,10 +515,8 @@ function measureColumn(column: HTMLElement): ColumnLayout | null {
   const container = column.parentElement;
   if (!container) return null;
   const first = container.querySelector<HTMLElement>("ol > li");
-  const inputs = Array.from(
-    container.querySelectorAll<HTMLInputElement>("ol > li [data-quiz-answer]"),
-  );
-  if (!first || inputs.length === 0) return null;
+  // 4択では回答欄（入力欄）が無いので、石板があれば測る
+  if (!first) return null;
   const surface = offsetWithin(first, container);
   if (surface === null) return null;
   // 炭鉱夫は石板（回答中の欄）には連動させず、見えている枠の縦の真ん中に立たせる。
@@ -697,18 +716,27 @@ export function MineColumn({ mine }: { mine: MineView }) {
   const move = "top 0.45s cubic-bezier(0.22,1,0.36,1), height 0.45s cubic-bezier(0.22,1,0.36,1), background-position 0.45s cubic-bezier(0.22,1,0.36,1)";
   const holeTop = Math.max(0, groundTop + 8);
 
+  // 地表の位置を出題画面（.quiz-shell）に書き込む。画面全体の空と地層（MineWorld）は
+  // これで切り替わる。掘り進むと地表が上へ抜け、画面全体が地層になる
+  useLayoutEffect(() => {
+    const container = ref.current?.parentElement;
+    const shell = ref.current?.closest<HTMLElement>(".quiz-shell");
+    if (!container || !shell) return;
+    const y =
+      container.getBoundingClientRect().top - shell.getBoundingClientRect().top + groundTop;
+    shell.style.setProperty("--surface-y", `${Math.round(y)}px`);
+  }, [groundTop, layout]);
+  useEffect(() => {
+    const shell = ref.current?.closest<HTMLElement>(".quiz-shell");
+    return () => {
+      shell?.style.removeProperty("--surface-y");
+    };
+  }, []);
+
   return (
     <>
       {/* 石板の列の上（地上の帯）に、坑道の進み具合の札を並べる */}
       <MineHud mine={mine} />
-      {/* 地上（空と草）は列の幅いっぱいに。掘り進むと上へ抜けて見えなくなる */}
-      <div
-        aria-hidden
-        className="mine-surface pointer-events-none absolute inset-x-0 top-0 -z-10"
-        style={{ height: Math.max(0, groundTop + 8), transition: `${move}, background-color 30s linear` }}
-      >
-        <div className="mine-grass-strip absolute inset-x-0 bottom-0 h-2" />
-      </div>
     <div
       ref={ref}
       className="mine-surface absolute inset-y-0 right-0 overflow-hidden"
@@ -728,7 +756,7 @@ export function MineColumn({ mine }: { mine: MineView }) {
         className="mine-ground absolute inset-x-0 bottom-0"
         style={{
           top: Math.max(-8, groundTop),
-          backgroundColor: layer.tone,
+          backgroundColor: `var(--world-ground, ${layer.tone})`,
           backgroundPosition: `0 ${groundTop}px`,
           transition: `${move}, background-color 1.2s`,
         }}
