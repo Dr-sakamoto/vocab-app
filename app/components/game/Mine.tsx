@@ -283,8 +283,7 @@ function findRarity(f: Find): number {
 /**
  * 1振りぶんの当たり表示。
  * - 初めての鉱石：「〇〇を手に入れた！ ★★」（星はレア度）を大きく出す
- * - 2個目以降：アイコンと「+15」だけを短く出す
- * - 鉱脈（資源が3倍）は「鉱脈！」を添える
+ * - 2個目以降：アイコンと星（レア度）と「+15」を短く出す
  */
 function LatestFind({ find }: { find: Find }) {
   if (find.isNew) {
@@ -316,6 +315,7 @@ function LatestFind({ find }: { find: Find }) {
       className="flex items-center justify-center gap-2 py-2"
     >
       <OreIcon color={findColor(find)} specimen={find.kind === "specimen"} className="h-6 w-6" />
+      <Stars count={findRarity(find)} />
       <span className="tabular-nums text-xl text-ink-1">
         +{find.kind === "resource" ? find.amount : 1}
       </span>
@@ -421,7 +421,7 @@ function TierCountUp({ value, tier }: { value: number; tier: PayoutTierId }) {
 /**
  * 設問の石板の中に出す、その設問で掘ったもの。
  * - 正解・初めての鉱石：「〇〇を手に入れた！ ★★」
- * - 正解・2個目以降：アイコンと「+532」（大きい数ほど大きく）
+ * - 正解・2個目以降：アイコンと名前・星（レア度）と「+532」（大きい数ほど大きく）
  * - 不正解・無回答：0確定。埋まっていた中身を灰色で見せて失わせる（「逃した」）
  * 入力は止めない（押すものも無い）。
  */
@@ -510,7 +510,10 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
           <Stars count={findRarity(find)} />
         </>
       ) : (
-        <span className="text-xs text-ink-3">{findName(find)}</span>
+        <>
+          <span className="text-xs text-ink-3">{findName(find)}</span>
+          <Stars count={findRarity(find)} />
+        </>
       )}
       {number}
     </motion.div>

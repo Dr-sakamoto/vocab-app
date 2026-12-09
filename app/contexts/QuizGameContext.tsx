@@ -112,6 +112,7 @@ import {
   markRevenge,
   peekAt,
   reserveDepth,
+  resourceValue,
   normalizeMiningState,
   unlockedStrata,
 } from "@/lib/mining";
@@ -183,7 +184,16 @@ export interface ProgressProps {
   /** 鉱物図鑑と資源の在庫 */
   mine: {
     specimens: { specimen: Specimen; count: number; unlocked: boolean }[];
-    resources: { id: ResourceId; name: string; color: string; count: number }[];
+    resources: {
+      id: ResourceId;
+      name: string;
+      color: string;
+      count: number;
+      /** レア度（星の数） */
+      rarity: number;
+    }[];
+    /** 資源の在庫の価値の合計（数 × 鉱石ごとの倍率） */
+    resourceValue: number;
     depth: number;
     collected: number;
   };
@@ -1242,7 +1252,9 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           name: ore.name,
           color: ore.color,
           count: mining?.resources[ore.id] ?? 0,
+          rarity: ore.rarity,
         })),
+        resourceValue: mining ? resourceValue(mining.resources) : 0,
         depth: mining?.depth ?? 0,
         collected: mining ? countCollected(mining) : 0,
       },

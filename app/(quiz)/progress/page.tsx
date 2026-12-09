@@ -132,9 +132,13 @@ function MineDex({ mine }: { mine: ProgressProps["mine"] }) {
           <span key={r.id} className="flex items-center gap-1">
             <span className="h-2 w-2 rounded-sm" style={{ backgroundColor: r.color }} />
             {r.name}
+            <span className="text-accent" aria-label={`レア度 ${r.rarity}`}>
+              {"★".repeat(r.rarity)}
+            </span>
             <span className="tabular-nums text-ink-2">{r.count.toLocaleString()}</span>
           </span>
         ))}
+        <span className="tabular-nums">価値 {mine.resourceValue.toLocaleString()}</span>
       </div>
       <div className="mt-3 space-y-3">
         {STRATA.map((stratum, depth) => {

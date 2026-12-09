@@ -27,6 +27,11 @@ export interface ResourceOre {
   weight: number;
   /** レア度（星の数 1〜5） */
   rarity: number;
+  /**
+   * 1個あたりの価値の倍率。数の振れ幅は全種類同じ（0〜1000）なので、
+   * 珍しさの差はここ（と使い道）で付ける
+   */
+  value: number;
   color: string;
 }
 
@@ -35,12 +40,17 @@ export interface ResourceOre {
  * 広い幅で振れる（毎問の手応えを数の振れ幅で出す）。種類の珍しさは出やすさだけで決める。
  */
 export const RESOURCE_ORES: ResourceOre[] = [
-  { id: "coal", name: "石炭", weight: 45, rarity: 1, color: "#6b6b70" },
-  { id: "iron", name: "鉄鉱石", weight: 30, rarity: 1, color: "#b5694a" },
-  { id: "copper", name: "銅鉱石", weight: 17, rarity: 2, color: "#d08a4e" },
-  { id: "silver", name: "銀鉱石", weight: 6, rarity: 3, color: "#c9cfd6" },
-  { id: "gold", name: "金鉱石", weight: 2, rarity: 4, color: "#e8c547" },
+  { id: "coal", name: "石炭", weight: 45, rarity: 1, value: 1, color: "#6b6b70" },
+  { id: "iron", name: "鉄鉱石", weight: 30, rarity: 2, value: 2, color: "#b5694a" },
+  { id: "copper", name: "銅鉱石", weight: 17, rarity: 3, value: 5, color: "#d08a4e" },
+  { id: "silver", name: "銀鉱石", weight: 6, rarity: 4, value: 20, color: "#c9cfd6" },
+  { id: "gold", name: "金鉱石", weight: 2, rarity: 5, value: 100, color: "#e8c547" },
 ];
+
+/** 資源の在庫の価値の合計（数 × 鉱石ごとの倍率） */
+export function resourceValue(resources: Record<ResourceId, number>): number {
+  return RESOURCE_ORES.reduce((sum, ore) => sum + (resources[ore.id] ?? 0) * ore.value, 0);
+}
 
 /** 1振りで出る資源の数の上限。幅は最初から最後まで変わらない */
 export const AMOUNT_MAX = 1000;
