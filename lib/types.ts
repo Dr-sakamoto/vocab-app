@@ -47,6 +47,8 @@ export interface SessionAnswer {
   correct: boolean;
   previousCorrect: number;
   previousWrong: number;
+  /** 4択で答えたか。4択の正解は定着として数えない（CLAUDE.md「4択モード」） */
+  choice?: boolean;
 }
 
 export type GameView = "start" | "study" | "result" | "dashboard";
@@ -86,7 +88,7 @@ export interface PlayEvaluation {
 export interface GradeOutcome {
   /**
    * `exact`（完全一致）/ `alternative`（同義語テーブル）/ `ai_approved`（AI承認）
-   * / `wrong`（不正解）/ `blank`（未回答）
+   * / `choice`（4択で正解）/ `wrong`（不正解）/ `blank`（未回答）
    */
   status: string;
   /** status から導いた正誤。表示・集計はこちらを見る */
@@ -124,4 +126,11 @@ export interface QuizEntry {
    * 最初の値のまま。正解でも長ければ間隔を伸ばさない（lib/reviewSchedule.ts）
    */
   recallMs?: number;
+  /** 4択の選択肢（lib/choiceQuestion.ts）。出した瞬間に作って固定する */
+  choices?: string[];
+  /**
+   * 4択で答えたか。確定した瞬間の回答の形で決まる。4択の正解は定着として数えず
+   * （lib/quizSet.ts）、採掘の報酬も控えめにする（標本は出さない）
+   */
+  byChoice?: boolean;
 }

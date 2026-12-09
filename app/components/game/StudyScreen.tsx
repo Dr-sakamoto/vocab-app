@@ -9,6 +9,7 @@ import { MinePanel, MineAudio, MineColumn, MineView, MINE_COLUMN_PX, layerVars }
 import { PlayEvaluation, PoolTier } from "@/lib/types";
 import { WeeklyGoalStatus } from "@/lib/weeklyGoal";
 import { schemeColor } from "@/lib/schemeColor";
+import type { AnswerStyle } from "@/lib/answerStyle";
 
 export interface StudyScreenProps {
   phase: "quiz" | "result";
@@ -16,6 +17,9 @@ export interface StudyScreenProps {
   onModeChange: (mode: StudyMode) => void;
   /** 施設を建てるまで使えないモード */
   lockedModes: LockedModes;
+  /** 回答の形（記述式／4択）。ヘッダーの切り替えからいつでも変えられる */
+  answerStyle: AnswerStyle;
+  onAnswerStyleChange: (style: AnswerStyle) => void;
   /** ヘッダーに出す学習の進み具合 */
   status: {
     /** 確定済みの回答数。出題中は正解数を出さない（結果発表まで伏せる） */
@@ -67,8 +71,9 @@ export interface StudyScreenProps {
  * 入れ替わって見える（連続プレイのフロー状態を切らさない）。
  * 出題中の答案は常に窓の3問（上＝採点中／採点済み、下のほう＝回答中）で、
  * 1画面に収まってスクロールしない。
- * 回答はPC・スマホともにタイピング固定。日本語IMEで自由記述し、
- * 完全一致で拾えない表記ゆれはAI判定に回す。採点は回答の確定ごとに裏で走り、
+ * 回答は既定でタイピング（記述式）。日本語IMEで自由記述し、
+ * 完全一致で拾えない表記ゆれはAI判定に回す。スマホで打てない場面のために、
+ * ヘッダーの切り替えで4択にもできる（CLAUDE.md「4択モード」。定着には数えない）。採点は回答の確定ごとに裏で走り、
  * 正誤は設問ごとに採点が返り次第見せる（随時採点）。
  */
 export default function StudyScreen({
@@ -76,6 +81,8 @@ export default function StudyScreen({
   mode,
   onModeChange,
   lockedModes,
+  answerStyle,
+  onAnswerStyleChange,
   status,
   sheet,
   isGrading,
@@ -123,6 +130,9 @@ export default function StudyScreen({
                   </>
                 )}
               </span>
+              {phase === "quiz" && (
+                <AnswerStyleToggle value={answerStyle} onChange={onAnswerStyleChange} />
+              )}
               <DailyGoalDots done={status.todaySets} goal={status.dailyGoal} />
               <WeeklyGoalBadge status={status.weeklyGoal} />
             </div>
@@ -320,5 +330,48 @@ function DailyGoalDots({ done, goal }: { done: number; goal: number }) {
       ))}
       {done > goal && <span className="tabular-nums text-positive">+{done - goal}</span>}
     </span>
+  );
+}
+
+/**
+ * 記述式と4択の切り替え。集中中も隠さない（電車に乗った瞬間に切り替えたい）。
+ * 押しても出題は止まらず、まだ確定していない設問の答え方だけが変わる。
+ */
+function AnswerStyleToggle({
+  value,
+  onChange,
+}: {
+  value: AnswerStyle;
+  onChange: (style: AnswerStyle) => void;
+}) {
+  const options: { id: AnswerStyle; label: string }[] = [
+    { id: "typing", label: "記述" },
+    { id: "choice", label: "4択" },
+  ];
+  return (
+    <div
+      role="group"
+      aria-label="答え方"
+      className="flex items-center rounded-md bg-surface-1 p-0.5 text-[11px]"
+    >
+      {options.map((option) => {
+        const selected = value === option.id;
+        return (
+          <button
+            key={option.id}
+            type="button"
+            aria-pressed={selected}
+            onClick={() => {
+              if (!selected) onChange(option.id);
+            }}
+            className={`rounded px-2 py-0.5 transition-colors ${
+              selected ? "bg-surface-2 text-ink-1" : "text-ink-3 hover:text-ink-2"
+            }`}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
   );
 }

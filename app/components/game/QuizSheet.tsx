@@ -3,6 +3,8 @@
 import { AnimatePresence, motion } from "framer-motion";
 import QuestionCard from "./QuestionCard";
 import TypingAnswerRow from "./TypingAnswerRow";
+import ChoiceAnswerRow from "./ChoiceAnswerRow";
+import type { AnswerStyle } from "@/lib/answerStyle";
 import { QuizEntry } from "@/lib/types";
 import { getPromptPhrase } from "@/lib/vocab/phrase";
 import { getConfusable } from "@/lib/vocab";
@@ -19,6 +21,13 @@ export interface QuizSheetProps {
   isComposing: boolean;
   onInputChange: (slot: number, value: string) => void;
   onSubmitSlot: (slot: number) => void;
+  /** 4択で選んだ訳語を確定する */
+  onSubmitChoice?: (slot: number, chosen: string) => void;
+  /**
+   * いまの回答の形。まだ確定していない設問にだけ効く（確定済みは答えた形のまま描く）。
+   * 既定は記述式
+   */
+  answerStyle?: AnswerStyle;
   onFocusSlot: (slot: number) => void;
   onCompositionStart: () => void;
   onCompositionEnd: () => void;
@@ -65,6 +74,8 @@ export default function QuizSheet({
   isComposing,
   onInputChange,
   onSubmitSlot,
+  onSubmitChoice,
+  answerStyle = "typing",
   onFocusSlot,
   onCompositionStart,
   onCompositionEnd,
@@ -107,21 +118,35 @@ export default function QuizSheet({
                 audioOnly={entry.audioOnly === true && entry.outcome === null}
               />
               <div className="mt-1.5">
-                <TypingAnswerRow
-                  inputRef={(element) => registerInput(slot, element)}
-                  input={entry.input}
-                  onInputChange={(value) => onInputChange(slot, value)}
-                  onSubmit={() => onSubmitSlot(slot)}
-                  onFocus={() => onFocusSlot(slot)}
-                  onCompositionStart={onCompositionStart}
-                  onCompositionEnd={onCompositionEnd}
-                  isComposing={isComposing}
-                  committed={entry.committed}
-                  revealed={entry.outcome !== null}
-                  outcome={entry.outcome}
-                  autoFocus={slot === activeSlot}
-                  confusable={showConfusables ? getConfusable(entry.item.id) : null}
-                />
+                {(entry.committed ? entry.byChoice === true : answerStyle === "choice") &&
+                entry.choices &&
+                onSubmitChoice ? (
+                  <ChoiceAnswerRow
+                    choices={entry.choices}
+                    chosen={entry.input}
+                    active={slot === activeSlot}
+                    committed={entry.committed}
+                    outcome={entry.outcome}
+                    onChoose={(choice) => onSubmitChoice(slot, choice)}
+                    onActivate={() => onFocusSlot(slot)}
+                  />
+                ) : (
+                  <TypingAnswerRow
+                    inputRef={(element) => registerInput(slot, element)}
+                    input={entry.input}
+                    onInputChange={(value) => onInputChange(slot, value)}
+                    onSubmit={() => onSubmitSlot(slot)}
+                    onFocus={() => onFocusSlot(slot)}
+                    onCompositionStart={onCompositionStart}
+                    onCompositionEnd={onCompositionEnd}
+                    isComposing={isComposing}
+                    committed={entry.committed}
+                    revealed={entry.outcome !== null}
+                    outcome={entry.outcome}
+                    autoFocus={slot === activeSlot}
+                    confusable={showConfusables ? getConfusable(entry.item.id) : null}
+                  />
+                )}
               </div>
               {slotFinds?.[slot] && <SlotFind dig={slotFinds[slot]} />}
             </motion.li>

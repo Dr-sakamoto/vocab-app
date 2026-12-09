@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { normalizeAnswer } from "@/lib/answerNormalization";
 import { gradeAnswer } from "@/lib/gradeAnswer";
+import { isCorrectChoice } from "@/lib/choiceQuestion";
 import { canAdvanceWindow } from "@/lib/quizSet";
 import { QuizEntry, VocabItem } from "@/lib/types";
 
@@ -22,6 +23,29 @@ export interface PickedQuestion {
   weak?: boolean;
   /** 前に間違えた語か（「取り返せ」。正解すれば採掘の大当たり以上が確定） */
   revenge?: boolean;
+  /** 4択の選択肢。4択で答えるときに使う */
+  choices?: string[];
+}
+
+function toEntry({
+  poolIndex,
+  item,
+  audioOnly,
+  weak,
+  revenge,
+  choices,
+}: PickedQuestion): QuizEntry {
+  return {
+    poolIndex,
+    item,
+    input: "",
+    committed: false,
+    outcome: null,
+    ...(audioOnly ? { audioOnly: true } : {}),
+    ...(weak ? { weak: true } : {}),
+    ...(revenge ? { revenge: true } : {}),
+    ...(choices ? { choices } : {}),
+  };
 }
 
 /**
@@ -68,16 +92,7 @@ export function useQuizSet({
   const startSet = useCallback((picked: PickedQuestion[]) => {
     // 飛んでいる採点が新しいセットの設問に紛れ込まないよう番号を進める
     requestIdsRef.current = picked.map((_, slot) => (requestIdsRef.current[slot] ?? 0) + 1);
-    const next = picked.map(({ poolIndex, item, audioOnly, weak, revenge }) => ({
-      poolIndex,
-      item,
-      input: "",
-      committed: false,
-      outcome: null,
-      ...(audioOnly ? { audioOnly: true } : {}),
-      ...(weak ? { weak: true } : {}),
-      ...(revenge ? { revenge: true } : {}),
-    }));
+    const next = picked.map(toEntry);
     entriesRef.current = next;
     setEntries(next);
     setSetId((id) => id + 1);
@@ -89,16 +104,7 @@ export function useQuizSet({
    */
   const appendSet = useCallback((picked: PickedQuestion[]) => {
     if (picked.length === 0) return;
-    const added = picked.map(({ poolIndex, item, audioOnly, weak, revenge }) => ({
-      poolIndex,
-      item,
-      input: "",
-      committed: false,
-      outcome: null,
-      ...(audioOnly ? { audioOnly: true } : {}),
-      ...(weak ? { weak: true } : {}),
-      ...(revenge ? { revenge: true } : {}),
-    }));
+    const added = picked.map(toEntry);
     apply((prev) => [...prev, ...added]);
   }, [apply]);
 
@@ -183,6 +189,38 @@ export function useQuizSet({
   }, [apply]);
 
   /**
+   * 4択で選んだ訳語を確定する。答え合わせは手元で済むので、採点はその場で返る
+   * （AI判定の往復は無い）。確定済みの設問は選び直せない。
+   */
+  const commitChoice = useCallback((slot: number, chosen: string) => {
+    const entry = entriesRef.current[slot];
+    if (!entry || entry.committed) return;
+    // 飛んでいる記述式の採点があれば捨てる
+    requestIdsRef.current[slot] = (requestIdsRef.current[slot] ?? 0) + 1;
+    const correct = isCorrectChoice(entry.item, chosen);
+    const recallMs =
+      entry.recallMs ?? (entry.shownAt !== undefined ? Date.now() - entry.shownAt : undefined);
+    apply((prev) => {
+      const next = [...prev];
+      next[slot] = {
+        ...prev[slot],
+        input: chosen,
+        committed: true,
+        byChoice: true,
+        recallMs,
+        outcome: {
+          status: correct ? "choice" : "wrong",
+          correct,
+          normalizedAnswers: entry.item.answers,
+          posViolation: null,
+          aiFeedback: null,
+        },
+      };
+      return next;
+    });
+  }, [apply]);
+
+  /**
    * commit 直後にも使えるよう、state ではなく鏡から窓を進めてよいかを読む。
    * ユーザー操作の中（Enter・確定ボタン）で同期的に判定してこそ、進んだ先の
    * 入力欄へ同じ操作の中でフォーカスでき、スマホのキーボードが閉じない。
@@ -209,6 +247,7 @@ export function useQuizSet({
     markShown,
     setInput,
     commit,
+    commitChoice,
     canAdvance,
     answeredCount,
     allCommitted,

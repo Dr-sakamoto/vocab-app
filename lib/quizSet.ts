@@ -95,6 +95,7 @@ export function summarizeSet(entries: QuizEntry[], stats: WordStat[]): SetSummar
     correct: entry.outcome?.correct ?? false,
     previousCorrect: stats[entry.poolIndex]?.correct ?? 0,
     previousWrong: stats[entry.poolIndex]?.wrong ?? 0,
+    ...(entry.byChoice ? { choice: true } : {}),
   }));
 
   let bestStreak = 0;
@@ -109,6 +110,11 @@ export function summarizeSet(entries: QuizEntry[], stats: WordStat[]): SetSummar
     score: answers.filter((a) => a.correct).length,
     bestStreak,
   };
+}
+
+/** 4択で正解した設問か。定着として数えない */
+export function isChoiceCorrect(entry: QuizEntry): boolean {
+  return entry.byChoice === true && entry.outcome?.correct === true;
 }
 
 /**
@@ -126,6 +132,9 @@ export function applySetToStats(
 ): WordStat[] {
   const next = [...stats];
   for (const entry of entries) {
+    // 4択の正解は定着として数えない（見て分かっただけで、思い出せたとは限らない）。
+    // 4択で間違えたのは知らない証拠なので、記述式と同じく誤答として数える
+    if (isChoiceCorrect(entry)) continue;
     next[entry.poolIndex] = applyAnswerToStat(
       next[entry.poolIndex],
       entry.outcome?.correct ?? false,
