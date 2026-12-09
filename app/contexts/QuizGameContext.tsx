@@ -1531,6 +1531,11 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
   }, [unlocked]);
 
   /** 採掘の表示。正解が返るたびにその場で掘る（押すものも待ちも無い） */
+  // いま答えている設問（窓のうち、まだ確定していない最初の1問）の予告。坑道の足元に出す
+  const activeOmen = useMemo<Omen>(() => {
+    const slot = windowSlots(windowStart, entries.length).find((s) => !entries[s].committed);
+    return (slot !== undefined ? slotOmens[slot] : undefined) ?? "none";
+  }, [windowStart, entries, slotOmens]);
   const mine = useMemo<MineView>(() => {
     const state = mining ?? createMiningState(0);
     const open = unlockedStrata(retainedAll);
@@ -1549,6 +1554,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       feverLeft: state.feverLeft,
       feverChain: state.feverChain,
       feverNotice,
+      omen: activeOmen,
       nextPickaxe: (() => {
         const upcoming = nextPickaxe(state);
         return upcoming
@@ -1564,7 +1570,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         ? { name: next.name, retainedRequired: next.retainedRequired, retained: retainedAll }
         : null,
     };
-  }, [mining, swingCount, mineFinds, retainedAll, feverNotice]);
+  }, [mining, swingCount, mineFinds, retainedAll, feverNotice, activeOmen]);
   const setSize = entries.length || GAME.PLAY_LIMIT;
 
   /**
@@ -1661,7 +1667,6 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           onCompositionEnd: () => setIsComposing(false),
           registerInput,
           slotFinds,
-          slotOmens,
         },
         isGrading: allCommitted && !allGraded,
         mine,
@@ -1746,7 +1751,6 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       allGraded,
       mine,
       slotFinds,
-      slotOmens,
       resultEvaluation,
       lastUnlockCount,
       retention,

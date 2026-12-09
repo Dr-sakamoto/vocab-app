@@ -12,6 +12,7 @@ function pickaxeName(level: number): string {
 import {
   FeverEvent,
   Find,
+  Omen,
   PAYOUT_TIERS,
   PayoutTierId,
   RESOURCE_ORES,
@@ -50,6 +51,8 @@ export interface MineView {
   feverChain: number;
   /** 確変の出来事（突入・継続・終了）。key が変わるたびに一言出す */
   feverNotice: { event: FeverEvent; key: number } | null;
+  /** いま答えている設問の予告。炭鉱夫の足元（これから掘るブロック）の色で見せる */
+  omen: Omen;
   /** 次のツルハシと、その費用の貯まり具合（0〜1）。最上段なら null */
   nextPickaxe: { name: string; level: number; progress: number } | null;
   /** 岩盤が割れている一番深い地層 */
@@ -475,6 +478,19 @@ export function MineColumn({ mine }: { mine: MineView }) {
         <span className="tabular-nums text-ink-2">{mine.depth}m</span>
         {mine.depth > 0 && <span className="whitespace-nowrap">{layer.name}</span>}
       </div>
+      {/* 予告：炭鉱夫が進む先（足元）のブロックが予告の色の鉱石になる。外れの予告（ガセ）も同じ */}
+      {mine.omen !== "none" && (
+        <motion.div
+          key={mine.omen}
+          className="mine-omen-block"
+          data-omen={mine.omen}
+          style={{ top: minerFeet + 2 }}
+          initial={{ opacity: 0, scale: 0.6 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.25, ease: "easeOut" }}
+          aria-hidden
+        />
+      )}
       {/* 炭鉱夫は回答中の石板の横に立ち、採点が返るたびにその場で1振りして1ブロック潜る */}
       <div
         className="absolute left-1/2 -translate-x-1/2"
