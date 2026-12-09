@@ -16,7 +16,6 @@ import { useQuizSet } from "../hooks/useQuizSet";
 import { useVocabPool } from "../hooks/useVocabPool";
 import { useClickSound } from "../hooks/useClickSound";
 import { getSoundVolume, setSoundVolume } from "@/lib/clickSound";
-import { mixWithOtherAudio } from "@/lib/audioSession";
 import {
   isPronunciationEnabled,
   setPronunciationEnabled,
@@ -140,7 +139,7 @@ import {
   normalizeMiningState,
   unlockedStrata,
 } from "@/lib/mining";
-import { playCombo, playGain, playMiss, playSwing } from "@/lib/mineSound";
+import { playCombo, playGain, playMiss, playSwing, playUnlock } from "@/lib/mineSound";
 import { comboOf, isComboMilestone } from "@/lib/combo";
 import {
   DEFAULT_PACHINKO,
@@ -419,7 +418,6 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
    * 結果発表の「次のセットへ」ボタンが押せる状態で出てしまう）。
    */
   const pendingPhaseRef = useRef<"quiz" | "result" | null>(null);
-  const correctSoundRef = useRef<HTMLAudioElement | null>(null);
 
   /**
    * 採掘の状態（lib/mining.ts）。正解で保留に振りを積み、結果発表で消化する。
@@ -571,30 +569,14 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
   });
 
   // ── 音声 ──────────────────────────────────────────────────────────────────
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    // <audio> は既定だと iOS で音楽アプリの再生を止めるので、混ぜて鳴らす設定にしておく
-    mixWithOtherAudio();
-    correctSoundRef.current = new Audio("/success.mp3");
-    correctSoundRef.current.preload = "auto";
-  }, []);
-
-  useEffect(() => {
-    if (correctSoundRef.current) correctSoundRef.current.volume = soundVolume * 0.4;
-  }, [soundVolume]);
-
   /**
    * 効果音は回答ごとには鳴らさない。1問ずつ鳴らすとそこで正誤が漏れて、
    * 結果発表まで伏せる意味が無くなる。セットの締めで、まれにしか起きない
    * 前進（プールの解放・全問正解）にだけ鳴らす。
    */
   const playCorrectSound = useCallback(() => {
-    const sound = correctSoundRef.current;
-    if (!sound) return;
-    sound.currentTime = 0;
-    sound.play()?.catch?.((error) => {
-      console.debug("Sound play error (ignoring):", error);
-    });
+    // 音声ファイルは持たず、Web Audio で合成したオリジナルの音を鳴らす（lib/mineSound.ts）
+    playUnlock();
   }, []);
 
   // プレイ開始時に「今日プレイした」ことを記録し、毎日ストリークを更新する。
