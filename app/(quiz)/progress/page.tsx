@@ -17,7 +17,7 @@ import { STRATA } from "@/lib/mining";
  * （ヘッダーのアイコンから任意のタイミングで開く）。
  */
 export default function ProgressPage() {
-  const { progress } = useQuizGame();
+  const { progress, unlocked } = useQuizGame();
   const { levelCounts, totalWords, dailyGains, exam, calendar } = progress;
 
   const totalMastered = levelCounts[5] ?? 0;
@@ -48,6 +48,16 @@ export default function ProgressPage() {
           <h1 className="text-sm text-ink-1">進捗</h1>
         </header>
 
+        {/* 測量所を建てるまでは学習の進捗を伏せ、図鑑だけを見せる */}
+        {!unlocked.progress ? (
+          <div className="prompt-card p-4 text-xs text-ink-3">
+            集落に測量所を建てると、ここに定着の内訳・毎日の伸び・試験までの見込みが出る。{" "}
+            <Link href="/village" className="text-accent underline-offset-2 hover:underline">
+              集落へ
+            </Link>
+          </div>
+        ) : (
+          <>
         {exam ? <ExamCard exam={exam} /> : (
           <div className="prompt-card p-4 text-xs text-ink-3">
             設定で試験日を入れると、ここに残り日数と到達見込みが出る
@@ -78,8 +88,13 @@ export default function ProgressPage() {
           </div>
         </div>
 
+          </>
+        )}
+
         <MineDex mine={progress.mine} />
 
+        {unlocked.progress && (
+          <>
         <div className="prompt-card p-4">
           <h2 className="text-xs text-ink-3">学習カレンダー（直近8週）</h2>
           <div className="mt-3">
@@ -108,6 +123,8 @@ export default function ProgressPage() {
             <DailyGainChart points={dailyGains} />
           </div>
         </div>
+          </>
+        )}
       </div>
     </div>
   );

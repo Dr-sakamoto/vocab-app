@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import ModeTabs, { StudyMode } from "../ModeTabs";
+import ModeTabs, { LockedModes, StudyMode } from "../ModeTabs";
 import { speakEnglishWord, stopSpeaking } from "@/lib/speech";
 import {
   filterMistakeIndices,
@@ -43,6 +43,8 @@ export interface FlashScreenProps {
    */
   focusIndices?: number[] | null;
   onModeChange: (mode: StudyMode) => void;
+  /** 施設を建てるまで使えないモード */
+  lockedModes?: LockedModes;
   onOpenSettings: () => void;
 }
 
@@ -74,6 +76,7 @@ export default function FlashScreen({
   mistakeThreshold = FLASH.MISTAKE_THRESHOLD_DEFAULT,
   focusIndices = null,
   onModeChange,
+  lockedModes,
   onOpenSettings,
 }: FlashScreenProps) {
   // filter系は毎回新しい配列を返すため、useMemo で参照を安定させる。
@@ -145,7 +148,7 @@ export default function FlashScreen({
       <div className="relative z-10 mx-auto flex h-full w-full max-w-2xl flex-col p-3">
         <header className="shrink-0">
           <div className="mb-1.5 flex justify-start">
-            <ModeTabs mode={mode} onChange={onModeChange} />
+            <ModeTabs mode={mode} onChange={onModeChange} locked={lockedModes} />
           </div>
           <div className="flex items-center justify-between gap-3 text-xs text-ink-3">
             <div className="flex items-center gap-3">
