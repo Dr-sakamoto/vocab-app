@@ -127,6 +127,13 @@ import {
 } from "@/lib/mining";
 import { playGain, playMiss, playSwing } from "@/lib/mineSound";
 import {
+  DEFAULT_PACHINKO,
+  PachinkoFeature,
+  PachinkoSettings,
+  loadPachinko,
+  savePachinko,
+} from "@/lib/pachinkoSettings";
+import {
   FACILITIES,
   PICKAXES,
   buildFacility,
@@ -206,6 +213,9 @@ interface SettingsProps {
   dailyGoal: number;
   onDailyGoalChange: (value: number) => void;
   cloudSync: ReturnType<typeof useCloudSync>;
+  /** パチンコ寄りの演出・機能のオンオフ */
+  pachinko: PachinkoSettings;
+  onPachinkoChange: (id: PachinkoFeature, enabled: boolean) => void;
 }
 
 export interface ProgressProps {
@@ -408,6 +418,18 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     miningRef.current = mining;
   }, [mining]);
+  /**
+   * パチンコ寄りの演出・機能（予告・確変・天井）のオンオフ。既定はすべてオフ
+   * （lib/pachinkoSettings.ts）。割り当て・掘削は同じ操作の中で読むので鏡も持つ。
+   */
+  const [pachinko, setPachinko] = useState<PachinkoSettings>(DEFAULT_PACHINKO);
+  const pachinkoRef = useRef<PachinkoSettings>(DEFAULT_PACHINKO);
+  const handlePachinkoChange = useCallback((id: PachinkoFeature, enabled: boolean) => {
+    const next = { ...pachinkoRef.current, [id]: enabled };
+    pachinkoRef.current = next;
+    setPachinko(next);
+    savePachinko(next);
+  }, []);
   const updateMining = useCallback((next: MiningState) => {
     miningRef.current = next;
     setMining(next);
@@ -676,6 +698,9 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
 
         setLapState(normalizeLapState(storage.get<unknown>(STORAGE_KEYS.LAP_ORDER, null)));
         setMining(normalizeMiningState(storage.get<unknown>(STORAGE_KEYS.MINING, null)));
+        const restoredPachinko = loadPachinko();
+        pachinkoRef.current = restoredPachinko;
+        setPachinko(restoredPachinko);
 
         // 単語進捗。旧ID `w${i}` で保存されたレコードは安定IDへ移行する
         const parsed = storage.get<unknown[] | null>(STORAGE_KEYS.PROGRESS, null);
@@ -1039,19 +1064,19 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       if (reserved !== undefined) return reserved;
       const current = miningRef.current;
       if (!current) return null;
-      const { state, depth, bonus, feverEvent } = reserveDepth(current);
+      const features = pachinkoRef.current;
+      const { state, depth, bonus, feverEvent } = reserveDepth(current, {
+        ceiling: features.ceiling,
+        fever: features.fever,
+      });
       if (feverEvent) announceFever(feverEvent);
       const reservation = { depth, bonus };
       slotDepthRef.current.set(key, reservation);
       updateMining(state);
       const entry = entries[slot];
-      const omen = omenFor(
-        state,
-        depth,
-        entry?.weak === true,
-        entry?.revenge === true,
-        bonus,
-      );
+      const omen = features.omen
+        ? omenFor(state, depth, entry?.weak === true, entry?.revenge === true, bonus)
+        : "none";
       setSlotOmenState((prev) => ({
         setId,
         omens: { ...(prev.setId === setId ? prev.omens : {}), [slot]: omen },
@@ -1272,8 +1297,10 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       const wordKey = entry.item.id;
       if (entry.outcome.correct) {
         const dug = mineAt(current, depth, retainedAll, weak, revenge, bonus);
-        // 正解で熱ゲージが1たまる（満タン・MAX で確変の突入抽選）
-        const heated = gainHeat(dug.state, depth, dug.find);
+        // 正解で熱ゲージが1たまる（満タン・MAX で確変の突入抽選）。確変を切っていればためない
+        const heated = pachinkoRef.current.fever
+          ? gainHeat(dug.state, depth, dug.find)
+          : { state: dug.state, feverEvent: null };
         if (heated.feverEvent) announceFever(heated.feverEvent);
         updateMining(clearRevenge(heated.state, wordKey));
         results.push({ slot, find: dug.find, missed: false });
@@ -1548,14 +1575,15 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       finds: mineFinds,
       collected: countCollected(state),
       totalSpecimens: SPECIMENS.length,
-      ceilingLeft: swingsToCeiling(state),
+      ceilingLeft: pachinko.ceiling ? swingsToCeiling(state) : null,
+      heatEnabled: pachinko.fever,
       heat: state.heat,
       heatMax: HEAT_MAX,
-      fever: inFever(state),
+      fever: pachinko.fever && inFever(state),
       feverLeft: state.feverLeft,
       feverChain: state.feverChain,
       feverNotice,
-      omen: activeOmen.omen,
+      omen: pachinko.omen ? activeOmen.omen : "none",
       omenKey: activeOmen.key,
       nextPickaxe: (() => {
         const upcoming = nextPickaxe(state);
@@ -1572,7 +1600,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         ? { name: next.name, retainedRequired: next.retainedRequired, retained: retainedAll }
         : null,
     };
-  }, [mining, swingCount, mineFinds, retainedAll, feverNotice, activeOmen]);
+  }, [mining, swingCount, mineFinds, retainedAll, feverNotice, activeOmen, pachinko]);
   const setSize = entries.length || GAME.PLAY_LIMIT;
 
   /**
@@ -1669,6 +1697,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           onCompositionEnd: () => setIsComposing(false),
           registerInput,
           slotFinds,
+          flashOnHit: pachinko.omen,
         },
         isGrading: allCommitted && !allGraded,
         mine,
@@ -1712,6 +1741,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         dailyGoal,
         onDailyGoalChange: handleDailyGoalChange,
         cloudSync,
+        pachinko,
+        onPachinkoChange: handlePachinkoChange,
       },
       progress,
       village,
@@ -1753,6 +1784,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       allGraded,
       mine,
       slotFinds,
+      pachinko,
+      handlePachinkoChange,
       resultEvaluation,
       lastUnlockCount,
       retention,

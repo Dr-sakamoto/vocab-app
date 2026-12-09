@@ -27,6 +27,8 @@ export interface QuizSheetProps {
   showConfusables?: boolean;
   /** 設問ごとの採掘の当たり（正解したその場で掘ったもの）。石板の中に出す */
   slotFinds?: Record<number, SlotDig>;
+  /** 正解で大当たり以上・標本のとき石板を一瞬光らせる（告知）。予告を切っていれば出さない */
+  flashOnHit?: boolean;
 }
 
 /** いま見えている設問のうち、まだ確定していない最初の1問（答えるべき欄） */
@@ -69,6 +71,7 @@ export default function QuizSheet({
   registerInput,
   showConfusables = false,
   slotFinds,
+  flashOnHit = true,
 }: QuizSheetProps) {
   const activeSlot = firstOpenSlot(entries, visibleSlots);
   return (
@@ -86,7 +89,7 @@ export default function QuizSheet({
             <motion.li
               key={`${entry.item.id}-${slot}`}
               data-hit={hit ?? undefined}
-              data-flash={slotFlash(slotFinds?.[slot]) ? "" : undefined}
+              data-flash={flashOnHit && slotFlash(slotFinds?.[slot]) ? "" : undefined}
               layout="position"
               initial={{ y: "calc(100% + 1rem)" }}
               animate={{ y: 0 }}

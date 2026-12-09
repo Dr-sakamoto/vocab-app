@@ -636,7 +636,11 @@ export function digOne(
  * 正解・不正解に関わらず深さは1つ進む（外したブロックは埋まったまま失われる）。
  * 天井の数えもここで1つ進み、届いていれば bonus.ceiling（標本確定）が付く。
  */
-export function reserveDepth(state: MiningState): {
+export function reserveDepth(
+  state: MiningState,
+  /** 天井・確変を使うか（設定でオフにできる。lib/pachinkoSettings.ts） */
+  features: { ceiling?: boolean; fever?: boolean } = {},
+): {
   state: MiningState;
   depth: number;
   bonus: BlockBonus;
@@ -647,7 +651,14 @@ export function reserveDepth(state: MiningState): {
   const since = state.sinceSpecimen + 1;
   const next: MiningState = { ...state, depth: depth + 1, sinceSpecimen: since };
   const bonus: BlockBonus = {};
-  if (since >= CEILING_SWINGS) bonus.ceiling = true;
+  if (features.ceiling !== false && since >= CEILING_SWINGS) bonus.ceiling = true;
+
+  // 確変を切ったら、途中の確変も終わらせる（上乗せも出来事も出さない）
+  if (features.fever === false) {
+    next.feverLeft = 0;
+    next.feverChain = 0;
+    return { state: next, depth, bonus, feverEvent: null };
+  }
 
   // 確変の10問を使い切っていたら、次の問題が出た瞬間に継続抽選
   let feverEvent: FeverEvent | null = null;
