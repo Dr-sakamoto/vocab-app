@@ -603,27 +603,17 @@ function GroundStones({
 }
 
 /** 予告の鉱石の色（面・明るい面・縁） */
-const OMEN_ORE: Record<"crack" | "glow" | "gold" | "rainbow", { fill: string; lit: string; edge: string }> = {
+const OMEN_ORE: Record<"crack" | "glow" | "gold", { fill: string; lit: string; edge: string }> = {
   crack: { fill: "#6b6f78", lit: "#8a8f99", edge: "#2a2d33" },
   glow: { fill: "#e9eef2", lit: "#ffffff", edge: "#8d99a5" },
   gold: { fill: "#e8b923", lit: "#ffe27a", edge: "#8a5e0a" },
-  rainbow: { fill: "url(#omen-rainbow)", lit: "rgba(255,255,255,0.6)", edge: "#4a3a66" },
 };
 
 /** 地面に埋まった、予告色の鉱石（原石のかたまり）。形は四角ではなく不揃いな塊 */
-function OmenOre({ omen }: { omen: "crack" | "glow" | "gold" | "rainbow" }) {
+function OmenOre({ omen }: { omen: "crack" | "glow" | "gold" }) {
   const c = OMEN_ORE[omen];
   return (
     <svg viewBox="0 0 44 30" width="44" height="30" aria-hidden>
-      <defs>
-        <linearGradient id="omen-rainbow" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#ff4d4d" />
-          <stop offset="0.25" stopColor="#ffb020" />
-          <stop offset="0.5" stopColor="#3ddc84" />
-          <stop offset="0.75" stopColor="#3da5ff" />
-          <stop offset="1" stopColor="#a35cff" />
-        </linearGradient>
-      </defs>
       {/* 塊の本体 */}
       <path
         d="M3 21L8 10L15 6L21 2L28 7L36 8L41 16L38 25L28 28L12 28Z"
