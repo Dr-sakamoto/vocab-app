@@ -59,7 +59,8 @@
   --mine-grass: #4fc23c;
   --mine-dirt: #9a6866;
   --mine-pebble: #b4a3a2;
-  --mine-stone: #e6e5e1;
+  --mine-stone: #c4c6c2; /* 粘板岩（スレート）の灰色 */
+  --mine-ink-3: #474c55; /* 石板の上の補助文字。--ink-3 では灰色に沈むので一段濃くする（5.0:1） */
   --mine-outline: #1d2027;
 }
 
@@ -96,7 +97,8 @@
     --mine-grass: #2f6e3a;
     --mine-dirt: #4a3332;
     --mine-pebble: #5d4846;
-    --mine-stone: #23272f;
+    --mine-stone: #33373e;
+    --mine-ink-3: #aab2bf; /* 5.6:1 */
     --mine-outline: #07080b;
   }
 }
@@ -338,7 +340,25 @@ a {
    設問1問が石板1枚。窓が進むと上の石板が抜け（掘られ）、下から次がせり上がる。
    文字は岩盤（--mine-stone）の上にだけ乗せる。土や空の上には置かない。 */
 .mine-surface {
-  background: linear-gradient(var(--mine-sky) 0 80%, var(--mine-grass) 80% 88%, var(--mine-dirt) 88%);
+  background: var(--mine-sky);
+}
+/* 地面：地層の色（インラインで深さごとに変える）の上に、小石と地層の筋を流す */
+.mine-ground {
+  background-image:
+    radial-gradient(circle at 15% 30%, var(--mine-pebble) 0 3px, transparent 4px),
+    radial-gradient(circle at 62% 70%, var(--mine-pebble) 0 4px, transparent 5px),
+    radial-gradient(circle at 35% 85%, rgba(0, 0, 0, 0.18) 0 2px, transparent 3px),
+    linear-gradient(transparent 0 46px, rgba(0, 0, 0, 0.12) 46px 48px, transparent 48px);
+  background-size: 120px 48px, 90px 48px, 70px 48px, 100% 48px;
+}
+.mine-grass-strip {
+  background: var(--mine-grass);
+  border-bottom: 2px solid rgba(0, 0, 0, 0.2);
+}
+.mine-hole {
+  background: rgba(0, 0, 0, 0.38);
+  border-left: 2px solid rgba(0, 0, 0, 0.35);
+  border-right: 2px solid rgba(0, 0, 0, 0.35);
 }
 
 .mine-shaft {
@@ -352,7 +372,19 @@ a {
 }
 
 .mine-shaft ol > li {
+  --ink-3: var(--mine-ink-3);
+  --color-ink-3: var(--mine-ink-3);
   background-color: var(--mine-stone);
+  /* 石板の質感：細かい斑点と、上の縁の光・下の縁の影（彫り出した板の厚み） */
+  background-image:
+    radial-gradient(circle at 18% 22%, rgba(255, 255, 255, 0.18) 0 1.5px, transparent 2px),
+    radial-gradient(circle at 72% 64%, rgba(0, 0, 0, 0.12) 0 1.5px, transparent 2px),
+    radial-gradient(circle at 46% 86%, rgba(255, 255, 255, 0.14) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 88% 30%, rgba(0, 0, 0, 0.1) 0 1px, transparent 1.5px);
+  background-size: 37px 29px, 53px 41px, 29px 23px, 61px 47px;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.18);
   border: 3px solid var(--mine-outline);
   border-radius: 6px;
   padding: 0.6rem 0.75rem 0.75rem 0.25rem;

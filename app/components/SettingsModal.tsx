@@ -5,6 +5,38 @@ import SyncButton from "./SyncButton";
 import { buildReminderIcs, parseReminderTime } from "@/lib/reminderCalendar";
 import { SOUND, FLASH, GAME } from "@/lib/constants";
 import type { CloudSyncController } from "@/app/hooks/useCloudSync";
+import { isBgmEnabled, setBgmEnabled } from "@/lib/mineSound";
+
+/** 出題中に流す坑道の BGM のオン・オフ（音量は効果音に従う） */
+function BgmSwitch() {
+  const [enabled, setEnabled] = useState(isBgmEnabled);
+  return (
+    <div className="mb-4 flex items-center justify-between rounded-xl border border-line px-3 py-2.5">
+      <span className="text-sm text-ink-1">BGM</span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={enabled}
+        aria-label="出題中のBGMのオン・オフ"
+        onClick={() => {
+          setBgmEnabled(!enabled);
+          setEnabled(!enabled);
+        }}
+        className={[
+          "relative h-7 w-12 shrink-0 rounded-full transition-colors",
+          enabled ? "bg-accent" : "bg-line-strong",
+        ].join(" ")}
+      >
+        <span
+          className={[
+            "absolute left-0.5 top-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform",
+            enabled ? "translate-x-5" : "translate-x-0",
+          ].join(" ")}
+        />
+      </button>
+    </div>
+  );
+}
 
 export interface SettingsModalProps {
   isOpen: boolean;
@@ -116,6 +148,8 @@ export default function SettingsModal({
             className="w-full accent-[var(--accent)]"
           />
         </div>
+
+        <BgmSwitch />
 
         <div className="mb-4 flex items-center justify-between rounded-xl border border-line px-3 py-2.5">
           <span className="text-sm text-ink-1">発音</span>

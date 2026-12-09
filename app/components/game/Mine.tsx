@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { startBgm, stopBgm, unlockMineAudio } from "@/lib/mineSound";
 import { Find, PAYOUT_TIERS, PayoutTierId, RESOURCE_ORES, specimenRarity } from "@/lib/mining";
 
 /** 画面に出す採掘の状態（QuizGameContext が組み立てる） */
@@ -128,32 +129,98 @@ function SwingLamps({ count }: { count: number }) {
   );
 }
 
+/** 1ブロック掘るごとに地面が上へずれる量（px） */
+const BLOCK_PX = 12;
+/** 地表（草の上端）の位置。地上が見えているあいだの、炭鉱夫の足元 */
+const GROUND_TOP_PX = 76;
+/** 地下に入ったあと炭鉱夫の足元を置く位置。ここから先は地面のほうが上へ流れる */
+const MINER_FLOOR_PX = 90;
+
+/** 深さごとの地層の見た目（色だけの飾り。図鑑の地層＝岩盤の解放とは別） */
+const LAYER_BANDS = [
+  { from: 0, name: "表土", tone: "var(--mine-dirt)" },
+  { from: 60, name: "粘土層", tone: "#8a5b4f" },
+  { from: 160, name: "砂岩層", tone: "#a07f5a" },
+  { from: 320, name: "石灰岩層", tone: "#8f8b80" },
+  { from: 560, name: "花崗岩層", tone: "#6f6a72" },
+  { from: 900, name: "玄武岩層", tone: "#4a4650" },
+];
+
+function layerAt(depth: number) {
+  let band = LAYER_BANDS[0];
+  for (const b of LAYER_BANDS) if (depth >= b.from) band = b;
+  return band;
+}
+
 /**
- * 出題中の地上。空・草・土の断面に縦穴の口が開いていて、炭鉱夫がその縁に立つ。
- * 下には答案（縦穴に積まれた岩盤）が続く（StudyScreen の .mine-shaft）。
- * 押せるものは無く、何も止めない。正解が返るたびに炭鉱夫がその場で1振り掘る。
- * 掘り当てたものは、その設問の石板の中に出す（SlotFind）。
- * 演出中に次の正解が返ったぶんだけが保留ランプに溜まる。
+ * 地上から坑道の断面。炭鉱夫は掘った縦穴の底に立ち、1振りごとに1ブロックずつ潜る。
+ * 最初は炭鉱夫が穴の中へ下りていき、足元が枠の下に着いたあとは、地面のほうが
+ * 上へ流れて（カメラが追って）潜り続けているように見せる。深くなるほど暗くなり、
+ * 地層の色も変わる。入力は止めない（見せるだけ）。
  */
 export function MineSurface({ mine }: { mine: MineView }) {
+  const dug = mine.depth * BLOCK_PX;
+  // カメラ：炭鉱夫が床の位置に着くまでは動かさず、そのあとは掘ったぶんだけ下へ追う
+  const camera = Math.max(0, dug - (MINER_FLOOR_PX - GROUND_TOP_PX));
+  const groundTop = GROUND_TOP_PX - camera;
+  const minerFeet = GROUND_TOP_PX + dug - camera;
+  const layer = layerAt(mine.depth);
+  const darkness = Math.min(0.45, mine.depth / 1500);
+  const move = "transform 0.45s cubic-bezier(0.22,1,0.36,1), top 0.45s cubic-bezier(0.22,1,0.36,1), background-position 0.45s cubic-bezier(0.22,1,0.36,1)";
+
   return (
     <div className="mine-surface relative h-24 overflow-hidden" aria-label="採掘">
-      {/* 雲 */}
-      <span
-        className="absolute left-[30%] top-9 h-4 w-14 rounded-full"
-        style={{ backgroundColor: "var(--mine-cloud)" }}
+      {/* 雲（地上が見えているあいだだけ） */}
+      <div className="absolute inset-0" style={{ transform: `translateY(${-camera}px)`, transition: move }}>
+        <span
+          className="absolute left-[30%] top-9 h-4 w-14 rounded-full"
+          style={{ backgroundColor: "var(--mine-cloud)" }}
+        />
+        <span
+          className="absolute left-[58%] top-2 h-3 w-10 rounded-full"
+          style={{ backgroundColor: "var(--mine-cloud)" }}
+        />
+      </div>
+      {/* 地面。上端が地表で、下へは模様を流して無限に続ける */}
+      <div
+        className="mine-ground absolute inset-x-0 bottom-0"
+        style={{
+          top: Math.max(-8, groundTop),
+          backgroundColor: layer.tone,
+          backgroundPosition: `0 ${-camera}px`,
+          transition: `${move}, background-color 1.2s`,
+        }}
+      >
+        {groundTop > -8 && <div className="mine-grass-strip absolute inset-x-0 top-0 h-2" />}
+      </div>
+      {/* 掘った縦穴（炭鉱夫の背後の暗い筒） */}
+      <div
+        className="mine-hole absolute right-[10%] w-[47px]"
+        style={{
+          top: Math.max(0, groundTop + 8),
+          height: Math.max(0, minerFeet - Math.max(0, groundTop + 8)),
+          transition: move,
+        }}
       />
-      <span
-        className="absolute left-[58%] top-2 h-3 w-10 rounded-full"
-        style={{ backgroundColor: "var(--mine-cloud)" }}
+      {/* 深くなるほど暗く。炭鉱夫のヘルメットの灯りだけが残る */}
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background: `radial-gradient(circle at calc(90% - 23px) ${minerFeet - 58}px, transparent 0 48px, rgba(0,0,0,${darkness}) 110px)`,
+          transition: "background 0.45s",
+        }}
       />
-      {/* 深さと保留ランプ。空の上なので地の色の札に載せて読ませる */}
+      {/* 深さと保留ランプ。地の色の札に載せて読ませる */}
       <div className="absolute left-2 top-1.5 flex items-center gap-2 rounded-md bg-surface-1 px-2 py-1 text-[11px] text-ink-3">
         <span className="tabular-nums text-ink-2">地下 {mine.depth}m</span>
+        {mine.depth > 0 && <span>{layer.name}</span>}
         <SwingLamps count={mine.pendingSwings} />
       </div>
-      {/* 炭鉱夫は縦穴の縁（草の上）に立ち、正解が返るたびにその場で1振り掘る */}
-      <div className="absolute bottom-[20%] right-[10%]">
+      {/* 炭鉱夫は縦穴の底に立ち、正解が返るたびにその場で1振りして1ブロック潜る */}
+      <div
+        className="absolute right-[10%]"
+        style={{ top: minerFeet - 70, transition: move }}
+      >
         <Miner
           swinging={mine.swingCount > 0}
           swingKey={mine.swingCount}
@@ -540,4 +607,27 @@ export function MinePanel({ mine }: { mine: MineView }) {
       </div>
     </div>
   );
+}
+
+/**
+ * 出題中だけ坑道の BGM を流す。自動再生の制限があるので、最初のキー入力・タップで
+ * 音を起こしてから流す（効果音もこれで鳴るようになる）。画面を離れたら止める。
+ */
+export function MineAudio() {
+  useEffect(() => {
+    const wake = () => {
+      unlockMineAudio();
+      // resume は非同期なので、起きるのを少し待ってから流す
+      window.setTimeout(startBgm, 120);
+    };
+    window.addEventListener("keydown", wake);
+    window.addEventListener("pointerdown", wake);
+    wake();
+    return () => {
+      window.removeEventListener("keydown", wake);
+      window.removeEventListener("pointerdown", wake);
+      stopBgm();
+    };
+  }, []);
+  return null;
 }

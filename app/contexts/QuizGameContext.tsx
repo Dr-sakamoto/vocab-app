@@ -115,6 +115,7 @@ import {
   normalizeMiningState,
   unlockedStrata,
 } from "@/lib/mining";
+import { playGain, playMiss, playSwing } from "@/lib/mineSound";
 
 /** 手元に残す採掘の記録の数。区切り無しで流れ続けるので直近ぶんだけ */
 const MINE_LOG_LIMIT = 60;
@@ -1138,6 +1139,20 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       }
     });
     if (results.length === 0) return;
+    // 炭鉱夫の1振りの音と、掘り当てた音（同時に返ったときは一番いいものだけ鳴らす）
+    playSwing();
+    const best = results.find((r) => !r.missed && r.find.kind === "specimen") ??
+      results
+        .filter((r) => !r.missed && r.find.kind === "resource")
+        .sort(
+          (a, b) =>
+            (a.find.kind === "resource" ? a.find.amount : 0) -
+            (b.find.kind === "resource" ? b.find.amount : 0),
+        )
+        .pop();
+    if (!best) playMiss();
+    else if (best.find.kind === "specimen") playGain("specimen", best.find.isNew);
+    else playGain(best.find.tier, best.find.isNew);
     setMineLog((prev) =>
       [...prev.filter((log) => log.setId === setId), ...results.map((r) => ({ setId, ...r }))]
         // 区切り無しで流れ続けるので、手元に残すのは直近ぶんだけ

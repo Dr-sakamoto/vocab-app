@@ -5,7 +5,7 @@ import InlineResult, { RetentionSummary } from "../InlineResult";
 import ModeTabs, { StudyMode } from "../ModeTabs";
 import QuizSheet, { QuizSheetProps } from "./QuizSheet";
 import WeeklyGoalBadge from "../WeeklyGoalBadge";
-import { MinePanel, MineSurface, MineView } from "./Mine";
+import { MinePanel, MineAudio, MineSurface, MineView } from "./Mine";
 import { PlayEvaluation, PoolTier } from "@/lib/types";
 import { WeeklyGoalStatus } from "@/lib/weeklyGoal";
 import { schemeColor } from "@/lib/schemeColor";
@@ -231,6 +231,7 @@ export default function StudyScreen({
                地上（空・草・炭鉱夫）の下に土の壁が続き、設問1問が石板1枚。
                押せるものは置かない（掘るのは結果発表）。 */
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg">
+              <MineAudio />
               <MineSurface mine={mine} />
               {/* 縦が詰まった画面では、この枠ごと回答中の欄まで送る（TypingAnswerRow の keepInView） */}
               <div data-quiz-viewport className="min-h-0 flex-1 overflow-hidden">

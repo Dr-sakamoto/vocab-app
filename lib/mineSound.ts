@@ -1,0 +1,242 @@
+/**
+ * 採掘レイヤーの効果音と BGM（CLAUDE.md「採掘レイヤー」）。
+ * 音声ファイルを持たず Web Audio で合成する（読み込み待ちが無く、権利の心配も無い）。
+ * 音量は設定の「効果音」に従う（lib/clickSound.ts の getSoundVolume）。
+ *
+ * ブラウザの自動再生制限のため、AudioContext はユーザー操作（キー・タップ）の中で
+ * 起こす（unlockMineAudio）。採点が返ったときの音はその後なら操作の外でも鳴る。
+ * 入力は止めない（鳴らすだけで、待ちも操作も無い）。
+ */
+
+import type { PayoutTierId } from "./mining";
+import { getSoundVolume } from "./clickSound";
+import storage from "./storage";
+
+const BGM_KEY = "vocab-bgm-enabled";
+
+let ctx: AudioContext | null = null;
+let master: GainNode | null = null;
+
+function context(): AudioContext | null {
+  if (typeof window === "undefined") return null;
+  if (ctx) return ctx;
+  type WebkitWindow = Window & { webkitAudioContext?: typeof AudioContext };
+  const Ctor = window.AudioContext ?? (window as WebkitWindow).webkitAudioContext;
+  if (!Ctor) return null;
+  ctx = new Ctor();
+  master = ctx.createGain();
+  master.connect(ctx.destination);
+  return ctx;
+}
+
+/** ユーザー操作の中で呼ぶ。止まっている AudioContext を起こす */
+export function unlockMineAudio(): void {
+  try {
+    const c = context();
+    if (c && c.state === "suspended") void c.resume();
+  } catch {
+    /* 音が出せない環境では黙って諦める */
+  }
+}
+
+function ready(): { c: AudioContext; out: GainNode; volume: number } | null {
+  const volume = getSoundVolume();
+  if (volume <= 0) return null;
+  const c = context();
+  if (!c || !master || c.state !== "running") return null;
+  return { c, out: master, volume };
+}
+
+function tone(
+  c: AudioContext,
+  out: AudioNode,
+  {
+    freq,
+    at,
+    dur,
+    gain,
+    type = "sine",
+    slideTo,
+  }: { freq: number; at: number; dur: number; gain: number; type?: OscillatorType; slideTo?: number },
+) {
+  const osc = c.createOscillator();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, at);
+  if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, at + dur);
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(gain, at + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  osc.connect(g);
+  g.connect(out);
+  osc.start(at);
+  osc.stop(at + dur + 0.02);
+}
+
+let noise: AudioBuffer | null = null;
+function noiseBurst(c: AudioContext, out: AudioNode, at: number, freq: number, gain: number, dur: number) {
+  if (!noise || noise.sampleRate !== c.sampleRate) {
+    noise = c.createBuffer(1, Math.floor(c.sampleRate * 0.3), c.sampleRate);
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
+  }
+  const src = c.createBufferSource();
+  src.buffer = noise;
+  const filter = c.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.frequency.value = freq;
+  filter.Q.value = 4;
+  const g = c.createGain();
+  g.gain.setValueAtTime(gain, at);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  src.connect(filter);
+  filter.connect(g);
+  g.connect(out);
+  src.start(at);
+  src.stop(at + dur + 0.02);
+}
+
+/** ツルハシが岩に当たる「カツン」 */
+export function playSwing(): void {
+  const r = ready();
+  if (!r) return;
+  const { c, out, volume } = r;
+  const t = c.currentTime;
+  noiseBurst(c, out, t, 2600, 0.5 * volume, 0.09);
+  tone(c, out, { freq: 1900, at: t, dur: 0.12, gain: 0.18 * volume, type: "triangle" });
+  noiseBurst(c, out, t + 0.02, 380, 0.35 * volume, 0.14);
+}
+
+// ペンタトニック（C メジャー）。当たりの音はここから取る
+const NOTE = { C5: 523.25, D5: 587.33, E5: 659.25, G5: 783.99, A5: 880, C6: 1046.5, E6: 1318.5, G6: 1568 };
+
+/** 掘り当てた音。配当の段が上がるほど長く華やかにする */
+export function playGain(tier: PayoutTierId | "specimen", isNew = false): void {
+  const r = ready();
+  if (!r) return;
+  const { c, out, volume } = r;
+  const t = c.currentTime + 0.1; // カツンのあとに続ける
+  const v = volume;
+  const seq = (notes: number[], step: number, gain: number, type: OscillatorType = "triangle") =>
+    notes.forEach((freq, i) => tone(c, out, { freq, at: t + i * step, dur: 0.35, gain: gain * v, type }));
+
+  switch (tier) {
+    case "small":
+      tone(c, out, { freq: NOTE.E6, at: t, dur: 0.12, gain: 0.08 * v, type: "sine" });
+      break;
+    case "mid":
+      seq([NOTE.G5, NOTE.C6], 0.07, 0.12, "sine");
+      break;
+    case "big":
+      seq([NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C6], 0.07, 0.16);
+      tone(c, out, { freq: NOTE.C6, at: t + 0.3, dur: 0.7, gain: 0.1 * v, type: "square" });
+      break;
+    case "huge":
+      seq([NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C6, NOTE.E6, NOTE.G6], 0.055, 0.17);
+      [NOTE.C6, NOTE.E6, NOTE.G6].forEach((freq) =>
+        tone(c, out, { freq, at: t + 0.35, dur: 1.0, gain: 0.07 * v, type: "square" }),
+      );
+      break;
+    case "max":
+      for (let k = 0; k < 3; k += 1) {
+        seq([NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C6].map((f) => f * 2 ** (k * 0.25)), 0.045, 0.15);
+      }
+      [NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C6, NOTE.E6].forEach((freq) =>
+        tone(c, out, { freq, at: t + 0.55, dur: 1.8, gain: 0.08 * v, type: "square" }),
+      );
+      for (let i = 0; i < 10; i += 1) {
+        tone(c, out, { freq: 2000 + i * 180, at: t + 0.6 + i * 0.06, dur: 0.15, gain: 0.05 * v });
+      }
+      break;
+    case "specimen":
+      seq([NOTE.A5, NOTE.C6, NOTE.E6, NOTE.A5 * 2], 0.09, 0.14, "sine");
+      break;
+  }
+  if (isNew) {
+    seq([NOTE.G5, NOTE.A5, NOTE.C6], 0.08, 0.1, "sine");
+  }
+}
+
+/** 外したときの鈍い音（0確定） */
+export function playMiss(): void {
+  const r = ready();
+  if (!r) return;
+  const { c, out, volume } = r;
+  const t = c.currentTime + 0.1;
+  tone(c, out, { freq: 220, at: t, dur: 0.25, gain: 0.12 * volume, type: "triangle", slideTo: 110 });
+}
+
+// ── BGM ────────────────────────────────────────────────────────────────────
+// 坑道の静かなループ。低いドローンと、ゆっくりしたペンタトニックの爪弾き。
+// 集中を切らさないよう、音量は効果音の 1/4 ほど・拍ははっきりさせない。
+
+export function isBgmEnabled(): boolean {
+  return storage.get<boolean>(BGM_KEY, true) !== false;
+}
+
+export function setBgmEnabled(enabled: boolean): void {
+  storage.set(BGM_KEY, enabled);
+  if (!enabled) stopBgm();
+}
+
+const BGM_STEP_SEC = 0.42;
+const BASS = [130.81, 130.81, 98.0, 110.0]; // C3 C3 G2 A2（4小節で一巡）
+const MELODY = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
+let bgmTimer: number | null = null;
+let bgmGain: GainNode | null = null;
+let bgmStep = 0;
+let bgmNextAt = 0;
+
+function bgmRand(n: number): number {
+  const x = Math.sin(n * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+function scheduleBgm() {
+  const c = ctx;
+  if (!c || !bgmGain) return;
+  const volume = getSoundVolume();
+  bgmGain.gain.setTargetAtTime(volume * 0.22, c.currentTime, 0.3);
+  while (bgmNextAt < c.currentTime + 0.6) {
+    const step = bgmStep;
+    const at = bgmNextAt;
+    if (step % 8 === 0) {
+      const root = BASS[Math.floor(step / 8) % BASS.length];
+      tone(c, bgmGain, { freq: root, at, dur: BGM_STEP_SEC * 8, gain: 0.25, type: "triangle" });
+      tone(c, bgmGain, { freq: root * 1.5, at, dur: BGM_STEP_SEC * 8, gain: 0.08, type: "sine" });
+    }
+    // 拍の頭に縛られない爪弾き（半分くらいの拍で鳴る）
+    if (bgmRand(step) < 0.45) {
+      const freq = MELODY[Math.floor(bgmRand(step + 1000) * MELODY.length)];
+      tone(c, bgmGain, { freq, at, dur: 0.9, gain: 0.12, type: "sine" });
+    }
+    // 遠くで誰かが掘っている音
+    if (step % 16 === 11) noiseBurst(c, bgmGain, at, 900, 0.08, 0.08);
+    bgmStep += 1;
+    bgmNextAt += BGM_STEP_SEC;
+  }
+}
+
+/** BGM を流す（設定でオフなら何もしない）。ユーザー操作のあとで呼ぶ */
+export function startBgm(): void {
+  if (!isBgmEnabled() || bgmTimer !== null) return;
+  const c = context();
+  if (!c || !master || c.state !== "running") return;
+  bgmGain = c.createGain();
+  bgmGain.gain.value = 0;
+  bgmGain.connect(master);
+  bgmNextAt = c.currentTime + 0.1;
+  scheduleBgm();
+  bgmTimer = window.setInterval(scheduleBgm, 200);
+}
+
+export function stopBgm(): void {
+  if (bgmTimer !== null) window.clearInterval(bgmTimer);
+  bgmTimer = null;
+  if (bgmGain && ctx) {
+    const g = bgmGain;
+    g.gain.setTargetAtTime(0, ctx.currentTime, 0.2);
+    window.setTimeout(() => g.disconnect(), 1500);
+  }
+  bgmGain = null;
+}
