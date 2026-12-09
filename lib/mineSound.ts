@@ -30,13 +30,25 @@ function context(): AudioContext | null {
   return ctx;
 }
 
-/** ユーザー操作の中で呼ぶ。止まっている AudioContext を起こす */
-export function unlockMineAudio(): void {
+/**
+ * ユーザー操作の中で呼ぶ。止まっている AudioContext を起こし、起きたら解決する。
+ * iOS Safari は suspended のほかに interrupted（裏に回った・電話が来た）でも止まるので、
+ * running 以外ならすべて起こし直す。古い iOS は resume だけでは起きず、操作の中で
+ * 何か1つ鳴らす必要があるため、無音のバッファを1つ鳴らしておく。
+ */
+export function unlockMineAudio(): Promise<void> {
   try {
     const c = context();
-    if (c && c.state === "suspended") void c.resume();
+    if (!c || c.state === "running") return Promise.resolve();
+    const silent = c.createBufferSource();
+    silent.buffer = c.createBuffer(1, 1, c.sampleRate);
+    silent.connect(c.destination);
+    silent.start(0);
+    // 古い webkitAudioContext の resume は Promise を返さないことがある
+    return Promise.resolve(c.resume()).catch(() => undefined);
   } catch {
     /* 音が出せない環境では黙って諦める */
+    return Promise.resolve();
   }
 }
 

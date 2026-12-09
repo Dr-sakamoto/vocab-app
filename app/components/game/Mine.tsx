@@ -1263,22 +1263,29 @@ export function MinePanel({ mine }: { mine: MineView }) {
 }
 
 /**
- * 出題中だけ坑道の BGM を流す。自動再生の制限があるので、最初のキー入力・タップで
+ * 出題中だけ坑道の BGM を流す。自動再生の制限があるので、キー入力・タップで
  * 音を起こしてから流す（効果音もこれで鳴るようになる）。画面を離れたら止める。
+ *
+ * スマホのタップでは pointerdown は「ユーザー操作」に数えられず（指を離した
+ * pointerup / touchend / click で数えられる）、そこで起こさないと音が出ない。
+ * iOS は裏に回ると音が止まる（interrupted）ので、戻ったあとの操作でも起こし直す。
  */
+const WAKE_EVENTS = ["pointerdown", "pointerup", "touchend", "click", "keydown"] as const;
+
 export function MineAudio() {
   useEffect(() => {
+    let alive = true;
     const wake = () => {
-      unlockMineAudio();
-      // resume は非同期なので、起きるのを少し待ってから流す
-      window.setTimeout(startBgm, 120);
+      void unlockMineAudio().then(() => {
+        if (alive) startBgm();
+      });
     };
-    window.addEventListener("keydown", wake);
-    window.addEventListener("pointerdown", wake);
+    const opts = { capture: true, passive: true } as const;
+    for (const type of WAKE_EVENTS) window.addEventListener(type, wake, opts);
     wake();
     return () => {
-      window.removeEventListener("keydown", wake);
-      window.removeEventListener("pointerdown", wake);
+      alive = false;
+      for (const type of WAKE_EVENTS) window.removeEventListener(type, wake, opts);
       stopBgm();
     };
   }, []);
