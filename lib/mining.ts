@@ -328,6 +328,14 @@ export interface MiningState {
   resources: Record<ResourceId, number>;
   /** 標本鉱物の所持数（id → 個数） */
   specimens: Record<string, number>;
+  /** 開放した自動採掘場（ドリル）の枠の数（0〜10）。lib/drills.ts */
+  drillSlots: number;
+  /** 枠ごとのドリルのLv（0：未建設〜10）。長さは常に DRILL_SLOTS */
+  drills: number[];
+  /** ドリルの稼働を数え始めた時刻（ms）。回収のたびに進める。0：まだ動かしていない */
+  drillsAt: number;
+  /** 施設・経済を一時停止した時刻（ms）。0：停止していない */
+  drillsPausedAt: number;
   /**
    * 前に間違えた語（「取り返せ」）。次に出たとき正解すれば大当たり以上が確定する。
    * 正解すると外れる。古いものから捨てる（REVENGE_LIMIT）
@@ -378,6 +386,10 @@ export function createMiningState(seed: number = randomSeed()): MiningState {
     discovered: [],
     resources: emptyResources(),
     specimens: {},
+    drillSlots: 0,
+    drills: Array.from({ length: 10 }, () => 0),
+    drillsAt: 0,
+    drillsPausedAt: 0,
     revenge: [],
   };
 }
@@ -428,6 +440,12 @@ export function normalizeMiningState(raw: unknown): MiningState {
     ).map((ore) => ore.id),
     resources,
     specimens,
+    drillSlots: Math.min(10, nonNegInt(r.drillSlots)),
+    drills: Array.from({ length: 10 }, (_, i) =>
+      Math.min(10, nonNegInt(Array.isArray(r.drills) ? (r.drills as unknown[])[i] : 0)),
+    ),
+    drillsAt: nonNegInt(r.drillsAt),
+    drillsPausedAt: nonNegInt(r.drillsPausedAt),
     revenge: Array.isArray(r.revenge)
       ? [...new Set((r.revenge as unknown[]).filter((k): k is string => typeof k === "string"))].slice(
           -REVENGE_LIMIT,

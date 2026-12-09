@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import PageHeader from "../../components/PageHeader";
 import { motion } from "framer-motion";
 import { CostLine, VillageProps, useQuizGame } from "../../contexts/QuizGameContext";
@@ -13,6 +13,7 @@ import {
   PickaxeArt,
 } from "../../components/village/VillageArt";
 import { FacilityId } from "@/lib/mining";
+import { DRILL_LEVEL_MAX, DRILL_MAX_HOURS, DRILL_STEPS } from "@/lib/drills";
 import { REFINERY_FLOOR_STEP } from "@/lib/mineEconomy";
 
 /**
@@ -28,6 +29,9 @@ export default function VillagePage() {
   // 押すまでは、いま建てられる建物を開いておく（在庫の復元を待ってから決まる）
   const [picked, setSelected] = useState<BuildingKind | null>(null);
   const selected = picked ?? firstToBuild(village);
+  // ドリルの枠を押しているとき（建物の選択とは排他）
+  const [slot, setSlot] = useState<number | null>(null);
+  const now = useNow();
 
   if (!village.enabled) {
     return (
@@ -49,12 +53,38 @@ export default function VillagePage() {
           <Stock resources={village.resources} />
         </PageHeader>
 
-        <Scene village={village} selected={selected} onSelect={setSelected} />
-        <BuildingDetail village={village} kind={selected} />
+        <Scene
+          village={village}
+          selected={slot === null ? selected : null}
+          selectedSlot={slot}
+          onSelect={(kind) => {
+            setSlot(null);
+            setSelected(kind);
+          }}
+          onSelectSlot={setSlot}
+        />
+        {slot === null ? (
+          <BuildingDetail village={village} kind={selected} />
+        ) : (
+          <DrillDetail village={village} slot={slot} />
+        )}
+        {village.drills.slots > 0 && <DrillSummary village={village} now={now} />}
         <PickaxeRow village={village} />
       </div>
     </div>
   );
+}
+
+/** 30秒ごとに進む現在時刻（ドリルのたまり具合の表示用）。復元前は 0 */
+function useNow(): number {
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    tick();
+    const id = setInterval(tick, 30_000);
+    return () => clearInterval(id);
+  }, []);
+  return now;
 }
 
 /** 最初に開いておく建物：建てられるもの → まだのもの → 増産所 */
@@ -140,6 +170,19 @@ const TREE_TILES: [number, number][] = [
 ];
 const PATH_ROW = 1;
 
+/** ドリルの枠は手前2列×5（枠 0〜9 を左上から右へ、奥の列→手前の列の順） */
+const DRILL_SLOTS_VIEW = 10;
+function slotOf(i: number, j: number): number {
+  return (j - 2) * GRID.cols + i;
+}
+function tileOfSlot(slot: number): [number, number] {
+  return [slot % GRID.cols, 2 + Math.floor(slot / GRID.cols)];
+}
+function depthOfSlot(slot: number): number {
+  const [i, j] = tileOfSlot(slot);
+  return i + j;
+}
+
 /** マス (i, j) の中心 */
 function tileCenter(i: number, j: number): [number, number] {
   const { a, b, ox, oy } = GRID;
@@ -166,22 +209,52 @@ function Tree({ cx, cy }: { cx: number; cy: number }) {
   );
 }
 
-/** ドリルの枠（まだ使えない区画）：土の区画に、鍵 */
-function DrillPlot({ i, j }: { i: number; j: number }) {
+/** ドリルの枠の地面：土の区画。まだ開いていなければ鍵（次に買える枠は金色で脈打つ） */
+function DrillPlot({ i, j, open, next }: { i: number; j: number; open: boolean; next: boolean }) {
   const [cx, cy] = tileCenter(i, j);
   return (
     <g aria-hidden>
       <polygon
         points={tilePoints(i, j)}
         fill="var(--mine-dirt)"
-        stroke="rgba(255,255,255,0.28)"
-        strokeWidth="1"
-        strokeDasharray="4 3"
+        stroke={next ? "var(--accent)" : "rgba(255,255,255,0.28)"}
+        strokeWidth={next ? 1.6 : 1}
+        strokeDasharray={open ? undefined : "4 3"}
       />
-      <g fill="none" stroke="rgba(255,255,255,0.6)" strokeWidth="1.6" strokeLinecap="round">
-        <path d={`M${cx - 3.2} ${cy - 1}v-2.4a3.2 3.2 0 0 1 6.4 0V${cy - 1}`} />
-        <rect x={cx - 5} y={cy - 1} width="10" height="7.5" rx="1.6" fill="rgba(255,255,255,0.35)" />
-      </g>
+      {!open && (
+        <g
+          fill="none"
+          stroke={next ? "#fff" : "rgba(255,255,255,0.6)"}
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        >
+          <path d={`M${cx - 3.2} ${cy - 1}v-2.4a3.2 3.2 0 0 1 6.4 0V${cy - 1}`} />
+          <rect x={cx - 5} y={cy - 1} width="10" height="7.5" rx="1.6" fill="rgba(255,255,255,0.35)" />
+        </g>
+      )}
+    </g>
+  );
+}
+
+/** 建てたドリル：やぐらと、地面へ刺さるドリル。Lvはバッジで見せる */
+function DrillRig({ cx, cy, level, running }: { cx: number; cy: number; level: number; running: boolean }) {
+  return (
+    <g stroke="var(--mine-outline)" strokeWidth="1" strokeLinejoin="round" aria-hidden>
+      <ellipse cx={cx} cy={cy + 3} rx="15" ry="6" fill="#000" opacity="0.18" stroke="none" />
+      <polygon points={`${cx - 11},${cy + 2} ${cx},${cy + 8} ${cx + 11},${cy + 2} ${cx},${cy - 4}`} fill="#9aa3ad" />
+      <polygon points={`${cx - 11},${cy + 2} ${cx},${cy + 8} ${cx},${cy + 13} ${cx - 11},${cy + 7}`} fill="#6f7882" />
+      <polygon points={`${cx + 11},${cy + 2} ${cx},${cy + 8} ${cx},${cy + 13} ${cx + 11},${cy + 7}`} fill="#58616b" />
+      <polygon points={`${cx - 5},${cy} ${cx},${cy - 22} ${cx + 5},${cy}`} fill="#d9a441" />
+      <motion.g
+        animate={running ? { x: [0, 1.2, 0, -1.2, 0] } : { x: 0 }}
+        transition={{ duration: 0.35, repeat: Infinity }}
+      >
+        <polygon points={`${cx - 3},${cy - 22} ${cx + 3},${cy - 22} ${cx},${cy - 29}`} fill="#cfd6dd" />
+      </motion.g>
+      <rect x={cx + 6} y={cy - 22} width="20" height="11" rx="3" fill="var(--surface-1)" opacity="0.92" stroke="none" />
+      <text x={cx + 16} y={cy - 13.5} textAnchor="middle" fontSize="8.5" fill="var(--ink-2)" stroke="none" style={{ fontVariantNumeric: "tabular-nums" }}>
+        Lv{level}
+      </text>
     </g>
   );
 }
@@ -189,16 +262,20 @@ function DrillPlot({ i, j }: { i: number; j: number }) {
 /**
  * 地上の景色。斜め上から見た地面（アイソメ）に建物が4つ建ち、手前にドリルの枠が2×5並ぶ。
  * 建物を押すと下に詳しく出る。建てられる建物には上に「！」が跳ねる。
- * ドリルの枠はまだ使えない（絵だけ）ので、押せない。
+ * ドリルの枠は土地を買うと開き、押すと下に詳しく出る。
  */
 function Scene({
   village,
   selected,
+  selectedSlot,
   onSelect,
+  onSelectSlot,
 }: {
   village: VillageProps;
-  selected: BuildingKind;
+  selected: BuildingKind | null;
+  selectedSlot: number | null;
   onSelect: (kind: BuildingKind) => void;
+  onSelectSlot: (slot: number) => void;
 }) {
   const { cols, rows, a, b, ox, oy, w, h } = GRID;
   const spots = spotsOf(village);
@@ -221,7 +298,10 @@ function Scene({
         {Array.from({ length: cols * rows }, (_, n) => {
           const i = n % cols;
           const j = Math.floor(n / cols);
-          if (j >= 2) return <DrillPlot key={n} i={i} j={j} />;
+          if (j >= 2) {
+            const slot = slotOf(i, j);
+            return <DrillPlot key={n} i={i} j={j} open={slot < village.drills.slots} next={slot === village.drills.slots} />;
+          }
           if (j === PATH_ROW && i >= 1 && i <= 3) {
             return <polygon key={n} points={tilePoints(i, j)} fill="#e6cf9a" opacity="0.55" />;
           }
@@ -243,6 +323,33 @@ function Scene({
             />
           ) : null,
         )}
+        {/* 選んでいるドリルの枠 */}
+        {selectedSlot !== null && (
+          <polygon
+            points={tilePoints(...tileOfSlot(selectedSlot))}
+            fill="var(--accent)"
+            fillOpacity="0.2"
+            stroke="var(--accent)"
+            strokeWidth="2.5"
+            strokeLinejoin="round"
+          />
+        )}
+        {/* 建てたドリル（奥から手前へ） */}
+        {Array.from({ length: DRILL_SLOTS_VIEW }, (_, slot) => slot)
+          .filter((slot) => village.drills.levels[slot] > 0)
+          .sort((p, q) => depthOfSlot(p) - depthOfSlot(q))
+          .map((slot) => {
+            const [cx, cy] = tileCenter(...tileOfSlot(slot));
+            return (
+              <DrillRig
+                key={slot}
+                cx={cx}
+                cy={cy}
+                level={village.drills.levels[slot]}
+                running={village.drills.coal > 0}
+              />
+            );
+          })}
         {items.map((item) => {
           const [cx, cy] = tileCenter(...item.pos);
           if (item.type === "tree") return <Tree key={`tree-${item.pos}`} cx={cx} cy={cy} />;
@@ -299,6 +406,35 @@ function Scene({
           );
         })}
       </svg>
+      {/* 押せる範囲（ドリルの枠ごと）。開いている枠と、次に買える枠だけ押せる */}
+      {Array.from({ length: DRILL_SLOTS_VIEW }, (_, slot) => slot).map((slot) => {
+        if (slot > village.drills.slots) return null;
+        const [cx, cy] = tileCenter(...tileOfSlot(slot));
+        const level = village.drills.levels[slot];
+        return (
+          <button
+            key={`slot-${slot}`}
+            type="button"
+            onClick={() => onSelectSlot(slot)}
+            aria-pressed={slot === selectedSlot}
+            aria-label={
+              slot < village.drills.slots
+                ? level > 0
+                  ? `ドリル${slot + 1}（Lv${level}）`
+                  : `ドリル${slot + 1}（空き）`
+                : `ドリルの枠${slot + 1}（未開放）`
+            }
+            className="absolute focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+            style={{
+              left: `${((cx - GRID.a) / w) * 100}%`,
+              top: `${((cy - GRID.b - 14) / h) * 100}%`,
+              width: `${((GRID.a * 2) / w) * 100}%`,
+              height: `${((GRID.b * 2 + 14) / h) * 100}%`,
+              clipPath: "polygon(50% 0, 100% 60%, 50% 100%, 0 60%)",
+            }}
+          />
+        );
+      })}
       {/* 押せる範囲（建物ごと）。見た目は上の絵 */}
       {spots.map((spot) => {
         const [cx, cy] = tileCenter(...FACILITY_TILES[spot.kind]);
@@ -437,6 +573,124 @@ function BuildingDetail({ village, kind }: { village: VillageProps; kind: Buildi
         )}
       </div>
     </motion.div>
+  );
+}
+
+const REASON_TEXT: Record<string, string> = {
+  slot: "先に前の枠を開く",
+  max: "このドリルは最大まで強化した",
+};
+
+/** 押したドリルの枠の中身：土地を買う／建てる・強化する。進めるには定着語数も要る */
+function DrillDetail({ village, slot }: { village: VillageProps; slot: number }) {
+  const d = village.drills;
+  const opened = slot < d.slots;
+  const level = d.levels[slot] ?? 0;
+  const block = d.blocked[slot];
+  const needed = d.retainedNeeded;
+
+  return (
+    <motion.div
+      key={`drill-${slot}`}
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.18 }}
+      className="stone-panel flex flex-col gap-2 p-3"
+    >
+      <div className="flex items-center gap-2">
+        <span className="text-sm text-ink-1">ドリル {slot + 1}</span>
+        <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] tabular-nums text-ink-2">
+          {opened ? `Lv ${level} / ${DRILL_LEVEL_MAX}` : "未開放"}
+        </span>
+        <span className="ml-auto text-[11px] tabular-nums text-ink-3">
+          全体 {d.totalLevel} / {DRILL_STEPS}
+        </span>
+      </div>
+      {!opened ? (
+        slot === d.slots && d.landCost ? (
+          <>
+            <span className="text-xs text-ink-3">土地代（金）を払うと、この枠にドリルを置ける</span>
+            <CostBars lines={d.landCost} />
+            <BuildButton label="土地を買う" disabled={!village.ready || !d.landAffordable} onClick={d.onOpen} />
+          </>
+        ) : (
+          <span className="text-xs text-ink-3">{REASON_TEXT.slot}</span>
+        )
+      ) : d.stepCost ? (
+        <>
+          {needed !== null && (
+            <div className="flex items-center gap-2 text-[11px] tabular-nums text-ink-3">
+              <span>定着語</span>
+              <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-line">
+                <div
+                  className={`h-full rounded-full ${d.retained >= needed ? "bg-positive" : "bg-accent"}`}
+                  style={{ width: `${Math.min(100, (d.retained / needed) * 100)}%` }}
+                />
+              </div>
+              <span className="w-20 shrink-0 text-right">
+                {d.retained >= needed ? "✓" : `${d.retained} / ${needed}`}
+              </span>
+            </div>
+          )}
+          <CostBars lines={d.stepCost} />
+          <BuildButton
+            label={level === 0 ? "建てる" : "強化する"}
+            disabled={!village.ready || block !== "ok"}
+            onClick={() => d.onUpgrade(slot)}
+          />
+          {block === "max" && <span className="text-xs text-ink-3">{REASON_TEXT.max}</span>}
+        </>
+      ) : (
+        <span className="text-xs text-ink-3">全部のドリルを最大まで強化した</span>
+      )}
+    </motion.div>
+  );
+}
+
+/** ドリルの稼働：たまっている鉱石と回収。石炭が足りなければ動く時間が縮む */
+function DrillSummary({ village, now }: { village: VillageProps; now: number }) {
+  const d = village.drills;
+  const report = d.report(now);
+  const ores = village.resources.filter((r) => (report.yields[r.id] ?? 0) > 0);
+  const running = d.totalLevel > 0;
+  const starved = running && report.hours > 0 && report.runRatio < 1;
+  return (
+    <div className="stone-panel flex flex-col gap-2 p-3">
+      <div className="flex items-center gap-2 text-xs text-ink-2">
+        <span className="text-sm text-ink-1">ドリル</span>
+        <span className="tabular-nums text-ink-3">
+          たまり {report.hours.toFixed(1)} / {DRILL_MAX_HOURS} 時間
+        </span>
+        <span className="ml-auto flex items-center gap-1 tabular-nums">
+          <OreIcon color={village.resources.find((r) => r.id === "coal")?.color ?? "#555"} className="h-3.5 w-3.5" />
+          {compact(d.coal)}
+          {report.fuelUsed > 0 && <span className="text-ink-3">（−{compact(report.fuelUsed)}）</span>}
+        </span>
+      </div>
+      {running ? (
+        <>
+          <div className="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums text-ink-1">
+            {ores.length === 0 ? (
+              <span className="text-ink-3">まだ何もたまっていない</span>
+            ) : (
+              ores.map((r) => (
+                <span key={r.id} className="flex items-center gap-1">
+                  <OreIcon color={r.color} className="h-4 w-4" />+{compact(report.yields[r.id] ?? 0)}
+                </span>
+              ))
+            )}
+          </div>
+          {starved && (
+            <span className="text-xs text-accent">
+              石炭が足りない。動いた時間は {Math.round(report.runRatio * 100)}%（石炭は手掘りで貯まる）
+            </span>
+          )}
+          <BuildButton label="回収する" disabled={!village.ready || ores.length === 0} onClick={d.onCollect} />
+        </>
+      ) : (
+        <span className="text-xs text-ink-3">ドリルを1台建てると、放っておいても鉱石がたまる（石炭を使う）</span>
+      )}
+    </div>
   );
 }
 
