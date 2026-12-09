@@ -1532,10 +1532,11 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
 
   /** 採掘の表示。正解が返るたびにその場で掘る（押すものも待ちも無い） */
   // いま答えている設問（窓のうち、まだ確定していない最初の1問）の予告。坑道の足元に出す
-  const activeOmen = useMemo<Omen>(() => {
+  const activeOmen = useMemo<{ omen: Omen; key: number }>(() => {
     const slot = windowSlots(windowStart, entries.length).find((s) => !entries[s].committed);
-    return (slot !== undefined ? slotOmens[slot] : undefined) ?? "none";
-  }, [windowStart, entries, slotOmens]);
+    if (slot === undefined) return { omen: "none", key: -1 };
+    return { omen: slotOmens[slot] ?? "none", key: setId * 100 + slot };
+  }, [windowStart, entries, slotOmens, setId]);
   const mine = useMemo<MineView>(() => {
     const state = mining ?? createMiningState(0);
     const open = unlockedStrata(retainedAll);
@@ -1554,7 +1555,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       feverLeft: state.feverLeft,
       feverChain: state.feverChain,
       feverNotice,
-      omen: activeOmen,
+      omen: activeOmen.omen,
+      omenKey: activeOmen.key,
       nextPickaxe: (() => {
         const upcoming = nextPickaxe(state);
         return upcoming
