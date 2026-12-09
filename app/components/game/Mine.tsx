@@ -37,8 +37,10 @@ export interface MineView {
   /** 図鑑の完成度 */
   collected: number;
   totalSpecimens: number;
-  /** 天井（標本確定）まであと何振りか。0 なら次の問題で確定 */
-  ceilingLeft: number;
+  /** 天井（標本確定）まであと何振りか。0 なら次の問題で確定。天井を切っていれば null */
+  ceilingLeft: number | null;
+  /** 熱ゲージ・確変を使うか（設定で切っていれば札を出さない） */
+  heatEnabled: boolean;
   /** 熱ゲージ（正解で増え、減らない）。満タンで確変の突入抽選 */
   heat: number;
   heatMax: number;
@@ -250,19 +252,23 @@ function MineHud({ mine }: { mine: MineView }) {
       className="pointer-events-none absolute left-3 top-1.5 flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-3"
       style={{ right: MINE_COLUMN_PX + 8 }}
     >
-      <span className="rounded-md bg-surface-1 px-1.5 py-1">
-        <CeilingCounter left={mine.ceilingLeft} />
-      </span>
+      {mine.ceilingLeft !== null && (
+        <span className="rounded-md bg-surface-1 px-1.5 py-1">
+          <CeilingCounter left={mine.ceilingLeft} />
+        </span>
+      )}
       {/* 熱ゲージ（確変中は残り問題数）。減らないので、満タンまでの近さだけを見せる */}
-      <span className="rounded-md bg-surface-1 px-1.5 py-1">
-        {mine.fever ? (
-          <span className="mine-rainbow tabular-nums">
-            確変 残{mine.feverLeft}問{mine.feverChain > 1 ? `・${mine.feverChain}連` : ""}
-          </span>
-        ) : (
-          <HeatGauge heat={mine.heat} max={mine.heatMax} />
-        )}
-      </span>
+      {mine.heatEnabled && (
+        <span className="rounded-md bg-surface-1 px-1.5 py-1">
+          {mine.fever ? (
+            <span className="mine-rainbow tabular-nums">
+              確変 残{mine.feverLeft}問{mine.feverChain > 1 ? `・${mine.feverChain}連` : ""}
+            </span>
+          ) : (
+            <HeatGauge heat={mine.heat} max={mine.heatMax} />
+          )}
+        </span>
+      )}
       {/* 次のツルハシまでの貯まり具合（ツルハシの絵と %）。いつも少し足りない状態を見せる */}
       {mine.nextPickaxe && (
         <span

@@ -6,6 +6,11 @@ import { buildReminderIcs, parseReminderTime } from "@/lib/reminderCalendar";
 import { SOUND, FLASH, GAME } from "@/lib/constants";
 import type { CloudSyncController } from "@/app/hooks/useCloudSync";
 import { isBgmEnabled, setBgmEnabled } from "@/lib/mineSound";
+import {
+  PACHINKO_FEATURES,
+  type PachinkoFeature,
+  type PachinkoSettings,
+} from "@/lib/pachinkoSettings";
 
 /** 出題中に流す坑道の BGM のオン・オフ（音量は効果音に従う） */
 function BgmSwitch() {
@@ -56,6 +61,54 @@ export interface SettingsModalProps {
   dailyGoal: number;
   onDailyGoalChange: (value: number) => void;
   cloudSync: CloudSyncController;
+  pachinko: PachinkoSettings;
+  onPachinkoChange: (id: PachinkoFeature, enabled: boolean) => void;
+}
+
+/** パチンコ寄りの演出・機能（予告・確変・天井）のオン・オフ。既定はすべてオフ */
+function PachinkoSection({
+  pachinko,
+  onChange,
+}: {
+  pachinko: PachinkoSettings;
+  onChange: (id: PachinkoFeature, enabled: boolean) => void;
+}) {
+  return (
+    <div className="mb-4 rounded-xl border border-line px-3 py-2.5">
+      <span className="text-sm text-ink-1">採掘の演出</span>
+      <ul className="mt-2 space-y-2.5">
+        {PACHINKO_FEATURES.map((feature) => {
+          const enabled = pachinko[feature.id];
+          return (
+            <li key={feature.id} className="flex items-center justify-between gap-3">
+              <span className="min-w-0">
+                <span className="block text-sm text-ink-1">{feature.label}</span>
+                <span className="block text-[11px] text-ink-3">{feature.description}</span>
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={enabled}
+                aria-label={`${feature.label}のオン・オフ`}
+                onClick={() => onChange(feature.id, !enabled)}
+                className={[
+                  "relative h-7 w-12 shrink-0 rounded-full transition-colors",
+                  enabled ? "bg-accent" : "bg-line-strong",
+                ].join(" ")}
+              >
+                <span
+                  className={[
+                    "absolute left-0.5 top-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform",
+                    enabled ? "translate-x-5" : "translate-x-0",
+                  ].join(" ")}
+                />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
 }
 
 /** 設定モーダル。`/`・`/result` どちらの画面からも同じ内容で開く */
@@ -77,6 +130,8 @@ export default function SettingsModal({
   dailyGoal,
   onDailyGoalChange,
   cloudSync,
+  pachinko,
+  onPachinkoChange,
 }: SettingsModalProps) {
   if (!isOpen) return null;
 
@@ -234,6 +289,8 @@ export default function SettingsModal({
             誤答の2倍以上正解できた語は、回数に関わらず卒業して対象から外れる
           </p>
         </div>
+
+        <PachinkoSection pachinko={pachinko} onChange={onPachinkoChange} />
 
         <ReminderSection />
 
