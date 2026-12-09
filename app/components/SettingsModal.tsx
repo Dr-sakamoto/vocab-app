@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import SyncButton from "./SyncButton";
+import { PickaxeMark } from "./PageHeader";
 import { buildReminderIcs, parseReminderTime } from "@/lib/reminderCalendar";
 import { SOUND, FLASH, GAME } from "@/lib/constants";
 import type { CloudSyncController } from "@/app/hooks/useCloudSync";
@@ -16,7 +17,7 @@ import {
 function BgmSwitch() {
   const [enabled, setEnabled] = useState(isBgmEnabled);
   return (
-    <div className="mb-4 flex items-center justify-between rounded-xl border border-line px-3 py-2.5">
+    <div className="mb-4 flex items-center justify-between stone-inset px-3 py-2.5">
       <span className="text-sm text-ink-1">BGM</span>
       <button
         type="button"
@@ -74,7 +75,7 @@ function PachinkoSection({
   onChange: (id: PachinkoFeature, enabled: boolean) => void;
 }) {
   return (
-    <div className="mb-4 rounded-xl border border-line px-3 py-2.5">
+    <div className="mb-4 stone-inset px-3 py-2.5">
       <span className="text-sm text-ink-1">採掘の演出</span>
       <ul className="mt-2 space-y-2.5">
         {PACHINKO_FEATURES.map((feature) => {
@@ -137,20 +138,23 @@ export default function SettingsModal({
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-black/60 p-4">
-      <div className="my-auto max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-line bg-surface-1 p-4 shadow-xl">
-        <div className="sticky -top-4 -mt-4 mb-3 flex items-center justify-between bg-surface-1 pt-4">
-          <h2 className="text-base text-ink-1">設定</h2>
+      <div className="stone-panel my-auto max-h-[90vh] w-full max-w-md overflow-y-auto p-4 shadow-xl">
+        <div className="timber-beam sticky -top-2 z-10 mb-4 flex items-center justify-between py-1 pl-5 pr-4">
+          <h2 className="flex items-center gap-2 text-base">
+            <PickaxeMark className="h-4 w-4 shrink-0 opacity-80" />
+            設定
+          </h2>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-lg leading-none text-ink-3 transition hover:bg-surface-2 hover:text-ink-1"
+            className="timber-btn flex h-9 w-9 items-center justify-center text-lg leading-none"
             aria-label="close"
           >
             ×
           </button>
         </div>
 
-        <div className="mb-4 rounded-xl border border-line px-3 py-2.5">
+        <div className="mb-4 stone-inset px-3 py-2.5">
           <label className="flex items-center justify-between gap-3">
             <span className="text-sm text-ink-1">試験日</span>
             <input
@@ -166,7 +170,7 @@ export default function SettingsModal({
           </p>
         </div>
 
-        <div className="mb-4 rounded-xl border border-line px-3 py-2.5">
+        <div className="mb-4 stone-inset px-3 py-2.5">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-sm text-ink-1">1日の目標</span>
             <span className="text-xs tabular-nums text-ink-3">
@@ -185,7 +189,7 @@ export default function SettingsModal({
           />
         </div>
 
-        <div className="mb-4 rounded-xl border border-line px-3 py-2.5">
+        <div className="mb-4 stone-inset px-3 py-2.5">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-sm text-ink-1">効果音</span>
             <span className="text-xs tabular-nums text-ink-3">
@@ -206,7 +210,7 @@ export default function SettingsModal({
 
         <BgmSwitch />
 
-        <div className="mb-4 flex items-center justify-between rounded-xl border border-line px-3 py-2.5">
+        <div className="mb-4 flex items-center justify-between stone-inset px-3 py-2.5">
           <span className="text-sm text-ink-1">発音</span>
           <button
             type="button"
@@ -228,7 +232,7 @@ export default function SettingsModal({
           </button>
         </div>
 
-        <div className="mb-4 rounded-xl border border-line px-3 py-2.5">
+        <div className="mb-4 stone-inset px-3 py-2.5">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-sm text-ink-1">発音の音量</span>
             <span className="text-xs tabular-nums text-ink-3">
@@ -248,7 +252,7 @@ export default function SettingsModal({
           />
         </div>
 
-        <div className="mb-4 rounded-xl border border-line px-3 py-2.5">
+        <div className="mb-4 stone-inset px-3 py-2.5">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-sm text-ink-1">フラッシュ速度</span>
             <span className="text-xs tabular-nums text-ink-3">
@@ -267,7 +271,7 @@ export default function SettingsModal({
           />
         </div>
 
-        <div className="mb-4 rounded-xl border border-line px-3 py-2.5">
+        <div className="mb-4 stone-inset px-3 py-2.5">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-sm text-ink-1">苦手フラッシュの苦手度</span>
             <span className="text-xs tabular-nums text-ink-3">
@@ -321,7 +325,7 @@ function ReminderSection() {
   };
 
   return (
-    <div className="mb-4 rounded-xl border border-line px-3 py-2.5">
+    <div className="mb-4 stone-inset px-3 py-2.5">
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm text-ink-1">毎日のリマインダー</span>
         <input
