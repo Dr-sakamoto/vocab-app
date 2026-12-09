@@ -1,6 +1,7 @@
 /**
  * 採掘レイヤーの効果音と BGM（CLAUDE.md「採掘レイヤー」）。
  * 音声ファイルを持たず Web Audio で合成する（読み込み待ちが無く、権利の心配も無い）。
+ * どれもこのアプリのために組んだオリジナルの音（既存のゲームの音をなぞらない）。
  * 音量は設定の「効果音」に従う（lib/clickSound.ts の getSoundVolume）。
  *
  * ブラウザの自動再生制限のため、AudioContext はユーザー操作（キー・タップ）の中で
@@ -60,25 +61,29 @@ function ready(): { c: AudioContext; out: GainNode; volume: number } | null {
   return { c, out: master, volume };
 }
 
-function tone(
-  c: AudioContext,
-  out: AudioNode,
-  {
-    freq,
-    at,
-    dur,
-    gain,
-    type = "sine",
-    slideTo,
-  }: { freq: number; at: number; dur: number; gain: number; type?: OscillatorType; slideTo?: number },
-) {
+// ── 音づくりの部品 ──────────────────────────────────────────────────────────
+// すべてこのアプリのために組んだオリジナルの音。既存のゲームのジングルや効果音を
+// なぞらないよう、音階は D リディア（D E F# G# A B C#）、鉱石は FM 合成の
+// 「結晶のベル」、土や岩はフィルターを通したノイズで作る。
+
+type ToneOpts = {
+  freq: number;
+  at: number;
+  dur: number;
+  gain: number;
+  type?: OscillatorType;
+  slideTo?: number;
+  attack?: number;
+};
+
+function tone(c: AudioContext, out: AudioNode, { freq, at, dur, gain, type = "sine", slideTo, attack = 0.008 }: ToneOpts) {
   const osc = c.createOscillator();
   osc.type = type;
   osc.frequency.setValueAtTime(freq, at);
   if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, at + dur);
   const g = c.createGain();
   g.gain.setValueAtTime(0.0001, at);
-  g.gain.exponentialRampToValueAtTime(gain, at + 0.008);
+  g.gain.exponentialRampToValueAtTime(gain, at + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
   osc.connect(g);
   g.connect(out);
@@ -86,32 +91,97 @@ function tone(
   osc.stop(at + dur + 0.02);
 }
 
+/**
+ * 結晶のベル。搬送波に整数比でない変調（×3.47）をかけ、打った瞬間だけ倍音を
+ * 多くして急に澄ませる。ガラスや水晶を叩いたような、鉱石らしい響きになる。
+ */
+function bell(c: AudioContext, out: AudioNode, freq: number, at: number, dur: number, gain: number, bright = 1) {
+  const carrier = c.createOscillator();
+  carrier.frequency.setValueAtTime(freq, at);
+  const mod = c.createOscillator();
+  mod.frequency.setValueAtTime(freq * 3.47, at);
+  const depth = c.createGain();
+  depth.gain.setValueAtTime(freq * 2.2 * bright, at);
+  depth.gain.exponentialRampToValueAtTime(freq * 0.05, at + Math.min(dur, 0.35));
+  mod.connect(depth);
+  depth.connect(carrier.frequency);
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(gain, at + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  carrier.connect(g);
+  g.connect(out);
+  carrier.start(at);
+  mod.start(at);
+  carrier.stop(at + dur + 0.02);
+  mod.stop(at + dur + 0.02);
+}
+
+/** ゆっくり立ち上がる和音のパッド（のこぎり波をローパスで丸める）。大当たりの余韻に使う */
+function pad(c: AudioContext, out: AudioNode, freqs: number[], at: number, dur: number, gain: number) {
+  const filter = c.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.setValueAtTime(600, at);
+  filter.frequency.exponentialRampToValueAtTime(2400, at + dur * 0.4);
+  filter.frequency.exponentialRampToValueAtTime(500, at + dur);
+  filter.Q.value = 0.7;
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(gain, at + Math.min(0.25, dur * 0.3));
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  filter.connect(g);
+  g.connect(out);
+  freqs.forEach((freq, i) => {
+    // わずかにずらした2本を重ねて、揺れのある厚みを出す
+    [-4, 4].forEach((cents) => {
+      const osc = c.createOscillator();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(freq, at);
+      osc.detune.setValueAtTime(cents + i, at);
+      osc.connect(filter);
+      osc.start(at);
+      osc.stop(at + dur + 0.05);
+    });
+  });
+}
+
 let noise: AudioBuffer | null = null;
-function noiseBurst(c: AudioContext, out: AudioNode, at: number, freq: number, gain: number, dur: number) {
+function noiseBurst(
+  c: AudioContext,
+  out: AudioNode,
+  at: number,
+  freq: number,
+  gain: number,
+  dur: number,
+  { type = "bandpass", q = 4, sweepTo }: { type?: BiquadFilterType; q?: number; sweepTo?: number } = {},
+) {
   if (!noise || noise.sampleRate !== c.sampleRate) {
-    noise = c.createBuffer(1, Math.floor(c.sampleRate * 0.3), c.sampleRate);
+    noise = c.createBuffer(1, Math.floor(c.sampleRate * 1.2), c.sampleRate);
     const data = noise.getChannelData(0);
     for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
   }
   const src = c.createBufferSource();
   src.buffer = noise;
   const filter = c.createBiquadFilter();
-  filter.type = "bandpass";
-  filter.frequency.value = freq;
-  filter.Q.value = 4;
+  filter.type = type;
+  filter.frequency.setValueAtTime(freq, at);
+  if (sweepTo) filter.frequency.exponentialRampToValueAtTime(sweepTo, at + dur);
+  filter.Q.value = q;
   const g = c.createGain();
   g.gain.setValueAtTime(gain, at);
   g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
   src.connect(filter);
   filter.connect(g);
   g.connect(out);
-  src.start(at);
+  src.start(at, Math.random() * 0.5);
   src.stop(at + dur + 0.02);
 }
 
 /**
  * ツルハシが岩に当たる「カツン」。連続正解（combo）が伸びるほど音を高くする
  * （半音ずつ、1オクターブ＝12連で頭打ち）。続けるほど手応えが上がっていく。
+ * 金属の棒を打ったときの倍音比（1 : 2.76 : 5.40）で鋼の刃先を、
+ * 低いノイズで岩の手応えを、ごく短い高域のノイズで当たった瞬間の欠けを作る。
  */
 export function playSwing(combo = 0): void {
   const r = ready();
@@ -119,62 +189,128 @@ export function playSwing(combo = 0): void {
   const { c, out, volume } = r;
   const t = c.currentTime;
   const rise = 2 ** (Math.min(Math.max(0, combo), 12) / 12);
-  noiseBurst(c, out, t, 2600 * rise, 0.5 * volume, 0.09);
-  tone(c, out, { freq: 1900 * rise, at: t, dur: 0.12, gain: 0.18 * volume, type: "triangle" });
-  noiseBurst(c, out, t + 0.02, 380, 0.35 * volume, 0.14);
+  const base = 1240 * rise;
+  noiseBurst(c, out, t, 5200 * rise, 0.35 * volume, 0.025, { type: "highpass", q: 0.8 });
+  tone(c, out, { freq: base, at: t, dur: 0.16, gain: 0.13 * volume, type: "sine", attack: 0.002 });
+  tone(c, out, { freq: base * 2.76, at: t, dur: 0.09, gain: 0.07 * volume, type: "sine", attack: 0.002 });
+  tone(c, out, { freq: base * 5.4, at: t, dur: 0.05, gain: 0.04 * volume, type: "sine", attack: 0.002 });
+  noiseBurst(c, out, t + 0.004, 520, 0.4 * volume, 0.11, { q: 1.6, sweepTo: 240 });
+  tone(c, out, { freq: 140, at: t, dur: 0.09, gain: 0.16 * volume, type: "sine", slideTo: 70, attack: 0.002 });
 }
 
-// ペンタトニック（C メジャー）。当たりの音はここから取る
-const NOTE = { C5: 523.25, D5: 587.33, E5: 659.25, G5: 783.99, A5: 880, C6: 1046.5, E6: 1318.5, G6: 1568 };
+// D リディア。#4（G#）の浮いた響きを、この坑道の「光る石」の色にする
+const N = {
+  D5: 587.33,
+  E5: 659.25,
+  Fs5: 739.99,
+  Gs5: 830.61,
+  A5: 880,
+  B5: 987.77,
+  Cs6: 1108.73,
+  D6: 1174.66,
+  E6: 1318.51,
+  Fs6: 1479.98,
+  Gs6: 1661.22,
+  A6: 1760,
+  B6: 1975.53,
+  Cs7: 2217.46,
+  D7: 2349.32,
+};
+const D3 = 146.83;
+
+/** 鉱石が転がり出る、細かいきらめき（高い短いベルを散らす） */
+function sparkle(c: AudioContext, out: AudioNode, at: number, count: number, step: number, gain: number) {
+  const pool = [N.A6, N.B6, N.Cs7, N.D7, N.Fs6, N.Gs6];
+  for (let i = 0; i < count; i += 1) {
+    const freq = pool[(i * 5 + 2) % pool.length] * (i % 3 === 0 ? 2 : 1);
+    bell(c, out, freq, at + i * step, 0.18, gain * (1 - (i / count) * 0.6), 0.5);
+  }
+}
 
 /** 掘り当てた音。配当の段が上がるほど長く華やかにする */
 export function playGain(tier: PayoutTierId | "specimen", isNew = false): void {
   const r = ready();
   if (!r) return;
   const { c, out, volume } = r;
-  const t = c.currentTime + 0.1; // カツンのあとに続ける
+  const t = c.currentTime + 0.09; // カツンのあとに続ける
   const v = volume;
-  const seq = (notes: number[], step: number, gain: number, type: OscillatorType = "triangle") =>
-    notes.forEach((freq, i) => tone(c, out, { freq, at: t + i * step, dur: 0.35, gain: gain * v, type }));
 
   switch (tier) {
     case "small":
-      tone(c, out, { freq: NOTE.E6, at: t, dur: 0.12, gain: 0.08 * v, type: "sine" });
+      // 小粒の石が1つ転がり出る「ころん」
+      bell(c, out, N.A6, t, 0.22, 0.07 * v, 0.6);
       break;
     case "mid":
-      // 中当たり：2音に、きらっとした高い音を足す（大当たりよりは短く小さく）
-      seq([NOTE.G5, NOTE.C6], 0.07, 0.12, "sine");
-      tone(c, out, { freq: NOTE.G6, at: t + 0.16, dur: 0.18, gain: 0.07 * v, type: "triangle" });
-      tone(c, out, { freq: NOTE.C6 * 2, at: t + 0.22, dur: 0.22, gain: 0.05 * v, type: "sine" });
+      // 中当たり：下から5度で跳ねる2粒と、細かいきらめき（大当たりより短く小さく）
+      bell(c, out, N.D6, t, 0.4, 0.1 * v);
+      bell(c, out, N.A6, t + 0.08, 0.45, 0.09 * v);
+      sparkle(c, out, t + 0.16, 3, 0.04, 0.035 * v);
       break;
     case "big":
-      seq([NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C6], 0.07, 0.16);
-      tone(c, out, { freq: NOTE.C6, at: t + 0.3, dur: 0.7, gain: 0.1 * v, type: "square" });
+      // 大当たり：この坑道の主題（D→A→G#→B）。#4 を通って上に抜ける
+      [N.D6, N.A6, N.Gs6, N.B6].forEach((f, i) => bell(c, out, f, t + i * 0.09, 0.6, 0.12 * v));
+      pad(c, out, [N.D5, N.Fs5, N.A5, N.Cs6], t + 0.3, 1.1, 0.035 * v);
+      sparkle(c, out, t + 0.34, 5, 0.05, 0.04 * v);
       break;
     case "huge":
-      seq([NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C6, NOTE.E6, NOTE.G6], 0.055, 0.17);
-      [NOTE.C6, NOTE.E6, NOTE.G6].forEach((freq) =>
-        tone(c, out, { freq, at: t + 0.35, dur: 1.0, gain: 0.07 * v, type: "square" }),
+      // 特大：主題を1オクターブ下から2段で駆け上がり、低い地鳴りを足す
+      tone(c, out, { freq: 70, at: t, dur: 0.7, gain: 0.18 * v, type: "sine", slideTo: 45 });
+      [N.D5, N.A5, N.Gs5, N.B5, N.D6, N.A6, N.Gs6, N.B6].forEach((f, i) =>
+        bell(c, out, f, t + i * 0.065, 0.7, 0.11 * v),
       );
+      pad(c, out, [N.D5, N.Fs5, N.Gs5, N.Cs6, N.E6], t + 0.5, 1.6, 0.04 * v);
+      sparkle(c, out, t + 0.55, 8, 0.045, 0.045 * v);
       break;
     case "max":
+      // MAX：地鳴り → 主題を3段に積む → 長い和音の中を結晶が降ってくる
+      tone(c, out, { freq: 62, at: t, dur: 1.2, gain: 0.22 * v, type: "sine", slideTo: 38 });
+      noiseBurst(c, out, t, 300, 0.25 * v, 0.8, { type: "lowpass", q: 0.5, sweepTo: 80 });
       for (let k = 0; k < 3; k += 1) {
-        seq([NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C6].map((f) => f * 2 ** (k * 0.25)), 0.045, 0.15);
+        [N.D5, N.A5, N.Gs5, N.B5].forEach((f, i) =>
+          bell(c, out, f * 2 ** k, t + k * 0.24 + i * 0.05, 0.8, 0.11 * v),
+        );
       }
-      [NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C6, NOTE.E6].forEach((freq) =>
-        tone(c, out, { freq, at: t + 0.55, dur: 1.8, gain: 0.08 * v, type: "square" }),
-      );
-      for (let i = 0; i < 10; i += 1) {
-        tone(c, out, { freq: 2000 + i * 180, at: t + 0.6 + i * 0.06, dur: 0.15, gain: 0.05 * v });
+      pad(c, out, [D3 * 2, N.D5, N.Fs5, N.Gs5, N.Cs6, N.E6], t + 0.72, 2.4, 0.05 * v);
+      for (let i = 0; i < 14; i += 1) {
+        const f = [N.D7, N.Cs7, N.B6, N.A6, N.Gs6, N.Fs6, N.E6][i % 7] * (i < 7 ? 1 : 0.5);
+        bell(c, out, f, t + 0.85 + i * 0.075, 0.5, 0.05 * v, 0.7);
       }
       break;
     case "specimen":
-      seq([NOTE.A5, NOTE.C6, NOTE.E6, NOTE.A5 * 2], 0.09, 0.14, "sine");
+      // 標本：ほかの当たりとは別の、静かで謎めいた響き（増三和音で浮かぶ4粒＋細い唸り）
+      [N.E6, N.Gs6, 2093.0, N.E6 * 2].forEach((f, i) =>
+        bell(c, out, f, t + i * 0.13, 1.1, 0.09 * v, 1.4),
+      );
+      tone(c, out, { freq: N.E5 / 2, at: t, dur: 1.4, gain: 0.05 * v, type: "triangle", attack: 0.3 });
+      tone(c, out, { freq: N.E5 / 2 + 1.5, at: t, dur: 1.4, gain: 0.05 * v, type: "triangle", attack: 0.3 });
       break;
   }
   if (isNew) {
-    seq([NOTE.G5, NOTE.A5, NOTE.C6], 0.08, 0.1, "sine");
+    // 初めての鉱石：見つけた合図に、5度下から跳ね上がる2粒を少し遅れて足す
+    const at = t + (tier === "max" ? 1.4 : tier === "huge" ? 0.9 : 0.45);
+    bell(c, out, N.E6, at, 0.35, 0.07 * v, 0.8);
+    bell(c, out, N.B6, at + 0.07, 0.5, 0.07 * v, 0.8);
   }
+}
+
+/** 弾いた弦（のこぎり波をすぐ閉じるローパスで）。連続正解の合図に使う */
+function pluck(c: AudioContext, out: AudioNode, freq: number, at: number, dur: number, gain: number) {
+  const osc = c.createOscillator();
+  osc.type = "sawtooth";
+  osc.frequency.setValueAtTime(freq, at);
+  const filter = c.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.setValueAtTime(freq * 6, at);
+  filter.frequency.exponentialRampToValueAtTime(freq * 1.1, at + dur * 0.6);
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(gain, at + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  osc.connect(filter);
+  filter.connect(g);
+  g.connect(out);
+  osc.start(at);
+  osc.stop(at + dur + 0.02);
 }
 
 /** 連続正解の節目（5・10・20連…）の短いファンファーレ。節目が大きいほど1音ずつ伸ばす */
@@ -183,20 +319,44 @@ export function playCombo(combo: number): void {
   if (!r) return;
   const { c, out, volume } = r;
   const t = c.currentTime + 0.18; // カツンと当たりの音のあとに続ける
-  const notes = [NOTE.C6, NOTE.E6, NOTE.G6, NOTE.C6 * 2];
+  // 跳ねるリズム（短・短・長）で、上の主題を弦で弾く
+  const notes = [N.A5, N.D6, N.Gs6, N.A6];
   const count = combo >= 20 ? 4 : combo >= 10 ? 3 : 2;
-  notes.slice(0, count).forEach((freq, i) =>
-    tone(c, out, { freq, at: t + i * 0.06, dur: 0.22, gain: 0.09 * volume, type: "square" }),
-  );
+  const offsets = [0, 0.07, 0.14, 0.24];
+  notes.slice(0, count).forEach((freq, i) => {
+    const last = i === count - 1;
+    pluck(c, out, freq, t + offsets[i], last ? 0.4 : 0.15, 0.08 * volume);
+    if (last) bell(c, out, freq * 2, t + offsets[i], 0.4, 0.04 * volume, 0.6);
+  });
 }
 
-/** 外したときの鈍い音（0確定） */
+/** 外したときの音（0確定）。岩が崩れて土がさらさら落ちる、鈍く低い音 */
 export function playMiss(): void {
   const r = ready();
   if (!r) return;
   const { c, out, volume } = r;
-  const t = c.currentTime + 0.1;
-  tone(c, out, { freq: 220, at: t, dur: 0.25, gain: 0.12 * volume, type: "triangle", slideTo: 110 });
+  const t = c.currentTime + 0.09;
+  tone(c, out, { freq: 160, at: t, dur: 0.2, gain: 0.13 * volume, type: "sine", slideTo: 62, attack: 0.004 });
+  noiseBurst(c, out, t, 900, 0.16 * volume, 0.32, { type: "lowpass", q: 0.6, sweepTo: 180 });
+  [0.06, 0.13, 0.22].forEach((d, i) =>
+    noiseBurst(c, out, t + d, 1400 - i * 300, 0.05 * volume, 0.05, { q: 3 }),
+  );
+}
+
+/**
+ * 集落の施設や出題プールの解放のような、まれにしか起きない前進の音。
+ * 主題の頭（D→A）を鳴らし、明るい和音で受け止める。
+ */
+export function playUnlock(): void {
+  const r = ready();
+  if (!r) return;
+  const { c, out, volume } = r;
+  const t = c.currentTime + 0.05;
+  const v = volume * 0.8;
+  bell(c, out, N.D6, t, 0.6, 0.1 * v);
+  bell(c, out, N.A6, t + 0.11, 0.7, 0.1 * v);
+  bell(c, out, N.E6 * 2, t + 0.22, 0.9, 0.08 * v);
+  pad(c, out, [D3 * 2, N.Fs5, N.A5, N.E6], t + 0.2, 1.2, 0.035 * v);
 }
 
 // ── カナリア ────────────────────────────────────────────────────────────────
@@ -210,31 +370,59 @@ export function setCanaryEnabled(enabled: boolean): void {
   storage.set(CANARY_KEY, enabled);
 }
 
-/** カナリアのさえずり。高い音を細かく上下させるトリルを、間をあけて3回 */
+/**
+ * カナリアのさえずり。速く下がる「チュッ」を数粒 → 上下に震えるトリル → 上がって切る、
+ * の1フレーズを、間をあけて2回（2回目は少し高く短く）。正弦波に速い揺れをかけて
+ * 喉の震えを出す。
+ */
+function chirp(c: AudioContext, out: AudioNode, at: number, from: number, to: number, dur: number, gain: number, warble = 0) {
+  const osc = c.createOscillator();
+  osc.frequency.setValueAtTime(from, at);
+  osc.frequency.exponentialRampToValueAtTime(to, at + dur);
+  if (warble > 0) {
+    const lfo = c.createOscillator();
+    lfo.frequency.value = 38;
+    const depth = c.createGain();
+    depth.gain.value = warble;
+    lfo.connect(depth);
+    depth.connect(osc.frequency);
+    lfo.start(at);
+    lfo.stop(at + dur + 0.02);
+  }
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(gain, at + Math.min(0.012, dur * 0.3));
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  osc.connect(g);
+  g.connect(out);
+  osc.start(at);
+  osc.stop(at + dur + 0.02);
+}
+
 export function playCanary(): void {
   const r = ready();
   if (!r) return;
   const { c, out, volume } = r;
+  const v = 0.08 * volume;
   const start = c.currentTime + 0.05;
-  for (let phrase = 0; phrase < 3; phrase += 1) {
-    const t = start + phrase * 0.7;
-    const notes = phrase === 2 ? 4 : 6;
-    for (let i = 0; i < notes; i += 1) {
-      const base = 2800 + (i % 2) * 700 + phrase * 150;
-      tone(c, out, {
-        freq: base,
-        at: t + i * 0.065,
-        dur: 0.06,
-        gain: 0.09 * volume,
-        type: "sine",
-        slideTo: base * 1.25,
-      });
+  for (let phrase = 0; phrase < 2; phrase += 1) {
+    const t = start + phrase * 1.1;
+    const lift = 1 + phrase * 0.06;
+    // チュッ、チュッ、チュッ（速く下がる短い声）
+    for (let i = 0; i < 3; i += 1) {
+      chirp(c, out, t + i * 0.11, 4600 * lift, 2900 * lift, 0.05, v);
     }
+    // ルルルル（震えながら少し上がるトリル）
+    const trill = phrase === 0 ? 0.42 : 0.28;
+    chirp(c, out, t + 0.36, 3100 * lift, 3500 * lift, trill, v * 0.9, 420);
+    // ピッ（上がって切る）
+    chirp(c, out, t + 0.36 + trill + 0.05, 3300 * lift, 5200 * lift, 0.07, v);
   }
 }
 
 // ── BGM ────────────────────────────────────────────────────────────────────
-// 坑道の静かなループ。低いドローンと、ゆっくりしたペンタトニックの爪弾き。
+// 坑道の静かなループ。D の持続音の上で和音の色がゆっくり移り変わり、
+// 水滴の「ぴちょん」と結晶のベルがまばらに落ちる。遠くで誰かが掘る音もたまに響く。
 // 集中を切らさないよう、音量は効果音の 1/4 ほど・拍ははっきりさせない。
 
 export function isBgmEnabled(): boolean {
@@ -246,17 +434,35 @@ export function setBgmEnabled(enabled: boolean): void {
   if (!enabled) stopBgm();
 }
 
-const BGM_STEP_SEC = 0.42;
-const BASS = [130.81, 130.81, 98.0, 110.0]; // C3 C3 G2 A2（4小節で一巡）
-const MELODY = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
+const BGM_STEP_SEC = 0.5;
+const BGM_BAR = 12; // 1つの和音を伸ばす拍数（6秒）
+// D の上で移ろう4つの和音（Dmaj7 → E/D → Bm/D → G#ø/D 風）。D を持続音にして底を動かさない
+const CHORDS = [
+  [N.Fs5 / 2, N.A5 / 2, N.Cs6 / 2],
+  [N.E5 / 2, N.Gs5 / 2, N.B5 / 2],
+  [N.Fs5 / 2, N.B5 / 2, N.D6 / 2],
+  [N.Gs5 / 2, N.B5 / 2, N.D6 / 2],
+];
+// 和音ごとに、ベルが選ぶ音（和音の音＋リディアの色の音）
+const BELLS = [
+  [N.Fs6, N.A6, N.Cs7, N.E6],
+  [N.E6, N.Gs6, N.B6, N.Fs6],
+  [N.D6, N.Fs6, N.B6, N.A6],
+  [N.Gs6, N.B6, N.D7, N.E6],
+];
 let bgmTimer: number | null = null;
 let bgmGain: GainNode | null = null;
 let bgmStep = 0;
 let bgmNextAt = 0;
 
 function bgmRand(n: number): number {
-  const x = Math.sin(n * 12.9898) * 43758.5453;
+  const x = Math.sin(n * 12.9898 + 7.233) * 43758.5453;
   return x - Math.floor(x);
+}
+
+/** 水滴：短い正弦波を一気に上へ跳ね上げる「ぴちょん」 */
+function drip(c: AudioContext, out: AudioNode, at: number, freq: number, gain: number) {
+  tone(c, out, { freq, at, dur: 0.07, gain, type: "sine", slideTo: freq * 2.4, attack: 0.002 });
 }
 
 function scheduleBgm() {
@@ -264,21 +470,34 @@ function scheduleBgm() {
   if (!c || !bgmGain) return;
   const volume = getSoundVolume();
   bgmGain.gain.setTargetAtTime(volume * 0.22, c.currentTime, 0.3);
-  while (bgmNextAt < c.currentTime + 0.6) {
+  while (bgmNextAt < c.currentTime + 0.8) {
     const step = bgmStep;
     const at = bgmNextAt;
-    if (step % 8 === 0) {
-      const root = BASS[Math.floor(step / 8) % BASS.length];
-      tone(c, bgmGain, { freq: root, at, dur: BGM_STEP_SEC * 8, gain: 0.25, type: "triangle" });
-      tone(c, bgmGain, { freq: root * 1.5, at, dur: BGM_STEP_SEC * 8, gain: 0.08, type: "sine" });
+    const bar = Math.floor(step / BGM_BAR) % CHORDS.length;
+    if (step % BGM_BAR === 0) {
+      const len = BGM_STEP_SEC * BGM_BAR + 1.2; // 次の和音と少し重ねてつなぐ
+      // 底の D（2オクターブを重ね、ごく遅く揺らす）
+      tone(c, bgmGain, { freq: D3 / 2, at, dur: len, gain: 0.22, type: "triangle", attack: 1.2 });
+      tone(c, bgmGain, { freq: D3, at, dur: len, gain: 0.08, type: "sine", attack: 1.5 });
+      pad(c, bgmGain, CHORDS[bar], at, len, 0.05);
     }
-    // 拍の頭に縛られない爪弾き（半分くらいの拍で鳴る）
-    if (bgmRand(step) < 0.45) {
-      const freq = MELODY[Math.floor(bgmRand(step + 1000) * MELODY.length)];
-      tone(c, bgmGain, { freq, at, dur: 0.9, gain: 0.12, type: "sine" });
+    // 結晶のベル（まばら。拍の頭に縛られない）
+    if (bgmRand(step) < 0.22) {
+      const pool = BELLS[bar];
+      const freq = pool[Math.floor(bgmRand(step + 1000) * pool.length)];
+      bell(c, bgmGain, freq, at + bgmRand(step + 3000) * 0.2, 1.6, 0.09, 0.5);
     }
-    // 遠くで誰かが掘っている音
-    if (step % 16 === 11) noiseBurst(c, bgmGain, at, 900, 0.08, 0.08);
+    // 水滴（ときどき、2粒続くこともある）
+    if (bgmRand(step + 2000) < 0.12) {
+      const freq = 900 + bgmRand(step + 4000) * 900;
+      drip(c, bgmGain, at + 0.1, freq, 0.1);
+      if (bgmRand(step + 5000) < 0.35) drip(c, bgmGain, at + 0.38, freq * 0.85, 0.06);
+    }
+    // 遠くで誰かが掘っている音（こもった2打）
+    if (step % 32 === 21) {
+      noiseBurst(c, bgmGain, at, 700, 0.07, 0.07, { q: 2 });
+      noiseBurst(c, bgmGain, at + 0.55, 650, 0.05, 0.07, { q: 2 });
+    }
     bgmStep += 1;
     bgmNextAt += BGM_STEP_SEC;
   }
