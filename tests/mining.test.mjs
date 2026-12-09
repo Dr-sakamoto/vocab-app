@@ -212,3 +212,37 @@ test("資源鉱石のレア度は石炭★1〜金★5、価値の倍率は珍し
   const resources = { ...emptyResources(), coal: 10, gold: 2 };
   assert.equal(resourceValue(resources), 10 * 1 + 2 * 100);
 });
+
+test("天井：標本を手に入れないまま60振りに届いたブロックは標本が確定する", async () => {
+  const { CEILING_SWINGS, swingsToCeiling } = await import("../lib/mining.js");
+  // 標本が自然に出ないシードを探す手間を省くため、毎回資源だけ掘る（標本を手に入れない）
+  let state = createMiningState(99);
+  let forcedAt = -1;
+  for (let i = 0; i < CEILING_SWINGS; i += 1) {
+    const r = reserveDepth(state);
+    state = r.state;
+    if (r.bonus.ceiling) {
+      forcedAt = i;
+      const find = peekAt(state, r.depth, 0, false, false, r.bonus);
+      assert.equal(find.kind, "specimen", "天井のブロックは標本");
+    }
+  }
+  assert.equal(forcedAt, CEILING_SWINGS - 1, "60振り目で確定する");
+  assert.equal(swingsToCeiling(state), 0);
+
+  // 外しても数え直さない：次のブロックも確定のまま
+  const again = reserveDepth(state);
+  assert.equal(again.bonus.ceiling, true);
+
+  // 手に入れたら0から数え直す
+  const dug = digAt(again.state, again.depth, 0, false, false, again.bonus);
+  assert.equal(dug.find.kind, "specimen");
+  assert.equal(dug.state.sinceSpecimen, 0);
+  assert.equal(swingsToCeiling(dug.state), CEILING_SWINGS);
+  assert.equal(reserveDepth(dug.state).bonus.ceiling, undefined);
+});
+
+test("天井の数えは保存値から復元される", () => {
+  assert.equal(normalizeMiningState({ seed: 1, sinceSpecimen: 12 }).sinceSpecimen, 12);
+  assert.equal(normalizeMiningState({ seed: 1 }).sinceSpecimen, 0);
+});

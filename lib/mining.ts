@@ -227,6 +227,21 @@ export const SPECIMENS: Specimen[] = [
 export const SPECIMEN_RATE = 0.06;
 
 /**
+ * 天井。標本鉱物を手に入れないまま、この振り数に届いたブロックは標本が確定する。
+ * 届いたブロックを外しても（不正解）数え直さず、手に入れるまで確定が続く。
+ */
+export const CEILING_SWINGS = 60;
+
+/**
+ * 問題が出た瞬間（深さの割り当て）に決まる、そのブロックへの上乗せ。
+ * 苦手・取り返せ（語で決まる）とは別に、坑道の進み具合で決まるもの。
+ */
+export interface BlockBonus {
+  /** 天井に届いたブロック。標本が確定する */
+  ceiling?: boolean;
+}
+
+/**
  * 苦手な語（定着 Lv.1〜2）に正解したときの上乗せ。
  * 数は抽選値を2回振って高いほうを取り（下限〜上限の幅はそのまま、上に寄る）、
  * 標本の当たり率は倍にする。苦手な語ほど答えたくなるように。
@@ -240,6 +255,8 @@ export interface MiningState {
   depth: number;
   /** 保留中のツルハシの振り。正解で積まれ、結果発表で消化される */
   pendingSwings: number;
+  /** 最後に標本鉱物を手に入れてから割り当てたブロックの数（天井までの数え） */
+  sinceSpecimen: number;
   /** 1振りで出る資源の数の下限。強化で上がる（使い道＝経済は保留中で、いまは 0 のまま） */
   amountFloor: number;
   /**
@@ -284,6 +301,7 @@ export function createMiningState(seed: number = randomSeed()): MiningState {
     seed,
     depth: 0,
     pendingSwings: 0,
+    sinceSpecimen: 0,
     amountFloor: 0,
     discovered: [],
     resources: emptyResources(),
@@ -320,6 +338,7 @@ export function normalizeMiningState(raw: unknown): MiningState {
     seed: Math.floor(seed),
     depth: nonNegInt(r.depth),
     pendingSwings: nonNegInt(r.pendingSwings),
+    sinceSpecimen: nonNegInt(r.sinceSpecimen),
     amountFloor: clampFloor(nonNegInt(r.amountFloor)),
     // 発見の記録が無い古い保存値は、在庫があるものを発見済みとみなす
     discovered: RESOURCE_ORES.filter(
@@ -368,9 +387,15 @@ export type Block =
  * その深さのブロックの中身。答え方に依らず、シードと深さ（と苦手ボーナスの有無）だけで決まる。
  * 深さは問題が出た瞬間に割り当てる（スロットのレバーオン）ので、抽選はそこで済んでいる。
  */
-export function blockAt(seed: number, depth: number, weak = false, revenge = false): Block {
+export function blockAt(
+  seed: number,
+  depth: number,
+  weak = false,
+  revenge = false,
+  bonus: BlockBonus = {},
+): Block {
   const specimenRate = weak ? SPECIMEN_RATE * WEAK_SPECIMEN_MULTIPLIER : SPECIMEN_RATE;
-  if (hash01(seed, depth, 0) < specimenRate) {
+  if (bonus.ceiling || hash01(seed, depth, 0) < specimenRate) {
     return { kind: "specimen", roll: hash01(seed, depth, 1) };
   }
   const total = RESOURCE_ORES.reduce((sum, ore) => sum + ore.weight, 0);
@@ -449,15 +474,31 @@ export function digOne(
   const specimen = resolveSpecimen(block.roll, retained, state.specimens);
   const had = state.specimens[specimen.id] ?? 0;
   next.specimens = { ...state.specimens, [specimen.id]: had + 1 };
+  next.sinceSpecimen = 0;
   return { state: next, find: { kind: "specimen", specimen, isNew: had === 0 } };
 }
 
 /**
  * 問題が出た瞬間に、その問題で掘るブロック（深さ）を割り当てる。
  * 正解・不正解に関わらず深さは1つ進む（外したブロックは埋まったまま失われる）。
+ * 天井の数えもここで1つ進み、届いていれば bonus.ceiling（標本確定）が付く。
  */
-export function reserveDepth(state: MiningState): { state: MiningState; depth: number } {
-  return { state: { ...state, depth: state.depth + 1 }, depth: state.depth };
+export function reserveDepth(state: MiningState): {
+  state: MiningState;
+  depth: number;
+  bonus: BlockBonus;
+} {
+  const since = state.sinceSpecimen + 1;
+  return {
+    state: { ...state, depth: state.depth + 1, sinceSpecimen: since },
+    depth: state.depth,
+    bonus: since >= CEILING_SWINGS ? { ceiling: true } : {},
+  };
+}
+
+/** 天井まであと何振りか（0 なら次のブロックで標本が確定する） */
+export function swingsToCeiling(state: MiningState): number {
+  return Math.max(0, CEILING_SWINGS - state.sinceSpecimen);
 }
 
 /** そのブロックの中身を、手に入れずに見る（不正解のときの「逃したもの」） */
@@ -467,8 +508,9 @@ export function peekAt(
   retained: number,
   weak = false,
   revenge = false,
+  bonus: BlockBonus = {},
 ): Find {
-  const block = blockAt(state.seed, depth, weak, revenge);
+  const block = blockAt(state.seed, depth, weak, revenge, bonus);
   if (block.kind === "resource") {
     return {
       kind: "resource",
@@ -489,8 +531,9 @@ export function digAt(
   retained: number,
   weak = false,
   revenge = false,
+  bonus: BlockBonus = {},
 ): { state: MiningState; find: Find } {
-  const find = peekAt(state, depth, retained, weak, revenge);
+  const find = peekAt(state, depth, retained, weak, revenge, bonus);
   const next: MiningState = { ...state };
   if (find.kind === "resource") {
     next.resources = {
@@ -503,6 +546,8 @@ export function digAt(
       ...state.specimens,
       [find.specimen.id]: (state.specimens[find.specimen.id] ?? 0) + 1,
     };
+    // 標本を手に入れたら天井の数えは0から
+    next.sinceSpecimen = 0;
   }
   return { state: next, find };
 }

@@ -98,6 +98,7 @@ import storage from "@/lib/storage";
 import { StudyScreenProps } from "../components/game/StudyScreen";
 import { MineView, SlotDig } from "../components/game/Mine";
 import {
+  BlockBonus,
   Find,
   MiningState,
   RESOURCE_ORES,
@@ -113,6 +114,7 @@ import {
   peekAt,
   reserveDepth,
   resourceValue,
+  swingsToCeiling,
   normalizeMiningState,
   unlockedStrata,
 } from "@/lib/mining";
@@ -120,6 +122,12 @@ import { playGain, playMiss, playSwing } from "@/lib/mineSound";
 
 /** 手元に残す採掘の記録の数。区切り無しで流れ続けるので直近ぶんだけ */
 const MINE_LOG_LIMIT = 60;
+
+/** 設問ごとに、問題が出た瞬間に割り当てたブロック（深さと上乗せ） */
+interface SlotReservation {
+  depth: number;
+  bonus: BlockBonus;
+}
 
 const APPROVED_ANSWERS_KEY = "vocab-approved-answers";
 
@@ -906,23 +914,27 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     };
   }, [phase, entries, windowStart, canAdvance, advanceWindow]);
 
-  /** 設問ごとに割り当てた坑道の深さ（スロットのレバーオン）。キーは `${setId}-${slot}` */
-  const slotDepthRef = useRef<Map<string, number>>(new Map());
+  /**
+   * 設問ごとに割り当てた坑道の深さと上乗せ（スロットのレバーオン）。
+   * キーは `${setId}-${slot}`
+   */
+  const slotDepthRef = useRef<Map<string, SlotReservation>>(new Map());
   /**
    * 問題が出た瞬間（回答欄にカーソルが入ったとき）に、その問題で掘るブロックを
    * 割り当てる。抽選はここで済んでいて、答え方では中身が変わらない。
    */
   const reserveSlotDepth = useCallback(
-    (slot: number): number | null => {
+    (slot: number): SlotReservation | null => {
       const key = `${setId}-${slot}`;
       const reserved = slotDepthRef.current.get(key);
       if (reserved !== undefined) return reserved;
       const current = miningRef.current;
       if (!current) return null;
-      const { state, depth } = reserveDepth(current);
-      slotDepthRef.current.set(key, depth);
+      const { state, depth, bonus } = reserveDepth(current);
+      const reservation = { depth, bonus };
+      slotDepthRef.current.set(key, reservation);
       updateMining(state);
-      return depth;
+      return reservation;
     },
     [setId, updateMining],
   );
@@ -1127,15 +1139,16 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       if (!entry.committed || entry.outcome === null) return;
       const key = `${setId}-${slot}`;
       if (processedSlotsRef.current.has(key)) return;
-      const depth = reserveSlotDepth(slot);
+      const reservation = reserveSlotDepth(slot);
       const current = miningRef.current;
-      if (depth === null || !current) return;
+      if (reservation === null || !current) return;
+      const { depth, bonus } = reservation;
       processedSlotsRef.current.add(key);
       const weak = entry.weak === true;
       const revenge = entry.revenge === true;
       const wordKey = entry.item.id;
       if (entry.outcome.correct) {
-        const dug = digAt(current, depth, retainedAll, weak, revenge);
+        const dug = digAt(current, depth, retainedAll, weak, revenge, bonus);
         updateMining(clearRevenge(dug.state, wordKey));
         results.push({ slot, find: dug.find, missed: false });
       } else {
@@ -1143,7 +1156,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         updateMining(markRevenge(current, wordKey));
         results.push({
           slot,
-          find: peekAt(current, depth, retainedAll, weak, revenge),
+          find: peekAt(current, depth, retainedAll, weak, revenge, bonus),
           missed: true,
         });
       }
@@ -1298,6 +1311,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       finds: mineFinds,
       collected: countCollected(state),
       totalSpecimens: SPECIMENS.length,
+      ceilingLeft: swingsToCeiling(state),
       stratumName: STRATA[open - 1].name,
       nextStratum: next
         ? { name: next.name, retainedRequired: next.retainedRequired, retained: retainedAll }

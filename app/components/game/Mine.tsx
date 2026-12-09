@@ -24,6 +24,8 @@ export interface MineView {
   /** 図鑑の完成度 */
   collected: number;
   totalSpecimens: number;
+  /** 天井（標本確定）まであと何振りか。0 なら次の問題で確定 */
+  ceilingLeft: number;
   /** 岩盤が割れている一番深い地層 */
   stratumName: string;
   /** 次の岩盤まで。全部割れていれば null */
@@ -129,6 +131,21 @@ function SwingLamps({ count }: { count: number }) {
   );
 }
 
+/**
+ * 天井（標本確定）までの残り振り数。近いほど目立たせる（目標勾配）。
+ * 届いたら「標本確定」を出す。
+ */
+function CeilingCounter({ left }: { left: number }) {
+  if (left <= 0) {
+    return <span className="mine-rainbow tabular-nums">天井！標本確定</span>;
+  }
+  return (
+    <span className={`tabular-nums ${left <= 10 ? "text-accent" : ""}`}>
+      天井まで あと {left} 振り
+    </span>
+  );
+}
+
 /** 1ブロック掘るごとに地面が上へずれる量（px） */
 const BLOCK_PX = 12;
 /** 地表（草の上端）の位置。地上が見えているあいだの、炭鉱夫の足元 */
@@ -214,7 +231,7 @@ export function MineSurface({ mine }: { mine: MineView }) {
       <div className="absolute left-2 top-1.5 flex items-center gap-2 rounded-md bg-surface-1 px-2 py-1 text-[11px] text-ink-3">
         <span className="tabular-nums text-ink-2">地下 {mine.depth}m</span>
         {mine.depth > 0 && <span>{layer.name}</span>}
-        <SwingLamps count={mine.pendingSwings} />
+        <CeilingCounter left={mine.ceilingLeft} />
       </div>
       {/* 炭鉱夫は縦穴の底に立ち、正解が返るたびにその場で1振りして1ブロック潜る */}
       <div
