@@ -239,6 +239,7 @@ export default function StudyScreen({
                 <div
                   className="mine-shaft relative isolate min-h-full pt-12 pb-4 pl-3"
                   style={{ ...layerVars(mine.depth), paddingRight: MINE_COLUMN_PX + 8 }}
+                  data-fever={mine.fever ? "" : undefined}
                 >
                   <QuizSheet {...sheet} />
                   <MineColumn mine={mine} />

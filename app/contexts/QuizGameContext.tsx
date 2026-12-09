@@ -99,6 +99,7 @@ import { StudyScreenProps } from "../components/game/StudyScreen";
 import { MineView, SlotDig } from "../components/game/Mine";
 import {
   BlockBonus,
+  FeverEvent,
   Find,
   MiningState,
   Omen,
@@ -117,6 +118,9 @@ import {
   resourceValue,
   swingsToCeiling,
   omenAt,
+  gainHeat,
+  inFever,
+  HEAT_MAX,
   normalizeMiningState,
   unlockedStrata,
 } from "@/lib/mining";
@@ -921,6 +925,13 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
    * キーは `${setId}-${slot}`
    */
   const slotDepthRef = useRef<Map<string, SlotReservation>>(new Map());
+  /** 確変の出来事（突入・継続・終了）。坑道の断面に一言出す。key は出すたびに進む */
+  const [feverNotice, setFeverNotice] = useState<{ event: FeverEvent; key: number } | null>(
+    null,
+  );
+  const announceFever = useCallback((event: FeverEvent) => {
+    setFeverNotice((prev) => ({ event, key: (prev?.key ?? 0) + 1 }));
+  }, []);
   /**
    * 設問ごとの予告（lib/mining.ts の omenAt）。割り当てた瞬間に決まり、答えている間
    * その設問の石板に出す。セットが変われば（setId で）空として扱う。
@@ -940,7 +951,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       if (reserved !== undefined) return reserved;
       const current = miningRef.current;
       if (!current) return null;
-      const { state, depth, bonus } = reserveDepth(current);
+      const { state, depth, bonus, feverEvent } = reserveDepth(current);
+      if (feverEvent) announceFever(feverEvent);
       const reservation = { depth, bonus };
       slotDepthRef.current.set(key, reservation);
       updateMining(state);
@@ -958,7 +970,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       }));
       return reservation;
     },
-    [setId, entries, updateMining],
+    [setId, entries, updateMining, announceFever],
   );
 
   /** 回答欄にカーソルが入ったら、その設問を読み上げ、想起時間の計測を始める */
@@ -1171,7 +1183,10 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       const wordKey = entry.item.id;
       if (entry.outcome.correct) {
         const dug = digAt(current, depth, retainedAll, weak, revenge, bonus);
-        updateMining(clearRevenge(dug.state, wordKey));
+        // 正解で熱ゲージが1たまる（満タン・MAX で確変の突入抽選）
+        const heated = gainHeat(dug.state, depth, dug.find);
+        if (heated.feverEvent) announceFever(heated.feverEvent);
+        updateMining(clearRevenge(heated.state, wordKey));
         results.push({ slot, find: dug.find, missed: false });
       } else {
         // 外した語は「取り返せ」に積む（次に出たとき大当たり以上が確定）
@@ -1203,7 +1218,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         // 区切り無しで流れ続けるので、手元に残すのは直近ぶんだけ
         .slice(-MINE_LOG_LIMIT),
     );
-  }, [entries, setId, retainedAll, reserveSlotDepth, updateMining, mining]);
+  }, [entries, setId, retainedAll, reserveSlotDepth, updateMining, announceFever, mining]);
 
   const currentMineLog = useMemo(
     () => mineLog.filter((log) => log.setId === setId),
@@ -1339,12 +1354,18 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       collected: countCollected(state),
       totalSpecimens: SPECIMENS.length,
       ceilingLeft: swingsToCeiling(state),
+      heat: state.heat,
+      heatMax: HEAT_MAX,
+      fever: inFever(state),
+      feverLeft: state.feverLeft,
+      feverChain: state.feverChain,
+      feverNotice,
       stratumName: STRATA[open - 1].name,
       nextStratum: next
         ? { name: next.name, retainedRequired: next.retainedRequired, retained: retainedAll }
         : null,
     };
-  }, [mining, swingCount, mineFinds, retainedAll]);
+  }, [mining, swingCount, mineFinds, retainedAll, feverNotice]);
   const setSize = entries.length || GAME.PLAY_LIMIT;
 
   /**

@@ -3,7 +3,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { startBgm, stopBgm, unlockMineAudio } from "@/lib/mineSound";
-import { Find, PAYOUT_TIERS, PayoutTierId, RESOURCE_ORES, specimenRarity } from "@/lib/mining";
+import {
+  FeverEvent,
+  Find,
+  PAYOUT_TIERS,
+  PayoutTierId,
+  RESOURCE_ORES,
+  specimenRarity,
+} from "@/lib/mining";
 
 /** 画面に出す採掘の状態（QuizGameContext が組み立てる） */
 /** 設問1問ぶんの採掘結果。missed は不正解・無回答で逃したもの */
@@ -26,6 +33,17 @@ export interface MineView {
   totalSpecimens: number;
   /** 天井（標本確定）まであと何振りか。0 なら次の問題で確定 */
   ceilingLeft: number;
+  /** 熱ゲージ（正解で増え、減らない）。満タンで確変の突入抽選 */
+  heat: number;
+  heatMax: number;
+  /** 確変中か（継続抽選待ちを含む） */
+  fever: boolean;
+  /** 確変の残り問題数 */
+  feverLeft: number;
+  /** 確変の連チャン数 */
+  feverChain: number;
+  /** 確変の出来事（突入・継続・終了）。key が変わるたびに一言出す */
+  feverNotice: { event: FeverEvent; key: number } | null;
   /** 岩盤が割れている一番深い地層 */
   stratumName: string;
   /** 次の岩盤まで。全部割れていれば null */
@@ -141,14 +159,82 @@ function CeilingCounter({ left }: { left: number }) {
   }
   return (
     <span className={`tabular-nums ${left <= 10 ? "text-accent" : ""}`}>
-      天井まで あと {left} 振り
+      天井 あと {left} 振り
     </span>
+  );
+}
+
+/** 熱ゲージ。正解で1目盛り進み、減らない。「あと N 問で満タン」を添える */
+function HeatGauge({ heat, max }: { heat: number; max: number }) {
+  const left = max - heat;
+  return (
+    <span className="flex items-center gap-1.5" role="img" aria-label={`熱 ${heat} / ${max}`}>
+      <span>熱</span>
+      <span className="relative h-1.5 w-12 overflow-hidden rounded-full bg-line">
+        <span
+          className="absolute inset-y-0 left-0 rounded-full bg-accent transition-[width] duration-300"
+          style={{ width: `${(heat / max) * 100}%` }}
+        />
+      </span>
+      <span className={`tabular-nums ${left <= 3 ? "text-accent" : ""}`}>
+        あと {left} 問
+      </span>
+    </span>
+  );
+}
+
+const FEVER_TEXT: Record<FeverEvent, string> = {
+  enter: "確変突入！",
+  continue: "確変継続！",
+  miss: "突入ならず…",
+  end: "確変終了",
+};
+
+/**
+ * 確変の出来事を坑道の断面に一言出して、しばらくで消す。押すものも待ちも無い
+ * （出ているあいだも入力はそのまま続く）。
+ */
+function FeverBanner({ notice }: { notice: MineView["feverNotice"] }) {
+  const [shownKey, setShownKey] = useState<number | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const show = window.setTimeout(() => setShownKey(notice.key), 0);
+    const hide = window.setTimeout(() => setShownKey(null), 1800);
+    return () => {
+      window.clearTimeout(show);
+      window.clearTimeout(hide);
+    };
+  }, [notice]);
+  const visible = notice !== null && shownKey === notice.key;
+  const big = notice?.event === "enter" || notice?.event === "continue";
+  return (
+    <AnimatePresence>
+      {visible && notice && (
+        <motion.div
+          key={notice.key}
+          initial={{ opacity: 0, scale: big ? 2.2 : 1.2 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, y: -8 }}
+          transition={{ duration: 0.3, ease: "easeOut" }}
+          className="pointer-events-none absolute inset-x-0 top-8 z-10 flex justify-center"
+          aria-live="polite"
+        >
+          <span
+            className={`rounded-md px-3 py-1 text-base tracking-wider ${
+              big ? "mine-rainbow-bg text-accent-ink" : "bg-surface-1 text-ink-3"
+            }`}
+          >
+            {FEVER_TEXT[notice.event]}
+          </span>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 
 /**
  * 石板の列の上の帯（出題欄の上の余白）に並べる札。細い坑道には収まらない
- * 進み具合（天井まで）をここに出す。押すものは無い。
+ * 進み具合（天井まで・熱ゲージ／確変）と確変の一言をここに出す。押すものは無い。
  */
 function MineHud({ mine }: { mine: MineView }) {
   return (
@@ -159,6 +245,17 @@ function MineHud({ mine }: { mine: MineView }) {
       <span className="rounded-md bg-surface-1 px-2 py-1">
         <CeilingCounter left={mine.ceilingLeft} />
       </span>
+      {/* 熱ゲージ（確変中は残り問題数）。減らないので、満タンまでの近さだけを見せる */}
+      <span className="rounded-md bg-surface-1 px-2 py-1">
+        {mine.fever ? (
+          <span className="mine-rainbow tabular-nums">
+            確変 残り {mine.feverLeft} 問{mine.feverChain > 1 ? `（${mine.feverChain}連）` : ""}
+          </span>
+        ) : (
+          <HeatGauge heat={mine.heat} max={mine.heatMax} />
+        )}
+      </span>
+      <FeverBanner notice={mine.feverNotice} />
     </div>
   );
 }
@@ -306,6 +403,7 @@ export function MineColumn({ mine }: { mine: MineView }) {
       className="mine-surface absolute inset-y-0 right-0 overflow-hidden"
       style={{ width: MINE_COLUMN_PX }}
       aria-label="採掘"
+      data-fever={mine.fever ? "" : undefined}
     >
       {/* 雲（地上が見えているあいだだけ） */}
       {groundTop > 40 && (
