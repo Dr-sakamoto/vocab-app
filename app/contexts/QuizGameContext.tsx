@@ -16,6 +16,7 @@ import { useQuizSet } from "../hooks/useQuizSet";
 import { useVocabPool } from "../hooks/useVocabPool";
 import { useClickSound } from "../hooks/useClickSound";
 import { getSoundVolume, setSoundVolume } from "@/lib/clickSound";
+import { mixWithOtherAudio } from "@/lib/audioSession";
 import {
   isPronunciationEnabled,
   setPronunciationEnabled,
@@ -572,6 +573,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
   // ── 音声 ──────────────────────────────────────────────────────────────────
   useEffect(() => {
     if (typeof window === "undefined") return;
+    // <audio> は既定だと iOS で音楽アプリの再生を止めるので、混ぜて鳴らす設定にしておく
+    mixWithOtherAudio();
     correctSoundRef.current = new Audio("/success.mp3");
     correctSoundRef.current.preload = "auto";
   }, []);

@@ -4,6 +4,7 @@
  * AudioContextはユーザー操作（pointerdown）内で遅延生成するため自動再生制限に触れない。
  */
 
+import { mixWithOtherAudio } from "./audioSession";
 import { SOUND, STORAGE_KEYS } from "./constants";
 import storage from "./storage";
 
@@ -27,6 +28,7 @@ function getAudioContext(): AudioContext | null {
   type WebkitWindow = Window & { webkitAudioContext?: typeof AudioContext };
   const Ctor = window.AudioContext ?? (window as WebkitWindow).webkitAudioContext;
   if (!Ctor) return null;
+  mixWithOtherAudio(); // 音楽アプリの再生を止めずに重ねて鳴らす
   audioContext = new Ctor();
   return audioContext;
 }

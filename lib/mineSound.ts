@@ -9,6 +9,7 @@
  */
 
 import type { PayoutTierId } from "./mining";
+import { mixWithOtherAudio } from "./audioSession";
 import { getSoundVolume } from "./clickSound";
 import storage from "./storage";
 
@@ -24,6 +25,7 @@ function context(): AudioContext | null {
   type WebkitWindow = Window & { webkitAudioContext?: typeof AudioContext };
   const Ctor = window.AudioContext ?? (window as WebkitWindow).webkitAudioContext;
   if (!Ctor) return null;
+  mixWithOtherAudio(); // 音楽アプリの再生を止めずに重ねて鳴らす
   ctx = new Ctor();
   master = ctx.createGain();
   master.connect(ctx.destination);
