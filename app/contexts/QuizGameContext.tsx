@@ -1552,7 +1552,11 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       nextPickaxe: (() => {
         const upcoming = nextPickaxe(state);
         return upcoming
-          ? { name: upcoming.name, progress: costProgress(state.resources, upcoming.cost) }
+          ? {
+              name: upcoming.name,
+              level: state.pickaxe + 1,
+              progress: costProgress(state.resources, upcoming.cost),
+            }
           : null;
       })(),
       stratumName: STRATA[open - 1].name,

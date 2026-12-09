@@ -362,7 +362,10 @@ a {
 }
 
 .mine-shaft {
-  background-color: var(--mine-dirt);
+  /* 壁と石板の色は、いま掘っている地層（--layer-*。Mine.tsx の layerVars）に揃える */
+  --slab: var(--layer-slab, var(--mine-stone));
+  background-color: var(--layer-tone, var(--mine-dirt));
+  transition: background-color 1.2s;
   background-image:
     radial-gradient(circle at 12% 30%, var(--mine-pebble) 0 5px, transparent 6px),
     radial-gradient(circle at 88% 55%, var(--mine-pebble) 0 7px, transparent 8px),
@@ -371,10 +374,19 @@ a {
   background-size: 100% 260px;
 }
 
+@media (prefers-color-scheme: dark) {
+  .mine-shaft {
+    --slab: var(--layer-slab-dark, var(--mine-stone));
+    /* ダークでは壁も地層の色を暗く落とす */
+    background-color: color-mix(in srgb, var(--layer-tone, var(--mine-dirt)) 45%, #000);
+  }
+}
+
 .mine-shaft ol > li {
   --ink-3: var(--mine-ink-3);
   --color-ink-3: var(--mine-ink-3);
-  background-color: var(--mine-stone);
+  background-color: var(--slab);
+  transition: background-color 1.2s;
   /* 石板の質感：細かい斑点と、上の縁の光・下の縁の影（彫り出した板の厚み） */
   background-image:
     radial-gradient(circle at 18% 22%, rgba(255, 255, 255, 0.18) 0 1.5px, transparent 2px),
@@ -404,7 +416,7 @@ a {
 .mine-shaft ol > li[data-hit="max"] {
   border-color: transparent;
   background:
-    linear-gradient(var(--mine-stone), var(--mine-stone)) padding-box,
+    linear-gradient(var(--slab), var(--slab)) padding-box,
     linear-gradient(90deg, #ff4d4d, #ffb020, #ffe23d, #3ddc84, #3da5ff, #a35cff, #ff4d4d) border-box;
   background-size: 100% 100%, 300% 100%;
   animation:
@@ -502,7 +514,7 @@ a {
 .mine-shaft ol > li[data-omen="rainbow"] {
   border-color: transparent;
   background:
-    linear-gradient(var(--mine-stone), var(--mine-stone)) padding-box,
+    linear-gradient(var(--slab), var(--slab)) padding-box,
     linear-gradient(90deg, #ff4d4d, #ffb020, #ffe23d, #3ddc84, #3da5ff, #a35cff, #ff4d4d) border-box;
   background-size: 100% 100%, 300% 100%;
   animation:
