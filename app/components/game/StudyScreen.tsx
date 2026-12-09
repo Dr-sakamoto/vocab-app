@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import InlineResult, { RetentionSummary } from "../InlineResult";
 import ModeTabs, { LockedModes, StudyMode } from "../ModeTabs";
 import QuizSheet, { QuizSheetProps } from "./QuizSheet";
@@ -91,9 +92,11 @@ export default function StudyScreen({
   onOpenSettings,
 }: StudyScreenProps) {
   /**
-   * 1問目を確定してから結果発表までは、押せるもの（モード切替・進捗・設定）と
+   * 1問目を確定してから、回答欄に入力しているあいだは、押せるもの（モード切替・集落・進捗・設定）と
    * 出題に関係しない数字（段階・語数）を隠す。視界に押せるものがあると
-   * 脱線のきっかけになる。セットの区切り（未回答の出題画面と結果発表）では出す。
+   * 脱線のきっかけになる。回答欄からフォーカスが外れたら（キーボードを閉じた・
+   * 4択で答えている）出す。出題は区切り無しで流れ続け結果発表も出ないので、
+   * 「区切りで出す」だけだと1問答えたきり二度と戻らなくなる。
    *
    * 消さずに invisible で隠すのは、レイアウトを動かさないため。消すと
    * 1問目を送った瞬間に答案がせり上がり、打っている位置がずれる。
@@ -103,7 +106,8 @@ export default function StudyScreen({
    * 半分ほどになる。そこで空いた1行（約44px）を残すと石板が窓に収まらない。
    * 畳むのは1問目を送ったときの1回だけで、窓送りの動きと同じ 0.3 秒で滑らせる。
    */
-  const focused = phase === "quiz" && status.answered > 0;
+  const typing = useAnswerInputFocused();
+  const focused = phase === "quiz" && status.answered > 0 && typing;
   const chromeClass = `transition-opacity duration-300 ${
     focused ? "pointer-events-none invisible opacity-0" : "opacity-100"
   }`;
@@ -411,4 +415,36 @@ function AnswerStyleToggle({
       })}
     </div>
   );
+}
+
+/**
+ * 出題の枠（data-quiz-viewport）の中の回答欄にフォーカスがあるか。
+ * 次の設問へ送るときは欄から欄へフォーカスが移り、一瞬どこにも無くなるので、
+ * 移り終わった次のフレームで判定する（その瞬間にヘッダーがちらつかないように）。
+ */
+function useAnswerInputFocused(): boolean {
+  const [focused, setFocused] = useState(false);
+  useEffect(() => {
+    let frame = 0;
+    const check = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const el = document.activeElement;
+        setFocused(
+          el instanceof HTMLElement &&
+            (el.tagName === "INPUT" || el.tagName === "TEXTAREA") &&
+            el.closest("[data-quiz-viewport]") !== null,
+        );
+      });
+    };
+    check();
+    document.addEventListener("focusin", check);
+    document.addEventListener("focusout", check);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("focusin", check);
+      document.removeEventListener("focusout", check);
+    };
+  }, []);
+  return focused;
 }
