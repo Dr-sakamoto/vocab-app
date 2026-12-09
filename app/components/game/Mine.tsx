@@ -24,6 +24,8 @@ export interface MineView {
   /** 図鑑の完成度 */
   collected: number;
   totalSpecimens: number;
+  /** 天井（標本確定）まであと何振りか。0 なら次の問題で確定 */
+  ceilingLeft: number;
   /** 岩盤が割れている一番深い地層 */
   stratumName: string;
   /** 次の岩盤まで。全部割れていれば null */
@@ -126,6 +128,38 @@ function SwingLamps({ count }: { count: number }) {
         <span className="tabular-nums text-accent">+{count - MAX_LAMPS}</span>
       )}
     </span>
+  );
+}
+
+/**
+ * 天井（標本確定）までの残り振り数。近いほど目立たせる（目標勾配）。
+ * 届いたら「標本確定」を出す。
+ */
+function CeilingCounter({ left }: { left: number }) {
+  if (left <= 0) {
+    return <span className="mine-rainbow tabular-nums">天井！標本確定</span>;
+  }
+  return (
+    <span className={`tabular-nums ${left <= 10 ? "text-accent" : ""}`}>
+      天井まで あと {left} 振り
+    </span>
+  );
+}
+
+/**
+ * 石板の列の上の帯（出題欄の上の余白）に並べる札。細い坑道には収まらない
+ * 進み具合（天井まで）をここに出す。押すものは無い。
+ */
+function MineHud({ mine }: { mine: MineView }) {
+  return (
+    <div
+      className="pointer-events-none absolute left-3 top-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-3"
+      style={{ right: MINE_COLUMN_PX + 8 }}
+    >
+      <span className="rounded-md bg-surface-1 px-2 py-1">
+        <CeilingCounter left={mine.ceilingLeft} />
+      </span>
+    </div>
   );
 }
 
@@ -257,6 +291,8 @@ export function MineColumn({ mine }: { mine: MineView }) {
 
   return (
     <>
+      {/* 石板の列の上（地上の帯）に、坑道の進み具合の札を並べる */}
+      <MineHud mine={mine} />
       {/* 地上（空と草）は列の幅いっぱいに。掘り進むと上へ抜けて見えなくなる */}
       <div
         aria-hidden
