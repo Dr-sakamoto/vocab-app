@@ -3,6 +3,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { startBgm, stopBgm, unlockMineAudio } from "@/lib/mineSound";
+import { PICKAXES } from "@/lib/mineEconomy";
+import { PickaxeArt } from "../village/VillageArt";
+
+function pickaxeName(level: number): string {
+  return PICKAXES[level]?.name ?? "ツルハシ";
+}
 import {
   FeverEvent,
   Find,
@@ -44,6 +50,8 @@ export interface MineView {
   feverChain: number;
   /** 確変の出来事（突入・継続・終了）。key が変わるたびに一言出す */
   feverNotice: { event: FeverEvent; key: number } | null;
+  /** 次のツルハシと、その費用の貯まり具合（0〜1）。最上段なら null */
+  nextPickaxe: { name: string; level: number; progress: number } | null;
   /** 岩盤が割れている一番深い地層 */
   stratumName: string;
   /** 次の岩盤まで。全部割れていれば null */
@@ -168,9 +176,9 @@ function CeilingCounter({ left }: { left: number }) {
 function HeatGauge({ heat, max }: { heat: number; max: number }) {
   const left = max - heat;
   return (
-    <span className="flex items-center gap-1.5" role="img" aria-label={`熱 ${heat} / ${max}`}>
+    <span className="flex items-center gap-1" role="img" aria-label={`熱 ${heat} / ${max}`}>
       <span>熱</span>
-      <span className="relative h-1.5 w-12 overflow-hidden rounded-full bg-line">
+      <span className="relative h-1.5 w-10 overflow-hidden rounded-full bg-line">
         <span
           className="absolute inset-y-0 left-0 rounded-full bg-accent transition-[width] duration-300"
           style={{ width: `${(heat / max) * 100}%` }}
@@ -239,22 +247,34 @@ function FeverBanner({ notice }: { notice: MineView["feverNotice"] }) {
 function MineHud({ mine }: { mine: MineView }) {
   return (
     <div
-      className="pointer-events-none absolute left-3 top-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-3"
+      className="pointer-events-none absolute left-3 top-1.5 flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-3"
       style={{ right: MINE_COLUMN_PX + 8 }}
     >
-      <span className="rounded-md bg-surface-1 px-2 py-1">
+      <span className="rounded-md bg-surface-1 px-1.5 py-1">
         <CeilingCounter left={mine.ceilingLeft} />
       </span>
       {/* 熱ゲージ（確変中は残り問題数）。減らないので、満タンまでの近さだけを見せる */}
-      <span className="rounded-md bg-surface-1 px-2 py-1">
+      <span className="rounded-md bg-surface-1 px-1.5 py-1">
         {mine.fever ? (
           <span className="mine-rainbow tabular-nums">
-            確変 残り {mine.feverLeft} 問{mine.feverChain > 1 ? `（${mine.feverChain}連）` : ""}
+            確変 残{mine.feverLeft}問{mine.feverChain > 1 ? `・${mine.feverChain}連` : ""}
           </span>
         ) : (
           <HeatGauge heat={mine.heat} max={mine.heatMax} />
         )}
       </span>
+      {/* 次のツルハシまでの貯まり具合（ツルハシの絵と %）。いつも少し足りない状態を見せる */}
+      {mine.nextPickaxe && (
+        <span
+          className="flex items-center gap-0.5 rounded-md bg-surface-1 px-1.5 py-0.5"
+          title={`${mine.nextPickaxe.name}まで`}
+        >
+          <PickaxeArt level={mine.nextPickaxe.level} className="h-4 w-4" />
+          <span className="tabular-nums text-ink-2">
+            {Math.floor(mine.nextPickaxe.progress * 100)}%
+          </span>
+        </span>
+      )}
       <FeverBanner notice={mine.feverNotice} />
     </div>
   );
@@ -687,6 +707,26 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
         {find.kind === "resource" && tierLabel(find.tier) && (
           <span className="text-[11px] line-through">{tierLabel(find.tier)}</span>
         )}
+      </motion.div>
+    );
+  }
+
+  // まだ掘れない鉱石（硬い岩盤）：埋まっていた鉱石と要るツルハシを見せ、石炭を少しだけ
+  if (find.kind === "resource" && find.blocked) {
+    return (
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1, x: [0, -3, 3, 0] }}
+        transition={{ duration: 0.3, ease: "easeOut" }}
+        className="mt-1.5 flex h-7 items-center gap-1.5 whitespace-nowrap pl-7 text-ink-3"
+        aria-live="polite"
+      >
+        <OreIcon color={find.blocked.ore.color} className="h-4 w-4" />
+        <span className="text-xs">
+          硬い岩盤（{find.blocked.ore.name}）… {pickaxeName(find.blocked.pickaxe)}が要る
+        </span>
+        <OreIcon color={find.ore.color} className="h-3.5 w-3.5" />
+        <span className="tabular-nums text-sm text-ink-2">+{find.amount}</span>
       </motion.div>
     );
   }

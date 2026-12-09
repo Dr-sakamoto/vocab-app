@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { flushSync } from "react-dom";
-import { StudyMode } from "../components/ModeTabs";
+import { LockedModes, StudyMode } from "../components/ModeTabs";
 import { useQuizSet } from "../hooks/useQuizSet";
 import { useVocabPool } from "../hooks/useVocabPool";
 import { useClickSound } from "../hooks/useClickSound";
@@ -99,6 +99,7 @@ import { StudyScreenProps } from "../components/game/StudyScreen";
 import { MineView, SlotDig } from "../components/game/Mine";
 import {
   BlockBonus,
+  FacilityId,
   FeverEvent,
   Find,
   MiningState,
@@ -111,13 +112,13 @@ import {
   countCollected,
   createMiningState,
   clearRevenge,
-  digAt,
   markRevenge,
-  peekAt,
+  mineAt,
+  previewMine,
   reserveDepth,
   resourceValue,
   swingsToCeiling,
-  omenAt,
+  omenFor,
   gainHeat,
   inFever,
   HEAT_MAX,
@@ -125,6 +126,18 @@ import {
   unlockedStrata,
 } from "@/lib/mining";
 import { playGain, playMiss, playSwing } from "@/lib/mineSound";
+import {
+  FACILITIES,
+  PICKAXES,
+  buildFacility,
+  costProgress,
+  hasFacility,
+  nextPickaxe,
+  refineryCost,
+  refineryMaxed,
+  upgradePickaxe,
+  upgradeRefinery,
+} from "@/lib/mineEconomy";
 
 /** 手元に残す採掘の記録の数。区切り無しで流れ続けるので直近ぶんだけ */
 const MINE_LOG_LIMIT = 60;
@@ -147,6 +160,16 @@ function isWeakForMining(stat: WordStat | undefined): boolean {
 }
 const REJECTED_ANSWERS_KEY = "vocab-rejected-answers";
 
+/**
+ * 施設を建てるまで使えないモードか（新規フラッシュ＝試掘場、苦手フラッシュ＝選鉱場）。
+ * 採掘の状態の復元前（null）も使えない扱い
+ */
+function isModeLocked(mining: MiningState | null, mode: StudyMode): boolean {
+  if (mode === "flash") return !hasFacility(mining, "prospect");
+  if (mode === "mistakeFlash") return !hasFacility(mining, "dressing");
+  return false;
+}
+
 interface FlashProps {
   vocabItems: typeof VOCAB_ITEMS;
   stats: WordStat[];
@@ -161,6 +184,7 @@ interface FlashProps {
   /** 結果発表から「落とした語をフラッシュで流す」を選んだときの対象 */
   focusIndices: number[] | null;
   onModeChange: (mode: StudyMode) => void;
+  lockedModes: LockedModes;
   onOpenSettings: () => void;
 }
 
@@ -213,6 +237,66 @@ export interface ProgressProps {
   };
 }
 
+/** 費用1行ぶん（鉱石・要る数・持っている数） */
+export interface CostLine {
+  id: ResourceId;
+  name: string;
+  color: string;
+  need: number;
+  have: number;
+}
+
+/** 地上の集落（`/village`）。鉱石を払ってツルハシを強くし、施設を建てる */
+export interface VillageProps {
+  /** 復元前は false（その間は何も建てられない） */
+  ready: boolean;
+  resources: { id: ResourceId; name: string; color: string; count: number; rarity: number }[];
+  pickaxe: {
+    /** いまの段（0：石〜3：金剛） */
+    level: number;
+    /** 全段のツルハシと、その段で新しく掘れる鉱石（絵で並べる） */
+    all: { name: string; ores: { id: ResourceId; name: string; color: string }[] }[];
+    current: string;
+    /** いまのツルハシで掘れる鉱石 */
+    mineable: string[];
+    next: {
+      name: string;
+      unlocks: string[];
+      cost: CostLine[];
+      affordable: boolean;
+      progress: number;
+    } | null;
+  };
+  facilities: {
+    id: FacilityId;
+    name: string;
+    feature: string;
+    built: boolean;
+    cost: CostLine[];
+    affordable: boolean;
+  }[];
+  refinery: {
+    level: number;
+    amountFloor: number;
+    /** 上限に届いていれば null */
+    cost: CostLine[] | null;
+    affordable: boolean;
+  };
+  onUpgradePickaxe: () => void;
+  onBuild: (id: FacilityId) => void;
+  onUpgradeRefinery: () => void;
+}
+
+/** 施設を建てると開く機能。建てるまでは使えない */
+export interface UnlockedFeatures {
+  /** 測量所：進捗ページ */
+  progress: boolean;
+  /** 試掘場：新規フラッシュ */
+  flash: boolean;
+  /** 選鉱場：苦手フラッシュ */
+  mistakeFlash: boolean;
+}
+
 interface QuizGameContextValue {
   phase: "quiz" | "result";
   mode: StudyMode;
@@ -221,6 +305,8 @@ interface QuizGameContextValue {
   study: Omit<StudyScreenProps, "phase">;
   settings: SettingsProps;
   progress: ProgressProps;
+  village: VillageProps;
+  unlocked: UnlockedFeatures;
 }
 
 const QuizGameContext = createContext<QuizGameContextValue | null>(null);
@@ -503,7 +589,9 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
 
   // フラッシュモードもストリーク対象の学習時間として扱う。フラッシュ画面は
   // `/` にしか無いので、結果発表（`/result`）から選んだときはそこへ戻す。
+  // 施設を建てるまで使えないモードは、押されたら地上の集落へ案内する
   const handleModeChange = useCallback((next: StudyMode) => {
+    if (isModeLocked(miningRef.current, next)) return router.push("/village");
     setMode(next);
     setReviewIndices(null);
     if (next === "flash" || next === "mistakeFlash") {
@@ -957,8 +1045,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       slotDepthRef.current.set(key, reservation);
       updateMining(state);
       const entry = entries[slot];
-      const omen = omenAt(
-        state.seed,
+      const omen = omenFor(
+        state,
         depth,
         entry?.weak === true,
         entry?.revenge === true,
@@ -1046,6 +1134,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       .filter((entry) => entry.outcome !== null && !entry.outcome.correct)
       .map((entry) => entry.poolIndex);
     if (missed.length === 0) return;
+    if (isModeLocked(miningRef.current, "mistakeFlash")) return;
     setReviewIndices(missed);
     setMode("mistakeFlash");
     markDailyPlay();
@@ -1182,7 +1271,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       const revenge = entry.revenge === true;
       const wordKey = entry.item.id;
       if (entry.outcome.correct) {
-        const dug = digAt(current, depth, retainedAll, weak, revenge, bonus);
+        const dug = mineAt(current, depth, retainedAll, weak, revenge, bonus);
         // 正解で熱ゲージが1たまる（満タン・MAX で確変の突入抽選）
         const heated = gainHeat(dug.state, depth, dug.find);
         if (heated.feverEvent) announceFever(heated.feverEvent);
@@ -1193,7 +1282,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         updateMining(markRevenge(current, wordKey));
         results.push({
           slot,
-          find: peekAt(current, depth, retainedAll, weak, revenge, bonus),
+          find: previewMine(current, depth, retainedAll, weak, revenge, bonus),
           missed: true,
         });
       }
@@ -1341,6 +1430,106 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
   );
   const todaySets = getTodaySets(dailySets, toDateKey(new Date()));
 
+  /** 費用を、鉱石の名前・色と持っている数つきの行にする */
+  const costLines = useCallback(
+    (cost: Partial<Record<ResourceId, number>>): CostLine[] =>
+      RESOURCE_ORES.filter((ore) => (cost[ore.id] ?? 0) > 0).map((ore) => ({
+        id: ore.id,
+        name: ore.name,
+        color: ore.color,
+        need: cost[ore.id] as number,
+        have: mining?.resources[ore.id] ?? 0,
+      })),
+    [mining],
+  );
+
+  /** 鉱石を払う操作の共通部分。足りなければ何もしない */
+  const spendMining = useCallback(
+    (apply: (state: MiningState) => MiningState | null) => {
+      const current = miningRef.current;
+      if (!current) return;
+      const next = apply(current);
+      if (next) updateMining(next);
+    },
+    [updateMining],
+  );
+
+  /** 地上の集落（ツルハシ・施設・精錬所） */
+  const village = useMemo<VillageProps>(() => {
+    const state = mining ?? createMiningState(0);
+    const upcoming = nextPickaxe(state);
+    const refineryCostNow = refineryMaxed(state) ? null : refineryCost(state.refinery);
+    const oreName = (id: ResourceId) => RESOURCE_ORES.find((ore) => ore.id === id)?.name ?? id;
+    return {
+      ready: mining !== null,
+      resources: RESOURCE_ORES.map((ore) => ({
+        id: ore.id,
+        name: ore.name,
+        color: ore.color,
+        count: state.resources[ore.id],
+        rarity: ore.rarity,
+      })),
+      pickaxe: {
+        level: state.pickaxe,
+        all: PICKAXES.map((p) => ({
+          name: p.name,
+          ores: p.unlocks.map((id) => {
+            const ore = RESOURCE_ORES.find((o) => o.id === id)!;
+            return { id, name: ore.name, color: ore.color };
+          }),
+        })),
+        current: PICKAXES[state.pickaxe].name,
+        mineable: PICKAXES.slice(0, state.pickaxe + 1).flatMap((p) => p.unlocks.map(oreName)),
+        next: upcoming
+          ? {
+              name: upcoming.name,
+              unlocks: upcoming.unlocks.map(oreName),
+              cost: costLines(upcoming.cost),
+              affordable: upgradePickaxe(state) !== null,
+              progress: costProgress(state.resources, upcoming.cost),
+            }
+          : null,
+      },
+      facilities: FACILITIES.map((f) => ({
+        id: f.id,
+        name: f.name,
+        feature: f.feature,
+        built: hasFacility(state, f.id),
+        cost: costLines(f.cost),
+        affordable: buildFacility(state, f.id) !== null,
+      })),
+      refinery: {
+        level: state.refinery,
+        amountFloor: state.amountFloor,
+        cost: refineryCostNow ? costLines(refineryCostNow) : null,
+        affordable: upgradeRefinery(state) !== null,
+      },
+      onUpgradePickaxe: () => spendMining(upgradePickaxe),
+      onBuild: (id) => spendMining((current) => buildFacility(current, id)),
+      onUpgradeRefinery: () => spendMining(upgradeRefinery),
+    };
+  }, [mining, costLines, spendMining]);
+
+  /** 施設を建てると開く機能 */
+  const unlocked = useMemo<UnlockedFeatures>(
+    () => ({
+      progress: hasFacility(mining, "survey"),
+      flash: hasFacility(mining, "prospect"),
+      mistakeFlash: hasFacility(mining, "dressing"),
+    }),
+    [mining],
+  );
+
+  /** 建てるまで使えないモードと、要る施設の名前（モード切替に鍵を出す） */
+  const lockedModes = useMemo<LockedModes>(() => {
+    const locked: LockedModes = {};
+    if (!unlocked.flash) locked.flash = FACILITIES.find((f) => f.id === "prospect")?.name;
+    if (!unlocked.mistakeFlash) {
+      locked.mistakeFlash = FACILITIES.find((f) => f.id === "dressing")?.name;
+    }
+    return locked;
+  }, [unlocked]);
+
   /** 採掘の表示。正解が返るたびにその場で掘る（押すものも待ちも無い） */
   const mine = useMemo<MineView>(() => {
     const state = mining ?? createMiningState(0);
@@ -1360,6 +1549,16 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       feverLeft: state.feverLeft,
       feverChain: state.feverChain,
       feverNotice,
+      nextPickaxe: (() => {
+        const upcoming = nextPickaxe(state);
+        return upcoming
+          ? {
+              name: upcoming.name,
+              level: state.pickaxe + 1,
+              progress: costProgress(state.resources, upcoming.cost),
+            }
+          : null;
+      })(),
       stratumName: STRATA[open - 1].name,
       nextStratum: next
         ? { name: next.name, retainedRequired: next.retainedRequired, retained: retainedAll }
@@ -1432,11 +1631,13 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         mistakeThreshold,
         focusIndices: mode === "mistakeFlash" ? reviewIndices : null,
         onModeChange: handleModeChange,
+        lockedModes,
         onOpenSettings,
       },
       study: {
         mode,
         onModeChange: handleModeChange,
+        lockedModes,
         status: {
           answered: answeredCount,
           setSize,
@@ -1506,8 +1707,13 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         cloudSync,
       },
       progress,
+      village,
+      unlocked,
     }),
     [
+      village,
+      unlocked,
+      lockedModes,
       phase,
       mode,
       stats,

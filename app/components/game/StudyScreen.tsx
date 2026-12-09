@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import InlineResult, { RetentionSummary } from "../InlineResult";
-import ModeTabs, { StudyMode } from "../ModeTabs";
+import ModeTabs, { LockedModes, StudyMode } from "../ModeTabs";
 import QuizSheet, { QuizSheetProps } from "./QuizSheet";
 import WeeklyGoalBadge from "../WeeklyGoalBadge";
 import { MinePanel, MineAudio, MineColumn, MineView, MINE_COLUMN_PX, layerVars } from "./Mine";
@@ -14,6 +14,8 @@ export interface StudyScreenProps {
   phase: "quiz" | "result";
   mode: StudyMode;
   onModeChange: (mode: StudyMode) => void;
+  /** 施設を建てるまで使えないモード */
+  lockedModes: LockedModes;
   /** ヘッダーに出す学習の進み具合 */
   status: {
     /** 確定済みの回答数。出題中は正解数を出さない（結果発表まで伏せる） */
@@ -73,6 +75,7 @@ export default function StudyScreen({
   phase,
   mode,
   onModeChange,
+  lockedModes,
   status,
   sheet,
   isGrading,
@@ -98,7 +101,7 @@ export default function StudyScreen({
       <div className="relative z-10 mx-auto flex h-full w-full max-w-2xl flex-col p-3">
         <header className="shrink-0">
           <div className={`mb-1.5 flex justify-start ${chromeClass}`} aria-hidden={focused}>
-            <ModeTabs mode={mode} onChange={onModeChange} />
+            <ModeTabs mode={mode} onChange={onModeChange} locked={lockedModes} />
           </div>
           {/* 左右のまとまりは折り返さずに保ち、入りきらない幅ではまとまりごと
               2行目へ送る（右端の設定ボタンが画面外へはみ出さないように） */}
@@ -135,6 +138,26 @@ export default function StudyScreen({
               <span className="tabular-nums">
                 {status.unlockedWordCount} / {status.totalWords} 語
               </span>
+              <Link
+                href="/village"
+                aria-label="集落を開く"
+                className="flex h-7 w-7 items-center justify-center rounded-md text-ink-3 transition hover:bg-surface-1 hover:text-ink-2"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-4 w-4"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden
+                >
+                  <path d="M3 11l9-7 9 7" />
+                  <path d="M5 10v10h14V10" />
+                  <path d="M10 20v-6h4v6" />
+                </svg>
+              </Link>
               <Link
                 href="/progress"
                 aria-label="進捗を見る"
