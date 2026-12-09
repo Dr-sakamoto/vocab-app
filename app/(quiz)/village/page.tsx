@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import PageHeader from "../../components/PageHeader";
 import { motion } from "framer-motion";
 import { CostLine, VillageProps, useQuizGame } from "../../contexts/QuizGameContext";
 import { OreIcon } from "../../components/game/Mine";
@@ -29,30 +29,11 @@ export default function VillagePage() {
   const selected = picked ?? firstToBuild(village);
 
   return (
-    <div className="app-shell min-h-dvh p-3">
+    <div className="rock-backdrop min-h-dvh p-3">
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 py-3">
-        <header className="flex items-center gap-3">
-          <Link
-            href="/"
-            aria-label="出題画面へ戻る"
-            className="flex h-8 w-8 items-center justify-center rounded-md text-ink-3 transition hover:bg-surface-1 hover:text-ink-2"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="h-4 w-4"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden
-            >
-              <path d="M15 18l-6-6 6-6" />
-            </svg>
-          </Link>
-          <h1 className="text-sm text-ink-1">集落</h1>
+        <PageHeader title="集落">
           <Stock resources={village.resources} />
-        </header>
+        </PageHeader>
 
         <Scene village={village} selected={selected} onSelect={setSelected} />
         <BuildingDetail village={village} kind={selected} />
@@ -274,7 +255,7 @@ function BuildingDetail({ village, kind }: { village: VillageProps; kind: Buildi
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.18 }}
-      className="prompt-card flex gap-3 p-3"
+      className="stone-panel flex gap-3 p-3"
     >
       <Building
         kind={kind}
@@ -329,7 +310,7 @@ function PickaxeRow({ village }: { village: VillageProps }) {
   const { pickaxe } = village;
   const next = pickaxe.next;
   return (
-    <div className="prompt-card p-3">
+    <div className="stone-panel p-3">
       <div className="grid grid-cols-4 items-end gap-1">
         {pickaxe.all.map((p, level) => {
           const owned = level <= pickaxe.level;

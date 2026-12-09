@@ -32,13 +32,13 @@ const newsreader = Newsreader({
 });
 
 export const metadata: Metadata = {
-  title: "VocabBlitz ― 記述式で答える英単語学習",
+  title: "VocabMine ― 英単語を掘り当てる記述式学習",
   description:
-    "英単語の日本語訳を記述式で入力し、表記ゆれはAIが判定する英単語学習アプリ「VocabBlitz（ボキャブリッツ）」",
+    "英単語の日本語訳を記述式で入力し、表記ゆれはAIが判定する英単語学習アプリ「VocabMine（ボキャマイン）」。正解するたびに坑道を掘り進め、鉱石を集める",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "VocabBlitz",
+    title: "VocabMine",
   },
 };
 
@@ -50,8 +50,8 @@ export const viewport: Viewport = {
   // 色の段差ができると、そのつど視線が境界に引かれる。
   // ライト/ダークそれぞれの --surface-0。
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f6f4ef" },
-    { media: "(prefers-color-scheme: dark)", color: "#12141a" },
+    { media: "(prefers-color-scheme: light)", color: "#f3ecdd" },
+    { media: "(prefers-color-scheme: dark)", color: "#16120e" },
   ],
 };
 
