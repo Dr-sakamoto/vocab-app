@@ -6,6 +6,7 @@ import { PickaxeMark } from "./PageHeader";
 import { buildReminderIcs, parseReminderTime } from "@/lib/reminderCalendar";
 import { SOUND, FLASH, GAME } from "@/lib/constants";
 import type { CloudSyncController } from "@/app/hooks/useCloudSync";
+import { isAudioOnlyEnabled, setAudioOnlyEnabled } from "@/lib/audioQuestion";
 import { isBgmEnabled, isCanaryEnabled, setBgmEnabled, setCanaryEnabled } from "@/lib/mineSound";
 import {
   PACHINKO_FEATURES,
@@ -74,6 +75,18 @@ function CanarySwitch() {
       ariaLabel="カナリアのタイマーのオン・オフ"
       read={isCanaryEnabled}
       write={setCanaryEnabled}
+    />
+  );
+}
+
+/** 単語を見せず音だけで答える問題のオン・オフ（発音がオフのときは出ない） */
+function AudioOnlySwitch() {
+  return (
+    <StoredSwitch
+      label="音だけで答える問題"
+      ariaLabel="音を聞くだけで答える問題のオン・オフ"
+      read={isAudioOnlyEnabled}
+      write={setAudioOnlyEnabled}
     />
   );
 }
@@ -273,6 +286,8 @@ export default function SettingsModal({
             />
           </button>
         </div>
+
+        <AudioOnlySwitch />
 
         <div className="mb-4 stone-inset px-3 py-2.5">
           <div className="mb-2 flex items-center justify-between">
