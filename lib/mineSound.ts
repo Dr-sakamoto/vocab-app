@@ -422,8 +422,7 @@ export function playCanary(): void {
 }
 
 // ── BGM ────────────────────────────────────────────────────────────────────
-// 坑道の静かなループ。D の持続音の上で和音の色がゆっくり移り変わり、
-// 水滴の「ぴちょん」と結晶のベルがまばらに落ちる。遠くで誰かが掘る音もたまに響く。
+// 坑道の静かなループ。低いドローンと、ゆっくりしたペンタトニックの爪弾き。
 // 集中を切らさないよう、音量は効果音の 1/4 ほど・拍ははっきりさせない。
 
 export function isBgmEnabled(): boolean {
@@ -450,35 +449,17 @@ export function setBgmVolume(value: number): void {
   }
 }
 
-const BGM_STEP_SEC = 0.5;
-const BGM_BAR = 12; // 1つの和音を伸ばす拍数（6秒）
-// D の上で移ろう4つの和音（Dmaj7 → E/D → Bm/D → G#ø/D 風）。D を持続音にして底を動かさない
-const CHORDS = [
-  [N.Fs5 / 2, N.A5 / 2, N.Cs6 / 2],
-  [N.E5 / 2, N.Gs5 / 2, N.B5 / 2],
-  [N.Fs5 / 2, N.B5 / 2, N.D6 / 2],
-  [N.Gs5 / 2, N.B5 / 2, N.D6 / 2],
-];
-// 和音ごとに、ベルが選ぶ音（和音の音＋リディアの色の音）
-const BELLS = [
-  [N.Fs6, N.A6, N.Cs7, N.E6],
-  [N.E6, N.Gs6, N.B6, N.Fs6],
-  [N.D6, N.Fs6, N.B6, N.A6],
-  [N.Gs6, N.B6, N.D7, N.E6],
-];
+const BGM_STEP_SEC = 0.42;
+const BASS = [130.81, 130.81, 98.0, 110.0]; // C3 C3 G2 A2（4小節で一巡）
+const MELODY = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
 let bgmTimer: number | null = null;
 let bgmGain: GainNode | null = null;
 let bgmStep = 0;
 let bgmNextAt = 0;
 
 function bgmRand(n: number): number {
-  const x = Math.sin(n * 12.9898 + 7.233) * 43758.5453;
+  const x = Math.sin(n * 12.9898) * 43758.5453;
   return x - Math.floor(x);
-}
-
-/** 水滴：短い正弦波を一気に上へ跳ね上げる「ぴちょん」 */
-function drip(c: AudioContext, out: AudioNode, at: number, freq: number, gain: number) {
-  tone(c, out, { freq, at, dur: 0.07, gain, type: "sine", slideTo: freq * 2.4, attack: 0.002 });
 }
 
 function scheduleBgm() {
@@ -486,34 +467,21 @@ function scheduleBgm() {
   if (!c || !bgmGain) return;
   const volume = getSoundVolume() * getBgmVolume();
   bgmGain.gain.setTargetAtTime(volume * 0.22, c.currentTime, 0.3);
-  while (bgmNextAt < c.currentTime + 0.8) {
+  while (bgmNextAt < c.currentTime + 0.6) {
     const step = bgmStep;
     const at = bgmNextAt;
-    const bar = Math.floor(step / BGM_BAR) % CHORDS.length;
-    if (step % BGM_BAR === 0) {
-      const len = BGM_STEP_SEC * BGM_BAR + 1.2; // 次の和音と少し重ねてつなぐ
-      // 底の D（2オクターブを重ね、ごく遅く揺らす）
-      tone(c, bgmGain, { freq: D3 / 2, at, dur: len, gain: 0.22, type: "triangle", attack: 1.2 });
-      tone(c, bgmGain, { freq: D3, at, dur: len, gain: 0.08, type: "sine", attack: 1.5 });
-      pad(c, bgmGain, CHORDS[bar], at, len, 0.05);
+    if (step % 8 === 0) {
+      const root = BASS[Math.floor(step / 8) % BASS.length];
+      tone(c, bgmGain, { freq: root, at, dur: BGM_STEP_SEC * 8, gain: 0.25, type: "triangle" });
+      tone(c, bgmGain, { freq: root * 1.5, at, dur: BGM_STEP_SEC * 8, gain: 0.08, type: "sine" });
     }
-    // 結晶のベル（まばら。拍の頭に縛られない）
-    if (bgmRand(step) < 0.22) {
-      const pool = BELLS[bar];
-      const freq = pool[Math.floor(bgmRand(step + 1000) * pool.length)];
-      bell(c, bgmGain, freq, at + bgmRand(step + 3000) * 0.2, 1.6, 0.09, 0.5);
+    // 拍の頭に縛られない爪弾き（半分くらいの拍で鳴る）
+    if (bgmRand(step) < 0.45) {
+      const freq = MELODY[Math.floor(bgmRand(step + 1000) * MELODY.length)];
+      tone(c, bgmGain, { freq, at, dur: 0.9, gain: 0.12, type: "sine" });
     }
-    // 水滴（ときどき、2粒続くこともある）
-    if (bgmRand(step + 2000) < 0.12) {
-      const freq = 900 + bgmRand(step + 4000) * 900;
-      drip(c, bgmGain, at + 0.1, freq, 0.1);
-      if (bgmRand(step + 5000) < 0.35) drip(c, bgmGain, at + 0.38, freq * 0.85, 0.06);
-    }
-    // 遠くで誰かが掘っている音（こもった2打）
-    if (step % 32 === 21) {
-      noiseBurst(c, bgmGain, at, 700, 0.07, 0.07, { q: 2 });
-      noiseBurst(c, bgmGain, at + 0.55, 650, 0.05, 0.07, { q: 2 });
-    }
+    // 遠くで誰かが掘っている音
+    if (step % 16 === 11) noiseBurst(c, bgmGain, at, 900, 0.08, 0.08);
     bgmStep += 1;
     bgmNextAt += BGM_STEP_SEC;
   }
