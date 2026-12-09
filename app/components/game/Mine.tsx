@@ -12,6 +12,7 @@ function pickaxeName(level: number): string {
 import {
   FeverEvent,
   Find,
+  Omen,
   PAYOUT_TIERS,
   PayoutTierId,
   RESOURCE_ORES,
@@ -52,6 +53,10 @@ export interface MineView {
   feverChain: number;
   /** 確変の出来事（突入・継続・終了）。key が変わるたびに一言出す */
   feverNotice: { event: FeverEvent; key: number } | null;
+  /** いま答えている設問の予告。炭鉱夫の足元の、これから掘る鉱石の色で見せる */
+  omen: Omen;
+  /** 設問ごとに変わる値。変わるたびに次の鉱石が下から上がってくる */
+  omenKey: number;
   /** 次のツルハシと、その費用の貯まり具合（0〜1）。最上段なら null */
   nextPickaxe: { name: string; level: number; progress: number } | null;
   /** 岩盤が割れている一番深い地層 */
@@ -290,6 +295,8 @@ function MineHud({ mine }: { mine: MineView }) {
 const BLOCK_PX = 12;
 /** 炭鉱夫の足元の位置が測れないあいだの仮置き（px） */
 const FALLBACK_FLOOR_PX = 160;
+/** 炭鉱夫の絵の高さ（px） */
+const MINER_HEIGHT_PX = 70;
 /** 地表の位置が測れないあいだの仮置き（px） */
 const FALLBACK_SURFACE_PX = 40;
 /** 坑道の幅（炭鉱夫1人ぶん）。石板の列はこのぶん右を空ける */
@@ -339,8 +346,10 @@ function offsetWithin(el: HTMLElement, container: HTMLElement): number | null {
 interface ColumnLayout {
   /** 地表（掘る前の草の上端）の高さ：いちばん上の石板の上端。石板は最初から地面の中に埋まっている */
   surface: number;
-  /** 炭鉱夫の足元の高さ：回答中の欄の下端 */
+  /** 炭鉱夫の足元の高さ：出題枠の縦の真ん中 */
   feet: number;
+  /** 坑道の高さ（地面の小石を描く範囲） */
+  height: number;
 }
 
 /**
@@ -355,13 +364,155 @@ function measureColumn(column: HTMLElement): ColumnLayout | null {
     container.querySelectorAll<HTMLInputElement>("ol > li [data-quiz-answer]"),
   );
   if (!first || inputs.length === 0) return null;
-  const focused = inputs.find((input) => input === document.activeElement);
-  const open = inputs.filter((input) => !input.readOnly);
-  const active = focused ?? open[open.length - 1] ?? inputs[inputs.length - 1];
   const surface = offsetWithin(first, container);
-  const inputTop = offsetWithin(active, container);
-  if (surface === null || inputTop === null) return null;
-  return { surface, feet: inputTop + active.offsetHeight };
+  if (surface === null) return null;
+  // 炭鉱夫は石板（回答中の欄）には連動させず、見えている枠の縦の真ん中に立たせる。
+  // 枠が送られても（scroll）container 自体が動くので、画面上の位置から測り直す
+  const viewport = container.closest<HTMLElement>("[data-quiz-viewport]");
+  if (!viewport) return null;
+  const vp = viewport.getBoundingClientRect();
+  const box = container.getBoundingClientRect();
+  const center = vp.top + vp.height / 2 - box.top;
+  const feet = Math.round(
+    Math.min(Math.max(center + MINER_HEIGHT_PX / 2, MINER_HEIGHT_PX), container.offsetHeight),
+  );
+  return { surface, feet, height: container.offsetHeight };
+}
+
+/** 0〜1 の疑似乱数（番号から決まる。地層の小石を不規則に、でも毎回同じ場所に置く） */
+function hash01(n: number): number {
+  let x = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b);
+  x ^= x >>> 13;
+  x = Math.imul(x, 0xc2b2ae35);
+  x ^= x >>> 16;
+  return (x >>> 0) / 4294967296;
+}
+
+const STONE_ROW_PX = 15;
+const STONE_TONES = [
+  "rgba(255,255,255,0.16)",
+  "rgba(0,0,0,0.2)",
+  "var(--mine-pebble)",
+  "rgba(0,0,0,0.12)",
+];
+
+/**
+ * 地層に混じる小石と筋。地表からの距離（行）ごとに、位置・大きさ・形・色を疑似乱数で
+ * 散らす（等間隔・同じ形・同じ線上に並ばない）。地面と一緒に上へ流れるよう、
+ * 地表の高さ（groundTop）で全体を動かす。
+ */
+function GroundStones({
+  groundTop,
+  height,
+  transition,
+}: {
+  groundTop: number;
+  height: number;
+  transition: string;
+}) {
+  const first = Math.max(0, Math.floor(-groundTop / STONE_ROW_PX) - 1);
+  const last = Math.ceil((height - groundTop) / STONE_ROW_PX);
+  const items: React.ReactNode[] = [];
+  for (let r = first; r <= last; r++) {
+    const seed = r * 11;
+    // 筋：ところどころに、長さも高さもばらばらな波線
+    if (hash01(seed + 9) < 0.2) {
+      const y = r * STONE_ROW_PX + hash01(seed + 10) * 12;
+      const x1 = hash01(seed + 8) * 20;
+      const x2 = x1 + 14 + hash01(seed + 7) * 30;
+      items.push(
+        <path
+          key={`l${r}`}
+          d={`M${x1} ${y}q${(x2 - x1) / 4} -2 ${(x2 - x1) / 2} 0t${(x2 - x1) / 2} 0`}
+          fill="none"
+          stroke="rgba(0,0,0,0.14)"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />,
+      );
+    }
+    // 小石：行ごとに 0〜2 個。大きさ 2〜8px、多角形の頂点も揺らす
+    for (let k = 0; k < 2; k++) {
+      const sd = seed + k * 4;
+      if (hash01(sd + 1) > (k === 0 ? 0.6 : 0.3)) continue;
+      const cx = 2 + hash01(sd + 2) * (MINE_COLUMN_PX - 4);
+      const cy = r * STONE_ROW_PX + hash01(sd + 3) * STONE_ROW_PX;
+      const size = 1.8 + hash01(sd + 4) ** 2 * 6.5;
+      const sides = 5 + Math.floor(hash01(sd + 5) * 3);
+      const rot = hash01(sd + 6) * Math.PI;
+      const pts = Array.from({ length: sides }, (_, i) => {
+        const a = rot + (i / sides) * Math.PI * 2;
+        const rad = size * (0.65 + hash01(sd * 31 + i + 1) * 0.55);
+        return `${(cx + Math.cos(a) * rad * 1.15).toFixed(1)},${(cy + Math.sin(a) * rad * 0.8).toFixed(1)}`;
+      }).join(" ");
+      items.push(
+        <polygon
+          key={`s${r}-${k}`}
+          points={pts}
+          fill={STONE_TONES[Math.floor(hash01(sd + 7) * STONE_TONES.length)]}
+        />,
+      );
+    }
+  }
+  return (
+    <svg
+      aria-hidden
+      className="pointer-events-none absolute inset-0 overflow-hidden"
+      width={MINE_COLUMN_PX}
+      height={height}
+    >
+      <g style={{ transform: `translateY(${groundTop}px)`, transition: `transform ${transition}` }}>
+        {items}
+      </g>
+    </svg>
+  );
+}
+
+/** 予告の鉱石の色（面・明るい面・縁） */
+const OMEN_ORE: Record<"crack" | "glow" | "gold" | "rainbow", { fill: string; lit: string; edge: string }> = {
+  crack: { fill: "#6b6f78", lit: "#8a8f99", edge: "#2a2d33" },
+  glow: { fill: "#e9eef2", lit: "#ffffff", edge: "#8d99a5" },
+  gold: { fill: "#e8b923", lit: "#ffe27a", edge: "#8a5e0a" },
+  rainbow: { fill: "url(#omen-rainbow)", lit: "rgba(255,255,255,0.6)", edge: "#4a3a66" },
+};
+
+/** 地面に埋まった、予告色の鉱石（原石のかたまり）。形は四角ではなく不揃いな塊 */
+function OmenOre({ omen }: { omen: "crack" | "glow" | "gold" | "rainbow" }) {
+  const c = OMEN_ORE[omen];
+  return (
+    <svg viewBox="0 0 44 30" width="44" height="30" aria-hidden>
+      <defs>
+        <linearGradient id="omen-rainbow" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#ff4d4d" />
+          <stop offset="0.25" stopColor="#ffb020" />
+          <stop offset="0.5" stopColor="#3ddc84" />
+          <stop offset="0.75" stopColor="#3da5ff" />
+          <stop offset="1" stopColor="#a35cff" />
+        </linearGradient>
+      </defs>
+      {/* 塊の本体 */}
+      <path
+        d="M3 21L8 10L15 6L21 2L28 7L36 8L41 16L38 25L28 28L12 28Z"
+        fill={c.fill}
+        stroke={c.edge}
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      {/* 光の当たる面 */}
+      <path d="M8 10L15 6L21 2L24 12L13 15Z" fill={c.lit} opacity="0.55" />
+      <path d="M24 12L28 7L36 8L33 15Z" fill={c.lit} opacity="0.3" />
+      {omen === "crack" && (
+        <path
+          d="M22 3l-3 8 5 3-4 7 3 6M19 11l-7 2M24 14l8 1"
+          fill="none"
+          stroke={c.edge}
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
+    </svg>
+  );
 }
 
 /**
@@ -387,7 +538,12 @@ export function MineColumn({ mine }: { mine: MineView }) {
       const next = measureColumn(column);
       if (!next) return;
       setLayout((prev) =>
-        prev && prev.surface === next.surface && prev.feet === next.feet ? prev : next,
+        prev &&
+        prev.surface === next.surface &&
+        prev.feet === next.feet &&
+        prev.height === next.height
+          ? prev
+          : next,
       );
     };
     update();
@@ -396,10 +552,15 @@ export function MineColumn({ mine }: { mine: MineView }) {
     const mutation = new MutationObserver(update);
     mutation.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ["readonly"] });
     container.addEventListener("focusin", update);
+    // 枠が送られる（スクロール）と container の位置が変わるので測り直す
+    const viewport = container.closest<HTMLElement>("[data-quiz-viewport]");
+    viewport?.addEventListener("scroll", update);
+    if (viewport) resize.observe(viewport);
     return () => {
       resize.disconnect();
       mutation.disconnect();
       container.removeEventListener("focusin", update);
+      viewport?.removeEventListener("scroll", update);
     };
   }, []);
 
@@ -450,6 +611,8 @@ export function MineColumn({ mine }: { mine: MineView }) {
       >
         {groundTop > -8 && <div className="mine-grass-strip absolute inset-x-0 top-0 h-2" />}
       </div>
+      {/* 地層に混じる小石と筋（不規則。地面と一緒に上へ流れる） */}
+      <GroundStones groundTop={groundTop} height={layout?.height ?? 600} transition={move.split(", ")[0].replace("top ", "")} />
       {/* 掘った縦穴（炭鉱夫の背後の暗い筒） */}
       <div
         className="mine-hole absolute left-1/2 w-[47px] -translate-x-1/2"
@@ -468,6 +631,24 @@ export function MineColumn({ mine }: { mine: MineView }) {
         <span className="tabular-nums text-ink-2">{mine.depth}m</span>
         {mine.depth > 0 && <span className="whitespace-nowrap">{layer.name}</span>}
       </div>
+      {/* 予告：炭鉱夫が進む先の地面に埋まった鉱石が、問題をこなすごとに下から上がってくる。外れの予告（ガセ）も同じ */}
+      <AnimatePresence>
+        {mine.omen !== "none" && (
+          <motion.div
+            key={mine.omenKey}
+            className="mine-omen-ore"
+            data-omen={mine.omen}
+            style={{ top: minerFeet + 1 }}
+            initial={{ y: 40, opacity: 0, scale: 0.8 }}
+            animate={{ y: 0, opacity: 1, scale: 1 }}
+            exit={{ y: -26, opacity: 0, transition: { duration: 0.3 } }}
+            transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+            aria-hidden
+          >
+            <OmenOre omen={mine.omen} />
+          </motion.div>
+        )}
+      </AnimatePresence>
       {/* 炭鉱夫は回答中の石板の横に立ち、採点が返るたびにその場で1振りして1ブロック潜る */}
       <div
         className="absolute left-1/2 -translate-x-1/2"

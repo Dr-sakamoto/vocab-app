@@ -1558,6 +1558,12 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
   }, [unlocked]);
 
   /** 採掘の表示。正解が返るたびにその場で掘る（押すものも待ちも無い） */
+  // いま答えている設問（窓のうち、まだ確定していない最初の1問）の予告。坑道の足元に出す
+  const activeOmen = useMemo<{ omen: Omen; key: number }>(() => {
+    const slot = windowSlots(windowStart, entries.length).find((s) => !entries[s].committed);
+    if (slot === undefined) return { omen: "none", key: -1 };
+    return { omen: slotOmens[slot] ?? "none", key: setId * 100 + slot };
+  }, [windowStart, entries, slotOmens, setId]);
   const mine = useMemo<MineView>(() => {
     const state = mining ?? createMiningState(0);
     const open = unlockedStrata(retainedAll);
@@ -1577,6 +1583,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       feverLeft: state.feverLeft,
       feverChain: state.feverChain,
       feverNotice,
+      omen: pachinko.omen ? activeOmen.omen : "none",
+      omenKey: activeOmen.key,
       nextPickaxe: (() => {
         const upcoming = nextPickaxe(state);
         return upcoming
@@ -1592,7 +1600,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         ? { name: next.name, retainedRequired: next.retainedRequired, retained: retainedAll }
         : null,
     };
-  }, [mining, swingCount, mineFinds, retainedAll, feverNotice, pachinko]);
+  }, [mining, swingCount, mineFinds, retainedAll, feverNotice, activeOmen, pachinko]);
   const setSize = entries.length || GAME.PLAY_LIMIT;
 
   /**
@@ -1689,7 +1697,6 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           onCompositionEnd: () => setIsComposing(false),
           registerInput,
           slotFinds,
-          slotOmens,
           flashOnHit: pachinko.omen,
         },
         isGrading: allCommitted && !allGraded,
@@ -1777,7 +1784,6 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       allGraded,
       mine,
       slotFinds,
-      slotOmens,
       pachinko,
       handlePachinkoChange,
       resultEvaluation,

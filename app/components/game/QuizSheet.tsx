@@ -7,7 +7,6 @@ import { QuizEntry } from "@/lib/types";
 import { getPromptPhrase } from "@/lib/vocab/phrase";
 import { getConfusable } from "@/lib/vocab";
 import { SlotDig, SlotFind, slotFlash, slotHit } from "./Mine";
-import { Omen } from "@/lib/mining";
 
 export interface QuizSheetProps {
   entries: QuizEntry[];
@@ -28,11 +27,6 @@ export interface QuizSheetProps {
   showConfusables?: boolean;
   /** 設問ごとの採掘の当たり（正解したその場で掘ったもの）。石板の中に出す */
   slotFinds?: Record<number, SlotDig>;
-  /**
-   * 設問ごとの予告（スロットのリール回転中の予告）。採点が返るまでだけ石板に出す。
-   * 外せば予告ごと「逃した…」に変わる
-   */
-  slotOmens?: Record<number, Omen>;
   /** 正解で大当たり以上・標本のとき石板を一瞬光らせる（告知）。予告を切っていれば出さない */
   flashOnHit?: boolean;
 }
@@ -77,7 +71,6 @@ export default function QuizSheet({
   registerInput,
   showConfusables = false,
   slotFinds,
-  slotOmens,
   flashOnHit = true,
 }: QuizSheetProps) {
   const activeSlot = firstOpenSlot(entries, visibleSlots);
@@ -92,13 +85,10 @@ export default function QuizSheet({
           const entry = entries[slot];
           if (!entry) return null;
           const hit = slotHit(slotFinds?.[slot]);
-          // 予告は答えている間だけ（採点が返ったら結果の見せ方に替わる）
-          const omen = entry.outcome === null ? slotOmens?.[slot] : undefined;
           return (
             <motion.li
               key={`${entry.item.id}-${slot}`}
               data-hit={hit ?? undefined}
-              data-omen={omen && omen !== "none" ? omen : undefined}
               data-flash={flashOnHit && slotFlash(slotFinds?.[slot]) ? "" : undefined}
               layout="position"
               initial={{ y: "calc(100% + 1rem)" }}

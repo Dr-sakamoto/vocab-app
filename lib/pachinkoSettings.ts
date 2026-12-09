@@ -13,7 +13,7 @@ export type PachinkoFeature = "omen" | "fever" | "ceiling";
 export type PachinkoSettings = Record<PachinkoFeature, boolean>;
 
 export const PACHINKO_FEATURES: { id: PachinkoFeature; label: string; description: string }[] = [
-  { id: "omen", label: "予告・告知", description: "答えている間の石板のヒビ・光・金色・虹色" },
+  { id: "omen", label: "予告・告知", description: "答えている間の足元の鉱石（ヒビ・光・金色・虹色）と、当たりの瞬間の石板の光" },
   { id: "fever", label: "熱ゲージ・確変", description: "正解でたまり、満タンで確変の抽選" },
   { id: "ceiling", label: "天井", description: "標本なしで60振り目は標本確定" },
 ];

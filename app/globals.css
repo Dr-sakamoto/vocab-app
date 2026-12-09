@@ -342,14 +342,9 @@ a {
 .mine-surface {
   background: var(--mine-sky);
 }
-/* 地面：地層の色（インラインで深さごとに変える）の上に、小石と地層の筋を流す */
+/* 地面：地層の色（インラインで深さごとに変える）。小石と筋は MineColumn が不規則に描く */
 .mine-ground {
-  background-image:
-    radial-gradient(circle at 15% 30%, var(--mine-pebble) 0 3px, transparent 4px),
-    radial-gradient(circle at 62% 70%, var(--mine-pebble) 0 4px, transparent 5px),
-    radial-gradient(circle at 35% 85%, rgba(0, 0, 0, 0.18) 0 2px, transparent 3px),
-    linear-gradient(transparent 0 46px, rgba(0, 0, 0, 0.12) 46px 48px, transparent 48px);
-  background-size: 120px 48px, 90px 48px, 70px 48px, 100% 48px;
+  background-image: none;
 }
 .mine-grass-strip {
   background: var(--mine-grass);
@@ -371,7 +366,7 @@ a {
     radial-gradient(circle at 88% 55%, var(--mine-pebble) 0 7px, transparent 8px),
     radial-gradient(circle at 7% 78%, var(--mine-pebble) 0 4px, transparent 5px),
     radial-gradient(circle at 93% 15%, var(--mine-pebble) 0 4px, transparent 5px);
-  background-size: 100% 260px;
+  background-size: 100% 263px, 100% 307px, 100% 191px, 100% 233px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -489,57 +484,37 @@ a {
 .mine-shaft ol > li {
   position: relative;
 }
-/* ヒビ：右上の角から割れ目が走る（信頼度 30%） */
-.mine-shaft ol > li[data-omen="crack"]::after {
-  content: "";
+/* 予告は石板ではなく、炭鉱夫の足元（これから掘る鉱石）に出す（MineColumn の OmenOre）。
+   ヒビ（信頼度 30%）・光る（60%）・金色（90%）・虹色（確定＝MAX または標本）。 */
+.mine-omen-ore {
   position: absolute;
-  top: 0;
-  right: 0;
-  width: 72px;
-  height: 64px;
+  left: 50%;
+  width: 44px;
+  height: 30px;
+  margin-left: -22px;
   pointer-events: none;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 72 64'%3E%3Cpath d='M72 4L54 14l4 10-14 8 3 9-12 9M54 14l-10-6M58 24l9 8M44 32l-9-3' fill='none' stroke='%231d2027' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'/%3E%3Cpath d='M71 6L55 15l4 10-14 8' fill='none' stroke='rgba(255,255,255,0.35)' stroke-width='1' transform='translate(1 1)'/%3E%3C/svg%3E")
-    no-repeat top right / contain;
 }
-/* 光る：白い光が脈打つ（信頼度 60%） */
-.mine-shaft ol > li[data-omen="glow"] {
+.mine-omen-ore[data-omen="glow"] svg {
   animation: mine-omen-glow 1.4s ease-in-out infinite;
 }
-/* 金色：枠が金になり、金の光が脈打つ（信頼度 90%） */
-.mine-shaft ol > li[data-omen="gold"] {
-  border-color: #e8b923;
+.mine-omen-ore[data-omen="gold"] svg {
   animation: mine-omen-gold 1.1s ease-in-out infinite;
 }
-/* 虹色：確定（MAX または標本） */
-.mine-shaft ol > li[data-omen="rainbow"] {
-  border-color: transparent;
-  background:
-    linear-gradient(var(--slab), var(--slab)) padding-box,
-    linear-gradient(90deg, #ff4d4d, #ffb020, #ffe23d, #3ddc84, #3da5ff, #a35cff, #ff4d4d) border-box;
-  background-size: 100% 100%, 300% 100%;
+.mine-omen-ore[data-omen="rainbow"] svg {
   animation:
     mine-omen-gold 1.1s ease-in-out infinite,
-    mine-rainbow-shift 1.2s linear infinite;
+    mine-omen-hue 1.6s linear infinite;
+}
+@keyframes mine-omen-hue {
+  to { filter: hue-rotate(360deg) drop-shadow(0 0 8px rgba(255, 200, 40, 0.8)); }
 }
 @keyframes mine-omen-glow {
-  0%, 100% {
-    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.28), inset 0 -3px 0 rgba(0, 0, 0, 0.18),
-      0 0 0 0 rgba(255, 255, 255, 0);
-  }
-  50% {
-    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.28), inset 0 -3px 0 rgba(0, 0, 0, 0.18),
-      0 0 18px 4px rgba(255, 255, 255, 0.55);
-  }
+  0%, 100% { filter: drop-shadow(0 0 0 rgba(255, 255, 255, 0)); }
+  50% { filter: drop-shadow(0 0 7px rgba(255, 255, 255, 0.95)); }
 }
 @keyframes mine-omen-gold {
-  0%, 100% {
-    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.28), inset 0 -3px 0 rgba(0, 0, 0, 0.18),
-      0 0 4px 1px rgba(255, 200, 40, 0.35);
-  }
-  50% {
-    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.28), inset 0 -3px 0 rgba(0, 0, 0, 0.18),
-      0 0 22px 6px rgba(255, 200, 40, 0.65);
-  }
+  0%, 100% { filter: drop-shadow(0 0 2px rgba(255, 200, 40, 0.5)); }
+  50% { filter: drop-shadow(0 0 9px rgba(255, 200, 40, 0.95)); }
 }
 /* 告知：正解で大当たり以上・標本なら、採点が返った瞬間に石板が一瞬白く光る */
 .mine-shaft ol > li[data-flash]::before {
@@ -560,7 +535,7 @@ a {
 
 @media (prefers-reduced-motion: reduce) {
   .mine-shaft ol > li[data-hit],
-  .mine-shaft ol > li[data-omen],
+  .mine-omen-ore[data-omen] svg,
   .mine-surface[data-fever]::after,
   .mine-shaft[data-fever],
   .mine-shaft ol > li[data-flash]::before,
