@@ -2,7 +2,19 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { startBgm, stopBgm, unlockMineAudio } from "@/lib/mineSound";
+import {
+  isCanaryEnabled,
+  playCanary,
+  startBgm,
+  stopBgm,
+  unlockMineAudio,
+} from "@/lib/mineSound";
+import {
+  CANARY_SONG_MS,
+  canaryState,
+  formatCanaryRemaining,
+  resumeCanary,
+} from "@/lib/canaryTimer";
 import { PICKAXES } from "@/lib/mineEconomy";
 import { PickaxeArt } from "../village/VillageArt";
 
@@ -161,6 +173,128 @@ function SwingLamps({ count }: { count: number }) {
         <span className="tabular-nums text-accent">+{count - MAX_LAMPS}</span>
       )}
     </span>
+  );
+}
+
+/**
+ * 炭鉱夫の頭の上に止まったカナリア（ポモドーロのタイマー）。25分ごとにその場で
+ * 羽ばたいて跳ねながらさえずり、また止まる。画面の札や文字は出さない（絵だけで知らせる）。
+ * 鳴くだけで出題も入力も止めない。休むかどうかは本人が決める。
+ * 出題画面を5分以上離れていたら休憩とみなし、戻ったときに最初から数え直す
+ * （数え始めはモジュールに置き、画面を行き来しても続きから数える）。
+ */
+let canaryStartedAt: number | null = null;
+let canaryLeftAt: number | null = null;
+/** もう鳴いた回数。数え直したら 0 に戻す */
+let canaryHeard = 0;
+
+function resumeCanaryClock(now: number) {
+  const next = resumeCanary(canaryStartedAt, canaryLeftAt, now);
+  if (next !== canaryStartedAt) canaryHeard = 0;
+  canaryStartedAt = next;
+  canaryLeftAt = null;
+}
+
+/** 鳴いているあいだの動き（頭の上で羽ばたいて跳ね、また止まる）。CANARY_SONG_MS に合わせる */
+const CANARY_FLIGHT = {
+  x: [0, -2, 2, -1, 2, -1, 1, 0],
+  y: [0, -10, -6, -12, -7, -11, -5, 0],
+  times: [0, 0.08, 0.18, 0.35, 0.55, 0.75, 0.9, 1],
+};
+
+function CanaryBird({ flying }: { flying: boolean }) {
+  return (
+    <svg viewBox="0 0 20 20" className="h-6 w-6 overflow-visible" aria-hidden>
+      <path
+        d="M6 13.5q0-4 4-4.5q1-2.5 3-1.5q1.5.8.5 2.5l1.8.6-1.9.6q-.5 3.3-4.4 3.3z"
+        fill="#f5d33b"
+        stroke="#111"
+        strokeWidth="0.9"
+        strokeLinejoin="round"
+      />
+      <circle cx="12.6" cy="9" r="0.6" fill="#111" />
+      <path d="M6.2 13l-2 1.5" stroke="#111" strokeWidth="0.9" />
+      {/* 羽。飛んでいるあいだだけ羽ばたく */}
+      <motion.path
+        d="M8 11.5q2.5-3 5 0"
+        fill="#e8b93a"
+        stroke="#111"
+        strokeWidth="0.8"
+        style={{ originX: "10.5px", originY: "11.5px" }}
+        animate={flying ? { scaleY: [1, -1.4, 1] } : { scaleY: 1 }}
+        transition={flying ? { duration: 0.18, repeat: Infinity } : { duration: 0.1 }}
+      />
+      {flying && (
+        <motion.text
+          x="15"
+          y="5"
+          fontSize="6"
+          fill="#111"
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: [0, 1, 0], y: [4, -2, -6] }}
+          transition={{ duration: 1.2, repeat: Infinity, delay: 0.5 }}
+        >
+          ♪
+        </motion.text>
+      )}
+    </svg>
+  );
+}
+
+function Canary() {
+  const [now, setNow] = useState(() => Date.now());
+  const [enabled] = useState(isCanaryEnabled);
+
+  useEffect(() => {
+    if (!enabled) return;
+    resumeCanaryClock(Date.now());
+    const first = window.setTimeout(() => setNow(Date.now()), 0);
+    const tick = window.setInterval(() => setNow(Date.now()), 1000);
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        canaryLeftAt = Date.now();
+      } else {
+        resumeCanaryClock(Date.now());
+        setNow(Date.now());
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(tick);
+      document.removeEventListener("visibilitychange", onVisibility);
+      canaryLeftAt = Date.now();
+    };
+  }, [enabled]);
+
+  const state = canaryStartedAt === null ? null : canaryState(canaryStartedAt, now);
+  const songs = state?.songs ?? 0;
+
+  // 鳴いた回数が増えた瞬間にだけさえずる（画面を行き来しても鳴き直さない）
+  useEffect(() => {
+    if (!enabled || songs <= canaryHeard) return;
+    canaryHeard = songs;
+    playCanary();
+  }, [enabled, songs]);
+
+  if (!enabled || !state) return null;
+  const label = state.singing ? "カナリアが鳴いた" : `カナリア ${formatCanaryRemaining(state.remainingMs)}`;
+  return (
+    // ヘルメットの上に止まる（炭鉱夫の絵の座標に合わせた位置）
+    <motion.div
+      className="absolute left-[10px] top-[-7px]"
+      role="timer"
+      aria-label={label}
+      title={label}
+      animate={state.singing ? { x: CANARY_FLIGHT.x, y: CANARY_FLIGHT.y } : { x: 0, y: 0 }}
+      transition={
+        state.singing
+          ? { duration: CANARY_SONG_MS / 1000, times: CANARY_FLIGHT.times, ease: "easeInOut" }
+          : { duration: 0.4 }
+      }
+    >
+      <CanaryBird flying={state.singing} />
+    </motion.div>
   );
 }
 
@@ -659,6 +793,7 @@ export function MineColumn({ mine }: { mine: MineView }) {
           swingKey={mine.swingCount}
           className="h-[70px] w-[47px]"
         />
+        <Canary />
       </div>
     </div>
     </>
