@@ -109,7 +109,7 @@ function spotsOf(village: VillageProps): Spot[] {
 }
 
 /** 集落の地面（アイソメ）。横5×縦4のマスで、縦の手前2列（5×2＝10マス）がドリルの枠 */
-const GRID = { cols: 5, rows: 4, a: 40, b: 20, ox: 170, oy: 56, thick: 14, w: 380, h: 262 };
+const GRID = { cols: 5, rows: 4, a: 40, b: 20, ox: 170, oy: 56, w: 380, h: 262 };
 /** 建物の絵の倍率（接地点が (32, 48) の 64×60 の絵を、マスの中心へ置く） */
 const ART_SCALE = 1.1;
 /** 奥の列に建物が並び、手前の2列がドリルの枠。間の1列は道 */
@@ -187,7 +187,7 @@ function Scene({
   selected: BuildingKind;
   onSelect: (kind: BuildingKind) => void;
 }) {
-  const { cols, rows, a, b, ox, oy, thick, w, h } = GRID;
+  const { cols, rows, a, b, ox, oy, w, h } = GRID;
   const spots = spotsOf(village);
   const left: [number, number] = [ox - rows * a, oy + rows * b];
   const right: [number, number] = [ox + cols * a, oy + cols * b];
@@ -212,29 +212,10 @@ function Scene({
         style={{ backgroundColor: "var(--mine-cloud)" }}
       />
       <svg viewBox={`0 0 ${w} ${h}`} className="absolute inset-0 h-full w-full" aria-hidden>
-        {/* 地面の厚み（土） */}
-        <polygon
-          points={`${left} ${bottom} ${bottom[0]},${bottom[1] + thick} ${left[0]},${left[1] + thick}`}
-          fill="var(--mine-dirt)"
-          stroke="var(--mine-outline)"
-          strokeWidth="1.2"
-          strokeLinejoin="round"
-        />
-        <polygon
-          points={`${bottom} ${right} ${right[0]},${right[1] + thick} ${bottom[0]},${bottom[1] + thick}`}
-          fill="var(--mine-dirt)"
-          stroke="var(--mine-outline)"
-          strokeWidth="1.2"
-          strokeLinejoin="round"
-        />
-        <polygon
-          points={`${left} ${bottom} ${bottom[0]},${bottom[1] + thick} ${left[0]},${left[1] + thick}`}
-          fill="rgba(0,0,0,0.18)"
-        />
-        <polygon
-          points={`${bottom} ${right} ${right[0]},${right[1] + thick} ${bottom[0]},${bottom[1] + thick}`}
-          fill="rgba(0,0,0,0.3)"
-        />
+        {/* 地面：画面の端まで続く野原（島に見せず、地面に建物が乗っている絵にする） */}
+        <rect x="0" y={oy + 24} width={w} height={h - oy - 24} fill="var(--mine-grass)" />
+        <rect x="0" y={oy + 24} width={w} height={h - oy - 24} fill="rgba(0,0,0,0.16)" />
+        <line x1="0" x2={w} y1={oy + 24} y2={oy + 24} stroke="var(--mine-outline)" strokeWidth="1" opacity="0.5" />
         {/* 草地 */}
         <polygon
           points={`${top} ${right} ${bottom} ${left}`}
