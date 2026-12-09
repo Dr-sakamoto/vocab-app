@@ -495,9 +495,10 @@ export function blockAt(
  * 予告（スロットのリール回転中の予告）。問題が出た瞬間に割り当てたブロックの中身から決まり、
  * 答えている間その設問の石板に出す。大当たり以上（大当たり・特大）の信頼度：
  *   - crack（ヒビ）30%・glow（光る）60%・gold（金色）90%（いずれもガセあり）
- *   - rainbow（虹色）：確定（MAX または標本）
+ * 予告は鉱石（資源鉱石の配当）だけに出す。標本には出さず、MAX は大当たりと同じ振り分けにする
+ * （確定の虹色は出すぎて鬱陶しいので無くした）。
  */
-export type Omen = "none" | "crack" | "glow" | "gold" | "rainbow";
+export type Omen = "none" | "crack" | "glow" | "gold";
 
 /** 大当たり・特大のブロックに出す予告の振り分け（残りは予告なし） */
 export const OMEN_ON_HIT: Record<"crack" | "glow" | "gold", number> = {
@@ -513,7 +514,7 @@ export const OMEN_RELIABILITY: Record<"crack" | "glow" | "gold", number> = {
   gold: 0.9,
 };
 
-/** 配当表で大当たり・特大に当たる確率（MAX は虹色で別に出すので含めない） */
+/** 配当表で大当たり・特大に当たる確率（ガセの逆算に使う。MAX はごく稀なので含めない） */
 const HIT_CHANCE = PAYOUT_TIERS.filter((t) => t.id === "big" || t.id === "huge").reduce(
   (sum, t) => sum + t.chance,
   0,
@@ -557,11 +558,11 @@ export function omenAt(
   bonus: BlockBonus = {},
 ): Omen {
   const block = blockAt(seed, depth, weak, revenge, bonus);
-  if (block.kind === "specimen") return "rainbow";
+  if (block.kind === "specimen") return "none";
   const { tier } = payoutOf(block.amountRoll);
-  if (tier.id === "max") return "rainbow";
   const roll = hash01(seed, depth, 7);
-  return pickOmen(roll, tier.id === "big" || tier.id === "huge" ? OMEN_ON_HIT : OMEN_ON_MISS);
+  const hit = tier.id === "big" || tier.id === "huge" || tier.id === "max";
+  return pickOmen(roll, hit ? OMEN_ON_HIT : OMEN_ON_MISS);
 }
 
 /** 定着語数で岩盤が割れている地層の数（1〜STRATA.length） */

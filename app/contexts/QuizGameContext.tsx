@@ -43,6 +43,8 @@ import {
   summarizeSet,
   QUIZ_WINDOW_SIZE,
 } from "@/lib/quizSet";
+import { pickReaskIndices } from "@/lib/reask";
+import { composeSet } from "@/lib/setComposer";
 import { evaluateUnlockGate } from "@/lib/unlockGate";
 import {
   LapState,
@@ -52,7 +54,12 @@ import {
   pickLapSet,
 } from "@/lib/lapOrder";
 import { getPoolTier } from "@/lib/poolTier";
-import { VOCAB_ITEMS, getConfusable } from "@/lib/vocab";
+import { DIFFICULTY_ORDERED_INDICES, VOCAB_ITEMS, getConfusable } from "@/lib/vocab";
+
+/** 語ごとの難易度の順位（小さいほどやさしい）。新しい語を取り込む順番に使う */
+const DIFFICULTY_RANK = new Map<number, number>(
+  DIFFICULTY_ORDERED_INDICES.map((index, rank) => [index, rank]),
+);
 import { getPromptPhrase } from "@/lib/vocab/phrase";
 import {
   buildStatsMapFromStoredProgress,
@@ -532,7 +539,6 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     unlockMore,
     lastUnlockCount,
     setLastUnlockCount,
-    pickNextQuestionIndex,
   } = useVocabPool({ stats, vocabItemsLength: VOCAB_ITEMS.length });
 
   /** 進捗欄のドーナツ・日次伸び率は解放プールでなく収録語全体を見る */
@@ -749,13 +755,15 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
    * 1問ずつ出していた頃は「直前の1語」だけを次の抽選から外していた。
    * まとめて出すいまは、直前のセットで正解した語を外す（`excluded`）。
    * 答えを見たばかりの語をそのまま次のセットへ出しても想起の負荷にならない。
-   * 落とした語は外さない——間隔反復の0日目に当たり、すぐ出し直すほうがよい。
+   * 落とした語は外さず、`reask` で渡した語を次の10問へ確実に入れ直す
+   * （lib/reask.ts。ほかの語の間に散らして並べる）。新しい語は、覚えかけの語の枠
+   * （20語）に空きがあり直近の正答率が高いときだけ、難易度順に足す（lib/setComposer.ts）。
    *
-   * 周回出題の期間中は抽選しない。全語のシャッフル順から次の10語を
+   * 周回出題（いまは GAME.LAP_LOCK_COUNT = 0 で使っていない）の期間中は抽選しない。全語のシャッフル順から次の10語を
    * そのまま取り出す（同じ周の中で同じ語は二度出ないので excluded も不要）。
    */
   const pickSet = useCallback(
-    (excluded: number[], accuracy: number) => {
+    (excluded: number[], accuracy: number, reask: number[] = []) => {
       // 定着が進んだ語の一部は単語を見せず音だけで出す（lib/audioQuestion.ts）。
       // 読み上げがオフ・非対応の環境では出さない（聞く手段が無い）。
       const toQuestions = (indices: number[]) => {
@@ -794,17 +802,20 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       }
       pendingLapRef.current = null;
 
-      const seen = new Set<number>(excluded);
-      const picked: number[] = [];
-      for (let i = 0; i < GAME.PLAY_LIMIT; i += 1) {
-        const nextIndex = pickNextQuestionIndex(null, seen, accuracy);
-        if (nextIndex === null) break;
-        seen.add(nextIndex);
-        picked.push(nextIndex);
-      }
-      return toQuestions(picked);
+      // 落とした語は次の10問へ確実に入れ直し（lib/reask.ts）、新しい語は学習中の枠と
+      // 正答率に合わせて足し、残りを学習中・復習から重み付きで引く（lib/setComposer.ts）
+      const { indices } = composeSet({
+        pool: unlockedIndices,
+        stats,
+        difficultyRank: (i) => DIFFICULTY_RANK.get(i) ?? Number.MAX_SAFE_INTEGER,
+        excluded,
+        reask,
+        accuracy,
+        size: GAME.PLAY_LIMIT,
+      });
+      return toQuestions(indices);
     },
-    [lapState, pickNextQuestionIndex, stats],
+    [lapState, unlockedIndices, stats],
   );
 
   /**
@@ -971,9 +982,12 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       graded.length > 0
         ? graded.filter((entry) => entry.outcome?.correct).length / graded.length
         : 1;
+    // 落としてまだ出し直していない語は外さずに入れ直す（lib/reask.ts）
+    const reask = pickReaskIndices(entries);
     const picked = pickSet(
-      recent.map((entry) => entry.poolIndex),
+      recent.map((entry) => entry.poolIndex).filter((i) => !reask.includes(i)),
       accuracy,
+      reask,
     );
     if (picked.length === 0) return;
     const start = size();
@@ -1430,7 +1444,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
    * 定着の割合が伸びないうえ、ヘッダーの語数も実際の出題範囲と食い違う。
    * 周回中かどうかは復元前（null）も周回の最初として扱う。
    */
-  const lapLocked = lapState ? isLapLocked(lapState, GAME.LAP_LOCK_COUNT) : true;
+  const lapLocked = isLapLocked(lapState ?? createLapState(0), GAME.LAP_LOCK_COUNT);
   const displayIndices = lapLocked ? allIndices : unlockedIndices;
 
   /**

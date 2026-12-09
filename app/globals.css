@@ -513,7 +513,7 @@ a {
   position: relative;
 }
 /* 予告は石板ではなく、炭鉱夫の足元（これから掘る鉱石）に出す（MineColumn の OmenOre）。
-   ヒビ（信頼度 30%）・光る（60%）・金色（90%）・虹色（確定＝MAX または標本）。 */
+   ヒビ（信頼度 30%）・光る（60%）・金色（90%）。 */
 .mine-omen-ore {
   position: absolute;
   left: 50%;
@@ -527,14 +527,6 @@ a {
 }
 .mine-omen-ore[data-omen="gold"] svg {
   animation: mine-omen-gold 1.1s ease-in-out infinite;
-}
-.mine-omen-ore[data-omen="rainbow"] svg {
-  animation:
-    mine-omen-gold 1.1s ease-in-out infinite,
-    mine-omen-hue 1.6s linear infinite;
-}
-@keyframes mine-omen-hue {
-  to { filter: hue-rotate(360deg) drop-shadow(0 0 8px rgba(255, 200, 40, 0.8)); }
 }
 @keyframes mine-omen-glow {
   0%, 100% { filter: drop-shadow(0 0 0 rgba(255, 255, 255, 0)); }

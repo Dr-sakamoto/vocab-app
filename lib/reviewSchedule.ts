@@ -93,22 +93,43 @@ export function isHesitantRecall(recallMs: number | undefined): boolean {
 }
 
 /**
+ * 初めて出した語に迷わず正解したら、覚え始めの段を飛ばして置く連続正解数。
+ * 3 は REVIEW_INTERVAL_DAYS で7日後の段にあたる。初見ですぐ思い出せた語は
+ * もともと知っている語なので、覚えかけの枠（lib/setComposer.ts）に置かず、
+ * 1週間後の確認に回す（知っている語を何度も出して時間を使わない）。
+ */
+export const KNOWN_ON_FIRST_SIGHT_STREAK = 3;
+
+/** 想起時間を測れていて、迷った（HESITANT_RECALL_MS 以上）とは言えない速さか */
+export function isFluentRecall(recallMs: number | undefined): boolean {
+  if (typeof recallMs !== "number" || !Number.isFinite(recallMs)) return false;
+  return recallMs >= 0 && recallMs < HESITANT_RECALL_MS;
+}
+
+/**
  * 1回の解答を統計へ反映する。正誤カウントに加えて、分散学習が使う
  * 「最終解答時刻」と「連続正解数」も同時に更新する。
  *
  * hesitant（迷って正解）のときは正解数と解答時刻だけを進め、連続正解数は
  * 据え置く。誤答のようにリセットはしないが、次の復習は今の段の間隔のまま
  * やってくる。
+ *
+ * fluent（想起時間を測れていて迷わず正解）で、かつ初めて答えた語なら、
+ * 連続正解数を KNOWN_ON_FIRST_SIGHT_STREAK に置く（既知の語として1週間後へ）。
  */
 export function applyAnswerToStat(
   stat: WordStat | undefined,
   ok: boolean,
   now: number = Date.now(),
   hesitant: boolean = false,
+  fluent: boolean = false,
 ): WordStat {
   const correct = stat?.correct ?? 0;
   const wrong = stat?.wrong ?? 0;
   const streak = Math.max(0, Math.floor(stat?.correctStreak ?? 0));
+  if (ok && fluent && !hesitant && correct + wrong === 0) {
+    return { correct: 1, wrong: 0, lastAnswered: now, correctStreak: KNOWN_ON_FIRST_SIGHT_STREAK };
+  }
   return ok
     ? {
         correct: correct + 1,
