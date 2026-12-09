@@ -1,4 +1,16 @@
 import { AUDIO_ONLY } from "./constants";
+import storage from "./storage";
+
+const AUDIO_ONLY_KEY = "vocab-audio-only-enabled";
+
+/** 音だけの出題を出すか（設定でオフにできる。既定はオン） */
+export function isAudioOnlyEnabled(): boolean {
+  return storage.get<boolean>(AUDIO_ONLY_KEY, true) !== false;
+}
+
+export function setAudioOnlyEnabled(enabled: boolean): void {
+  storage.set(AUDIO_ONLY_KEY, enabled);
+}
 
 /**
  * 音だけの出題：単語を見せず、読み上げだけを聞いて和訳を打つ。

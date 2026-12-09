@@ -24,7 +24,7 @@ import {
   speakEnglishWord,
   canSpeak,
 } from "@/lib/speech";
-import { pickAudioOnlySlots } from "@/lib/audioQuestion";
+import { isAudioOnlyEnabled, pickAudioOnlySlots } from "@/lib/audioQuestion";
 import { useVisualViewportVars } from "../hooks/useVisualViewport";
 import { buildChoices } from "@/lib/choiceQuestion";
 import {
@@ -769,7 +769,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       // 読み上げがオフ・非対応の環境では出さない（聞く手段が無い）。
       const toQuestions = (indices: number[]) => {
         const audioOnly =
-          isPronunciationEnabled() && canSpeak()
+          isAudioOnlyEnabled() && isPronunciationEnabled() && canSpeak()
             ? pickAudioOnlySlots(indices.map((i) => getRetentionLevel(stats[i])))
             : indices.map(() => false);
         return indices.map((poolIndex, slot) => ({

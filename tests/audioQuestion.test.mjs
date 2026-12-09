@@ -20,3 +20,10 @@ test("1セットあたりの上限を超えない", () => {
   const flags = pickAudioOnlySlots(Array(10).fill(5), always);
   assert.equal(flags.filter(Boolean).length, AUDIO_ONLY.MAX_PER_SET);
 });
+
+test("音だけの出題は既定でオンで、設定で切り替えられる", async () => {
+  const { isAudioOnlyEnabled, setAudioOnlyEnabled } = await import("../lib/audioQuestion.js");
+  // ブラウザ外では保存先が無いので既定のオンを返す
+  assert.equal(isAudioOnlyEnabled(), true);
+  assert.doesNotThrow(() => setAudioOnlyEnabled(false));
+});
