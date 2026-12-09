@@ -384,10 +384,15 @@ a {
   border-right: 2px solid rgba(0, 0, 0, 0.35);
 }
 
-.mine-shaft {
-  /* 壁と石板の色は、いま掘っている地層（--layer-*。Mine.tsx の layerVars）に揃える */
-  --slab: var(--layer-slab, var(--mine-stone));
-  background-color: var(--layer-tone, var(--mine-dirt));
+/* 出題中は画面全体が坑道（UI の枠の中に地層を置かない）。地表（--surface-y）より上が空、
+   下が地層で、地層の色はいま掘っている深さ（--layer-*。Mine.tsx の layerVars）に揃える。
+   地表の位置は MineColumn が測って出題画面（.quiz-shell）に書き込む */
+.quiz-shell {
+  /* 画面全体の地層の色。坑道の断面（MineColumn）の地面もこれに揃える */
+  --world-ground: var(--layer-tone, var(--mine-dirt));
+}
+.mine-world {
+  background-color: var(--world-ground);
   transition: background-color 1.2s;
   background-image:
     radial-gradient(circle at 12% 30%, var(--mine-pebble) 0 5px, transparent 6px),
@@ -397,11 +402,19 @@ a {
   background-size: 100% 263px, 100% 307px, 100% 191px, 100% 233px;
 }
 
+/* 石板の列。背景は持たず、後ろの .mine-world（画面全体の地層）を透かす */
+.mine-shaft {
+  /* 石板の色は、いま掘っている地層に揃える */
+  --slab: var(--layer-slab, var(--mine-stone));
+}
+
 @media (prefers-color-scheme: dark) {
   .mine-shaft {
     --slab: var(--layer-slab-dark, var(--mine-stone));
-    /* ダークでは壁も地層の色を暗く落とす */
-    background-color: color-mix(in srgb, var(--layer-tone, var(--mine-dirt)) 45%, #000);
+  }
+  .quiz-shell {
+    /* ダークでは地層の色を暗く落とす */
+    --world-ground: color-mix(in srgb, var(--layer-tone, var(--mine-dirt)) 45%, #000);
   }
 }
 

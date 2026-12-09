@@ -5,7 +5,7 @@ import InlineResult, { RetentionSummary } from "../InlineResult";
 import ModeTabs, { LockedModes, StudyMode } from "../ModeTabs";
 import QuizSheet, { QuizSheetProps } from "./QuizSheet";
 import WeeklyGoalBadge from "../WeeklyGoalBadge";
-import { MinePanel, MineAudio, MineColumn, MineView, MINE_COLUMN_PX, layerVars } from "./Mine";
+import { MinePanel, MineAudio, MineColumn, MineView, MineWorld, MINE_COLUMN_PX, layerVars } from "./Mine";
 import { PlayEvaluation, PoolTier } from "@/lib/types";
 import { WeeklyGoalStatus } from "@/lib/weeklyGoal";
 import { schemeColor } from "@/lib/schemeColor";
@@ -104,8 +104,20 @@ export default function StudyScreen({
   }`;
 
   return (
-    <div className="quiz-shell app-shell relative flex h-dvh flex-col overflow-hidden">
-      <div className="relative z-10 mx-auto flex h-full w-full max-w-2xl flex-col p-3">
+    /* 出題中は画面全体を坑道にする（MineWorld）。UI の枠の中に地層を置かず、
+       ヘッダーも空・地層の上に札として浮かべる */
+    <div
+      className={`quiz-shell relative flex h-dvh flex-col overflow-hidden ${
+        phase === "quiz" ? "text-ink-2" : "app-shell"
+      }`}
+      style={phase === "quiz" ? layerVars(mine.depth) : undefined}
+    >
+      {phase === "quiz" && <MineWorld />}
+      <div
+        className={`relative z-10 mx-auto flex h-full w-full max-w-2xl flex-col px-3 pt-3 ${
+          phase === "quiz" ? "" : "pb-3"
+        }`}
+      >
         <header className="shrink-0">
           <div className={`mb-1.5 flex justify-start ${chromeClass}`} aria-hidden={focused}>
             <ModeTabs mode={mode} onChange={onModeChange} locked={lockedModes} />
@@ -113,7 +125,7 @@ export default function StudyScreen({
           {/* 左右のまとまりは折り返さずに保ち、入りきらない幅ではまとまりごと
               2行目へ送る（右端の設定ボタンが画面外へはみ出さないように） */}
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-ink-3">
-            <div className="flex items-center gap-3 whitespace-nowrap">
+            <div className="flex items-center gap-3 whitespace-nowrap rounded-md bg-surface-1 px-2 py-1">
               {/* 出題中に正解数を出すと、そこで正誤が漏れて小テストにならない。
                   集中中に残す数字はこれだけなので、一段大きく濃くする */}
               <span className="tabular-nums text-sm text-ink-2">
@@ -137,7 +149,7 @@ export default function StudyScreen({
               <WeeklyGoalBadge status={status.weeklyGoal} />
             </div>
             <div
-              className={`flex items-center gap-3 whitespace-nowrap ${chromeClass}`}
+              className={`flex items-center gap-3 whitespace-nowrap rounded-md bg-surface-1 px-2 py-0.5 ${chromeClass}`}
               aria-hidden={focused}
             >
               {/* 到達段階だけは色で示す。順序尺度なので明度が単調に上がる
@@ -263,7 +275,7 @@ export default function StudyScreen({
                出題中は答案を「縦穴に積まれた岩盤」として見せる（CLAUDE.md「採掘レイヤー」）。
                石板の列の右に縦長の坑道（空・草・炭鉱夫）を立て、設問1問が石板1枚。
                押せるものは置かない（掘るのは結果発表）。 */
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <MineAudio />
               {/* 縦が詰まった画面では、この枠ごと回答中の欄まで送る（TypingAnswerRow の keepInView） */}
               <div data-quiz-viewport className="min-h-0 flex-1 overflow-hidden">
@@ -271,7 +283,7 @@ export default function StudyScreen({
                     keepInView で枠ごと送られても炭鉱夫が回答中の石板の横から離れないようにする */}
                 <div
                   className="mine-shaft relative isolate min-h-full pt-12 pb-4 pl-3"
-                  style={{ ...layerVars(mine.depth), paddingRight: MINE_COLUMN_PX + 8 }}
+                  style={{ paddingRight: MINE_COLUMN_PX + 8 }}
                   data-fever={mine.fever ? "" : undefined}
                 >
                   <QuizSheet {...sheet} />
