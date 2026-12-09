@@ -146,82 +146,87 @@ export default function StudyScreen({
               <DailyGoalDots done={status.todaySets} goal={status.dailyGoal} />
               <WeeklyGoalBadge status={status.weeklyGoal} />
             </div>
-            <div
-              className={`flex items-center gap-2 whitespace-nowrap rounded-md bg-surface-1 px-1.5 py-0.5 ${chromeClass}`}
-              aria-hidden={focused}
-            >
-              <ModeTabs mode={mode} onChange={onModeChange} locked={lockedModes} compact />
-              {/* 到達段階だけは色で示す。順序尺度なので明度が単調に上がる
-                  連続スケールにしてある（lib/poolTier.ts）。 */}
-              <span
-                className="hidden tabular-nums sm:inline"
-                style={{ color: schemeColor(status.tier) }}
+            <div className="flex items-center gap-2 whitespace-nowrap">
+              {/* モード切替はそれ自体が札（丸い面）なので、そのまま並べる */}
+              <div className={chromeClass} aria-hidden={focused}>
+                <ModeTabs mode={mode} onChange={onModeChange} locked={lockedModes} compact />
+              </div>
+              <div
+                className={`flex items-center gap-2 rounded-md bg-surface-1 px-1.5 py-0.5 ${chromeClass}`}
+                aria-hidden={focused}
               >
-                {status.tier.label}
-              </span>
-              <span className="hidden tabular-nums sm:inline">
-                {status.unlockedWordCount} / {status.totalWords} 語
-              </span>
-              <Link
-                href="/village"
-                aria-label="集落を開く"
-                className="flex h-7 w-7 items-center justify-center rounded-md text-ink-3 transition hover:bg-surface-1 hover:text-ink-2"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  className="h-4 w-4"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden
+                {/* 到達段階だけは色で示す。順序尺度なので明度が単調に上がる
+                    連続スケールにしてある（lib/poolTier.ts）。 */}
+                <span
+                  className="hidden tabular-nums sm:inline"
+                  style={{ color: schemeColor(status.tier) }}
                 >
-                  <path d="M3 11l9-7 9 7" />
-                  <path d="M5 10v10h14V10" />
-                  <path d="M10 20v-6h4v6" />
-                </svg>
-              </Link>
-              <Link
-                href="/progress"
-                aria-label="進捗を見る"
-                className="flex h-7 w-7 items-center justify-center rounded-md text-ink-3 transition hover:bg-surface-1 hover:text-ink-2"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  className="h-4 w-4"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden
+                  {status.tier.label}
+                </span>
+                <span className="hidden tabular-nums sm:inline">
+                  {status.unlockedWordCount} / {status.totalWords} 語
+                </span>
+                <Link
+                  href="/village"
+                  aria-label="集落を開く"
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-ink-3 transition hover:bg-surface-1 hover:text-ink-2"
                 >
-                  <path d="M4 19V10" />
-                  <path d="M11 19V5" />
-                  <path d="M18 19v-7" />
-                </svg>
-              </Link>
-              <button
-                type="button"
-                onClick={onOpenSettings}
-                aria-label="設定を開く"
-                className="flex h-7 w-7 items-center justify-center rounded-md text-ink-3 transition hover:bg-surface-1 hover:text-ink-2"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  className="h-4 w-4"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="h-4 w-4"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden
+                  >
+                    <path d="M3 11l9-7 9 7" />
+                    <path d="M5 10v10h14V10" />
+                    <path d="M10 20v-6h4v6" />
+                  </svg>
+                </Link>
+                <Link
+                  href="/progress"
+                  aria-label="進捗を見る"
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-ink-3 transition hover:bg-surface-1 hover:text-ink-2"
                 >
-                  <circle cx="12" cy="12" r="3" />
-                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
-                </svg>
-              </button>
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="h-4 w-4"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden
+                  >
+                    <path d="M4 19V10" />
+                    <path d="M11 19V5" />
+                    <path d="M18 19v-7" />
+                  </svg>
+                </Link>
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  aria-label="設定を開く"
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-ink-3 transition hover:bg-surface-1 hover:text-ink-2"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="h-4 w-4"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden
+                  >
+                    <circle cx="12" cy="12" r="3" />
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+                  </svg>
+                </button>
+              </div>
             </div>
           </div>
 
