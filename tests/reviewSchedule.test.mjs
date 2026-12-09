@@ -214,3 +214,26 @@ test("想起時間の判定は閾値の範囲だけを迷いとみなす", () =>
   assert.equal(isHesitantRecall(IGNORED_RECALL_MS), false); // よそ見とみなして使わない
   assert.equal(isHesitantRecall(Number.NaN), false);
 });
+
+test("初めて出した語に迷わず正解したら、既知の語として1週間後の段に置く", async () => {
+  const { KNOWN_ON_FIRST_SIGHT_STREAK, isFluentRecall, getReviewIntervalMs } = await import(
+    "../lib/reviewSchedule.js"
+  );
+  const known = applyAnswerToStat(undefined, true, NOW, false, true);
+  assert.deepEqual(known, {
+    correct: 1,
+    wrong: 0,
+    lastAnswered: NOW,
+    correctStreak: KNOWN_ON_FIRST_SIGHT_STREAK,
+  });
+  assert.equal(getReviewIntervalMs(known), 7 * 24 * 60 * 60 * 1000);
+  // 迷った・2回目以降・不正解なら、いつもどおり1段ずつ
+  assert.equal(applyAnswerToStat(undefined, true, NOW, true, false).correctStreak, 0);
+  assert.equal(applyAnswerToStat(undefined, true, NOW).correctStreak, 1);
+  assert.equal(applyAnswerToStat({ correct: 0, wrong: 1 }, true, NOW, false, true).correctStreak, 1);
+  assert.equal(applyAnswerToStat(undefined, false, NOW, false, true).correctStreak, 0);
+  // 想起時間を測れていなければ「迷わず」とは言えない
+  assert.equal(isFluentRecall(undefined), false);
+  assert.equal(isFluentRecall(2_000), true);
+  assert.equal(isFluentRecall(6_000), false);
+});

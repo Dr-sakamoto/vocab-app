@@ -146,6 +146,41 @@ export function composeSet(input: ComposeSetInput): SetPlan {
     intake.push(i);
   }
 
-  const withNew = interleaveReask(picked, intake);
-  return { indices: interleaveReask(withNew, reask), intake };
+  return { indices: arrangeSet(picked, intake, reask, stats), intake };
+}
+
+/** いくつかの列から1つずつ順に取り出して1本にする */
+function roundRobin(lists: number[][]): number[] {
+  const result: number[] = [];
+  const longest = Math.max(0, ...lists.map((list) => list.length));
+  for (let k = 0; k < longest; k += 1) {
+    for (const list of lists) if (k < list.length) result.push(list[k]);
+  }
+  return result;
+}
+
+/**
+ * 1セットの並べ方。外しやすい語（入れ直し・新しい語・覚えかけの語）が
+ * 続かないよう、正解しやすい復習の語の間に散らす。外れが続くと手が止まり、
+ * 流れ（フロー）が切れるため。外しやすい語のほうが多いときは、復習の語を
+ * 等間隔に挟む。入れ直しは先頭に来ない（直前のセットで落としたばかりなので）。
+ */
+export function arrangeSet(
+  picked: number[],
+  intake: number[],
+  reask: number[],
+  stats: WordStat[],
+): number[] {
+  const easy = picked.filter((i) => !isLearning(stats[i]));
+  const learningPicked = picked.filter((i) => isLearning(stats[i]));
+  const hard = roundRobin([reask, intake, learningPicked]);
+  if (hard.length <= easy.length) return interleaveReask(easy, hard);
+  // 外しやすい語が多い：復習の語を外しやすい語の間へ等間隔に挟む。
+  // 入れ直しが先頭に来ないよう、先頭は入れ直し以外から始める
+  const arranged = interleaveReask(hard, easy);
+  if (reask.includes(arranged[0])) {
+    const swap = arranged.findIndex((i) => !reask.includes(i));
+    if (swap > 0) [arranged[0], arranged[swap]] = [arranged[swap], arranged[0]];
+  }
+  return arranged;
 }

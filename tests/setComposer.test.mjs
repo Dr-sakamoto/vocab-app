@@ -113,3 +113,30 @@ test("出せる語が少なければ、ある分だけ返す", () => {
   const plan = compose({ pool: [1, 2, 3] });
   assert.deepEqual([...plan.indices].sort(), [1, 2, 3]);
 });
+
+test("並べ方：外しやすい語（入れ直し・新しい語・覚えかけ）を復習の語の間に散らし、続けない", async () => {
+  const { arrangeSet } = await import("../lib/setComposer.js");
+  const stats = [];
+  for (const i of range(0, 6)) stats[i] = stable;
+  stats[10] = learning(NOW - 1);
+  stats[11] = learning(NOW - 1);
+  const result = arrangeSet([0, 1, 2, 10, 3, 4, 5], [20], [11], stats);
+  assert.equal(result.length, 9);
+  const hard = new Set([10, 11, 20]);
+  for (let k = 1; k < result.length; k += 1) {
+    assert.ok(!(hard.has(result[k]) && hard.has(result[k - 1])), `続いている: ${result}`);
+  }
+  assert.ok(!hard.has(result[0]), "先頭は正解しやすい語から");
+});
+
+test("並べ方：外しやすい語が多いときは復習の語を等間隔に挟み、入れ直しを先頭にしない", async () => {
+  const { arrangeSet } = await import("../lib/setComposer.js");
+  const stats = [];
+  stats[0] = stable;
+  for (const i of range(10, 16)) stats[i] = learning(NOW - 1);
+  const result = arrangeSet([0, 10, 11, 12, 13], [20, 21], [14, 15], stats);
+  assert.equal(result.length, 9);
+  assert.equal(new Set(result).size, 9);
+  assert.ok(![14, 15].includes(result[0]));
+  assert.notEqual(result.indexOf(0), 0);
+});
