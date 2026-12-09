@@ -2,8 +2,34 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { startBgm, stopBgm, unlockMineAudio } from "@/lib/mineSound";
-import { Find, PAYOUT_TIERS, PayoutTierId, RESOURCE_ORES, specimenRarity } from "@/lib/mining";
+import {
+  isCanaryEnabled,
+  playCanary,
+  startBgm,
+  stopBgm,
+  unlockMineAudio,
+} from "@/lib/mineSound";
+import {
+  CANARY_SONG_MS,
+  canaryState,
+  formatCanaryRemaining,
+  resumeCanary,
+} from "@/lib/canaryTimer";
+import { PICKAXES } from "@/lib/mineEconomy";
+import { PickaxeArt } from "../village/VillageArt";
+
+function pickaxeName(level: number): string {
+  return PICKAXES[level]?.name ?? "ツルハシ";
+}
+import {
+  FeverEvent,
+  Find,
+  Omen,
+  PAYOUT_TIERS,
+  PayoutTierId,
+  RESOURCE_ORES,
+  specimenRarity,
+} from "@/lib/mining";
 
 /** 画面に出す採掘の状態（QuizGameContext が組み立てる） */
 /** 設問1問ぶんの採掘結果。missed は不正解・無回答で逃したもの */
@@ -24,6 +50,27 @@ export interface MineView {
   /** 図鑑の完成度 */
   collected: number;
   totalSpecimens: number;
+  /** 天井（標本確定）まであと何振りか。0 なら次の問題で確定。天井を切っていれば null */
+  ceilingLeft: number | null;
+  /** 熱ゲージ・確変を使うか（設定で切っていれば札を出さない） */
+  heatEnabled: boolean;
+  /** 熱ゲージ（正解で増え、減らない）。満タンで確変の突入抽選 */
+  heat: number;
+  heatMax: number;
+  /** 確変中か（継続抽選待ちを含む） */
+  fever: boolean;
+  /** 確変の残り問題数 */
+  feverLeft: number;
+  /** 確変の連チャン数 */
+  feverChain: number;
+  /** 確変の出来事（突入・継続・終了）。key が変わるたびに一言出す */
+  feverNotice: { event: FeverEvent; key: number } | null;
+  /** いま答えている設問の予告。炭鉱夫の足元の、これから掘る鉱石の色で見せる */
+  omen: Omen;
+  /** 設問ごとに変わる値。変わるたびに次の鉱石が下から上がってくる */
+  omenKey: number;
+  /** 次のツルハシと、その費用の貯まり具合（0〜1）。最上段なら null */
+  nextPickaxe: { name: string; level: number; progress: number } | null;
   /** 岩盤が割れている一番深い地層 */
   stratumName: string;
   /** 次の岩盤まで。全部割れていれば null */
@@ -129,10 +176,261 @@ function SwingLamps({ count }: { count: number }) {
   );
 }
 
+/**
+ * 炭鉱夫の頭の上に止まったカナリア（ポモドーロのタイマー）。25分ごとにその場で
+ * 羽ばたいて跳ねながらさえずり、また止まる。画面の札や文字は出さない（絵だけで知らせる）。
+ * 鳴くだけで出題も入力も止めない。休むかどうかは本人が決める。
+ * 出題画面を5分以上離れていたら休憩とみなし、戻ったときに最初から数え直す
+ * （数え始めはモジュールに置き、画面を行き来しても続きから数える）。
+ */
+let canaryStartedAt: number | null = null;
+let canaryLeftAt: number | null = null;
+/** もう鳴いた回数。数え直したら 0 に戻す */
+let canaryHeard = 0;
+
+function resumeCanaryClock(now: number) {
+  const next = resumeCanary(canaryStartedAt, canaryLeftAt, now);
+  if (next !== canaryStartedAt) canaryHeard = 0;
+  canaryStartedAt = next;
+  canaryLeftAt = null;
+}
+
+/** 鳴いているあいだの動き（頭の上で羽ばたいて跳ね、また止まる）。CANARY_SONG_MS に合わせる */
+const CANARY_FLIGHT = {
+  x: [0, -2, 2, -1, 2, -1, 1, 0],
+  y: [0, -10, -6, -12, -7, -11, -5, 0],
+  times: [0, 0.08, 0.18, 0.35, 0.55, 0.75, 0.9, 1],
+};
+
+function CanaryBird({ flying }: { flying: boolean }) {
+  return (
+    <svg viewBox="0 0 20 20" className="h-6 w-6 overflow-visible" aria-hidden>
+      <path
+        d="M6 13.5q0-4 4-4.5q1-2.5 3-1.5q1.5.8.5 2.5l1.8.6-1.9.6q-.5 3.3-4.4 3.3z"
+        fill="#f5d33b"
+        stroke="#111"
+        strokeWidth="0.9"
+        strokeLinejoin="round"
+      />
+      <circle cx="12.6" cy="9" r="0.6" fill="#111" />
+      <path d="M6.2 13l-2 1.5" stroke="#111" strokeWidth="0.9" />
+      {/* 羽。飛んでいるあいだだけ羽ばたく */}
+      <motion.path
+        d="M8 11.5q2.5-3 5 0"
+        fill="#e8b93a"
+        stroke="#111"
+        strokeWidth="0.8"
+        style={{ originX: "10.5px", originY: "11.5px" }}
+        animate={flying ? { scaleY: [1, -1.4, 1] } : { scaleY: 1 }}
+        transition={flying ? { duration: 0.18, repeat: Infinity } : { duration: 0.1 }}
+      />
+      {flying && (
+        <motion.text
+          x="15"
+          y="5"
+          fontSize="6"
+          fill="#111"
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: [0, 1, 0], y: [4, -2, -6] }}
+          transition={{ duration: 1.2, repeat: Infinity, delay: 0.5 }}
+        >
+          ♪
+        </motion.text>
+      )}
+    </svg>
+  );
+}
+
+function Canary() {
+  const [now, setNow] = useState(() => Date.now());
+  const [enabled] = useState(isCanaryEnabled);
+
+  useEffect(() => {
+    if (!enabled) return;
+    resumeCanaryClock(Date.now());
+    const first = window.setTimeout(() => setNow(Date.now()), 0);
+    const tick = window.setInterval(() => setNow(Date.now()), 1000);
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        canaryLeftAt = Date.now();
+      } else {
+        resumeCanaryClock(Date.now());
+        setNow(Date.now());
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(tick);
+      document.removeEventListener("visibilitychange", onVisibility);
+      canaryLeftAt = Date.now();
+    };
+  }, [enabled]);
+
+  const state = canaryStartedAt === null ? null : canaryState(canaryStartedAt, now);
+  const songs = state?.songs ?? 0;
+
+  // 鳴いた回数が増えた瞬間にだけさえずる（画面を行き来しても鳴き直さない）
+  useEffect(() => {
+    if (!enabled || songs <= canaryHeard) return;
+    canaryHeard = songs;
+    playCanary();
+  }, [enabled, songs]);
+
+  if (!enabled || !state) return null;
+  const label = state.singing ? "カナリアが鳴いた" : `カナリア ${formatCanaryRemaining(state.remainingMs)}`;
+  return (
+    // ヘルメットの上に止まる（炭鉱夫の絵の座標に合わせた位置）
+    <motion.div
+      className="absolute left-[10px] top-[-7px]"
+      role="timer"
+      aria-label={label}
+      title={label}
+      animate={state.singing ? { x: CANARY_FLIGHT.x, y: CANARY_FLIGHT.y } : { x: 0, y: 0 }}
+      transition={
+        state.singing
+          ? { duration: CANARY_SONG_MS / 1000, times: CANARY_FLIGHT.times, ease: "easeInOut" }
+          : { duration: 0.4 }
+      }
+    >
+      <CanaryBird flying={state.singing} />
+    </motion.div>
+  );
+}
+
+/**
+ * 天井（標本確定）までの残り振り数。近いほど目立たせる（目標勾配）。
+ * 届いたら「標本確定」を出す。
+ */
+function CeilingCounter({ left }: { left: number }) {
+  if (left <= 0) {
+    return <span className="mine-rainbow tabular-nums">天井！標本確定</span>;
+  }
+  return (
+    <span className={`tabular-nums ${left <= 10 ? "text-accent" : ""}`}>
+      天井 あと {left} 振り
+    </span>
+  );
+}
+
+/** 熱ゲージ。正解で1目盛り進み、減らない。「あと N 問で満タン」を添える */
+function HeatGauge({ heat, max }: { heat: number; max: number }) {
+  const left = max - heat;
+  return (
+    <span className="flex items-center gap-1" role="img" aria-label={`熱 ${heat} / ${max}`}>
+      <span>熱</span>
+      <span className="relative h-1.5 w-10 overflow-hidden rounded-full bg-line">
+        <span
+          className="absolute inset-y-0 left-0 rounded-full bg-accent transition-[width] duration-300"
+          style={{ width: `${(heat / max) * 100}%` }}
+        />
+      </span>
+      <span className={`tabular-nums ${left <= 3 ? "text-accent" : ""}`}>
+        あと {left} 問
+      </span>
+    </span>
+  );
+}
+
+const FEVER_TEXT: Record<FeverEvent, string> = {
+  enter: "確変突入！",
+  continue: "確変継続！",
+  miss: "突入ならず…",
+  end: "確変終了",
+};
+
+/**
+ * 確変の出来事を坑道の断面に一言出して、しばらくで消す。押すものも待ちも無い
+ * （出ているあいだも入力はそのまま続く）。
+ */
+function FeverBanner({ notice }: { notice: MineView["feverNotice"] }) {
+  const [shownKey, setShownKey] = useState<number | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const show = window.setTimeout(() => setShownKey(notice.key), 0);
+    const hide = window.setTimeout(() => setShownKey(null), 1800);
+    return () => {
+      window.clearTimeout(show);
+      window.clearTimeout(hide);
+    };
+  }, [notice]);
+  const visible = notice !== null && shownKey === notice.key;
+  const big = notice?.event === "enter" || notice?.event === "continue";
+  return (
+    <AnimatePresence>
+      {visible && notice && (
+        <motion.div
+          key={notice.key}
+          initial={{ opacity: 0, scale: big ? 2.2 : 1.2 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, y: -8 }}
+          transition={{ duration: 0.3, ease: "easeOut" }}
+          className="pointer-events-none absolute inset-x-0 top-8 z-10 flex justify-center"
+          aria-live="polite"
+        >
+          <span
+            className={`rounded-md px-3 py-1 text-base tracking-wider ${
+              big ? "mine-rainbow-bg text-accent-ink" : "bg-surface-1 text-ink-3"
+            }`}
+          >
+            {FEVER_TEXT[notice.event]}
+          </span>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+/**
+ * 石板の列の上の帯（出題欄の上の余白）に並べる札。細い坑道には収まらない
+ * 進み具合（天井まで・熱ゲージ／確変）と確変の一言をここに出す。押すものは無い。
+ */
+function MineHud({ mine }: { mine: MineView }) {
+  return (
+    <div
+      className="pointer-events-none absolute left-3 top-1.5 flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-3"
+      style={{ right: MINE_COLUMN_PX + 8 }}
+    >
+      {mine.ceilingLeft !== null && (
+        <span className="rounded-md bg-surface-1 px-1.5 py-1">
+          <CeilingCounter left={mine.ceilingLeft} />
+        </span>
+      )}
+      {/* 熱ゲージ（確変中は残り問題数）。減らないので、満タンまでの近さだけを見せる */}
+      {mine.heatEnabled && (
+        <span className="rounded-md bg-surface-1 px-1.5 py-1">
+          {mine.fever ? (
+            <span className="mine-rainbow tabular-nums">
+              確変 残{mine.feverLeft}問{mine.feverChain > 1 ? `・${mine.feverChain}連` : ""}
+            </span>
+          ) : (
+            <HeatGauge heat={mine.heat} max={mine.heatMax} />
+          )}
+        </span>
+      )}
+      {/* 次のツルハシまでの貯まり具合（ツルハシの絵と %）。いつも少し足りない状態を見せる */}
+      {mine.nextPickaxe && (
+        <span
+          className="flex items-center gap-0.5 rounded-md bg-surface-1 px-1.5 py-0.5"
+          title={`${mine.nextPickaxe.name}まで`}
+        >
+          <PickaxeArt level={mine.nextPickaxe.level} className="h-4 w-4" />
+          <span className="tabular-nums text-ink-2">
+            {Math.floor(mine.nextPickaxe.progress * 100)}%
+          </span>
+        </span>
+      )}
+      <FeverBanner notice={mine.feverNotice} />
+    </div>
+  );
+}
+
 /** 1ブロック掘るごとに地面が上へずれる量（px） */
 const BLOCK_PX = 12;
 /** 炭鉱夫の足元の位置が測れないあいだの仮置き（px） */
 const FALLBACK_FLOOR_PX = 160;
+/** 炭鉱夫の絵の高さ（px） */
+const MINER_HEIGHT_PX = 70;
 /** 地表の位置が測れないあいだの仮置き（px） */
 const FALLBACK_SURFACE_PX = 40;
 /** 坑道の幅（炭鉱夫1人ぶん）。石板の列はこのぶん右を空ける */
@@ -182,8 +480,10 @@ function offsetWithin(el: HTMLElement, container: HTMLElement): number | null {
 interface ColumnLayout {
   /** 地表（掘る前の草の上端）の高さ：いちばん上の石板の上端。石板は最初から地面の中に埋まっている */
   surface: number;
-  /** 炭鉱夫の足元の高さ：回答中の欄の下端 */
+  /** 炭鉱夫の足元の高さ：出題枠の縦の真ん中 */
   feet: number;
+  /** 坑道の高さ（地面の小石を描く範囲） */
+  height: number;
 }
 
 /**
@@ -198,13 +498,145 @@ function measureColumn(column: HTMLElement): ColumnLayout | null {
     container.querySelectorAll<HTMLInputElement>("ol > li [data-quiz-answer]"),
   );
   if (!first || inputs.length === 0) return null;
-  const focused = inputs.find((input) => input === document.activeElement);
-  const open = inputs.filter((input) => !input.readOnly);
-  const active = focused ?? open[open.length - 1] ?? inputs[inputs.length - 1];
   const surface = offsetWithin(first, container);
-  const inputTop = offsetWithin(active, container);
-  if (surface === null || inputTop === null) return null;
-  return { surface, feet: inputTop + active.offsetHeight };
+  if (surface === null) return null;
+  // 炭鉱夫は石板（回答中の欄）には連動させず、見えている枠の縦の真ん中に立たせる。
+  // 枠が送られても（scroll）container 自体が動くので、画面上の位置から測り直す
+  const viewport = container.closest<HTMLElement>("[data-quiz-viewport]");
+  if (!viewport) return null;
+  const vp = viewport.getBoundingClientRect();
+  const box = container.getBoundingClientRect();
+  const center = vp.top + vp.height / 2 - box.top;
+  const feet = Math.round(
+    Math.min(Math.max(center + MINER_HEIGHT_PX / 2, MINER_HEIGHT_PX), container.offsetHeight),
+  );
+  return { surface, feet, height: container.offsetHeight };
+}
+
+/** 0〜1 の疑似乱数（番号から決まる。地層の小石を不規則に、でも毎回同じ場所に置く） */
+function hash01(n: number): number {
+  let x = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b);
+  x ^= x >>> 13;
+  x = Math.imul(x, 0xc2b2ae35);
+  x ^= x >>> 16;
+  return (x >>> 0) / 4294967296;
+}
+
+const STONE_ROW_PX = 15;
+const STONE_TONES = [
+  "rgba(255,255,255,0.16)",
+  "rgba(0,0,0,0.2)",
+  "var(--mine-pebble)",
+  "rgba(0,0,0,0.12)",
+];
+
+/**
+ * 地層に混じる小石と筋。地表からの距離（行）ごとに、位置・大きさ・形・色を疑似乱数で
+ * 散らす（等間隔・同じ形・同じ線上に並ばない）。地面と一緒に上へ流れるよう、
+ * 地表の高さ（groundTop）で全体を動かす。
+ */
+function GroundStones({
+  groundTop,
+  height,
+  transition,
+}: {
+  groundTop: number;
+  height: number;
+  transition: string;
+}) {
+  const first = Math.max(0, Math.floor(-groundTop / STONE_ROW_PX) - 1);
+  const last = Math.ceil((height - groundTop) / STONE_ROW_PX);
+  const items: React.ReactNode[] = [];
+  for (let r = first; r <= last; r++) {
+    const seed = r * 11;
+    // 筋：ところどころに、長さも高さもばらばらな波線
+    if (hash01(seed + 9) < 0.2) {
+      const y = r * STONE_ROW_PX + hash01(seed + 10) * 12;
+      const x1 = hash01(seed + 8) * 20;
+      const x2 = x1 + 14 + hash01(seed + 7) * 30;
+      items.push(
+        <path
+          key={`l${r}`}
+          d={`M${x1} ${y}q${(x2 - x1) / 4} -2 ${(x2 - x1) / 2} 0t${(x2 - x1) / 2} 0`}
+          fill="none"
+          stroke="rgba(0,0,0,0.14)"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />,
+      );
+    }
+    // 小石：行ごとに 0〜2 個。大きさ 2〜8px、多角形の頂点も揺らす
+    for (let k = 0; k < 2; k++) {
+      const sd = seed + k * 4;
+      if (hash01(sd + 1) > (k === 0 ? 0.6 : 0.3)) continue;
+      const cx = 2 + hash01(sd + 2) * (MINE_COLUMN_PX - 4);
+      const cy = r * STONE_ROW_PX + hash01(sd + 3) * STONE_ROW_PX;
+      const size = 1.8 + hash01(sd + 4) ** 2 * 6.5;
+      const sides = 5 + Math.floor(hash01(sd + 5) * 3);
+      const rot = hash01(sd + 6) * Math.PI;
+      const pts = Array.from({ length: sides }, (_, i) => {
+        const a = rot + (i / sides) * Math.PI * 2;
+        const rad = size * (0.65 + hash01(sd * 31 + i + 1) * 0.55);
+        return `${(cx + Math.cos(a) * rad * 1.15).toFixed(1)},${(cy + Math.sin(a) * rad * 0.8).toFixed(1)}`;
+      }).join(" ");
+      items.push(
+        <polygon
+          key={`s${r}-${k}`}
+          points={pts}
+          fill={STONE_TONES[Math.floor(hash01(sd + 7) * STONE_TONES.length)]}
+        />,
+      );
+    }
+  }
+  return (
+    <svg
+      aria-hidden
+      className="pointer-events-none absolute inset-0 overflow-hidden"
+      width={MINE_COLUMN_PX}
+      height={height}
+    >
+      <g style={{ transform: `translateY(${groundTop}px)`, transition: `transform ${transition}` }}>
+        {items}
+      </g>
+    </svg>
+  );
+}
+
+/** 予告の鉱石の色（面・明るい面・縁） */
+const OMEN_ORE: Record<"crack" | "glow" | "gold", { fill: string; lit: string; edge: string }> = {
+  crack: { fill: "#6b6f78", lit: "#8a8f99", edge: "#2a2d33" },
+  glow: { fill: "#e9eef2", lit: "#ffffff", edge: "#8d99a5" },
+  gold: { fill: "#e8b923", lit: "#ffe27a", edge: "#8a5e0a" },
+};
+
+/** 地面に埋まった、予告色の鉱石（原石のかたまり）。形は四角ではなく不揃いな塊 */
+function OmenOre({ omen }: { omen: "crack" | "glow" | "gold" }) {
+  const c = OMEN_ORE[omen];
+  return (
+    <svg viewBox="0 0 44 30" width="44" height="30" aria-hidden>
+      {/* 塊の本体 */}
+      <path
+        d="M3 21L8 10L15 6L21 2L28 7L36 8L41 16L38 25L28 28L12 28Z"
+        fill={c.fill}
+        stroke={c.edge}
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      {/* 光の当たる面 */}
+      <path d="M8 10L15 6L21 2L24 12L13 15Z" fill={c.lit} opacity="0.55" />
+      <path d="M24 12L28 7L36 8L33 15Z" fill={c.lit} opacity="0.3" />
+      {omen === "crack" && (
+        <path
+          d="M22 3l-3 8 5 3-4 7 3 6M19 11l-7 2M24 14l8 1"
+          fill="none"
+          stroke={c.edge}
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
+    </svg>
+  );
 }
 
 /**
@@ -230,7 +662,12 @@ export function MineColumn({ mine }: { mine: MineView }) {
       const next = measureColumn(column);
       if (!next) return;
       setLayout((prev) =>
-        prev && prev.surface === next.surface && prev.feet === next.feet ? prev : next,
+        prev &&
+        prev.surface === next.surface &&
+        prev.feet === next.feet &&
+        prev.height === next.height
+          ? prev
+          : next,
       );
     };
     update();
@@ -239,10 +676,15 @@ export function MineColumn({ mine }: { mine: MineView }) {
     const mutation = new MutationObserver(update);
     mutation.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ["readonly"] });
     container.addEventListener("focusin", update);
+    // 枠が送られる（スクロール）と container の位置が変わるので測り直す
+    const viewport = container.closest<HTMLElement>("[data-quiz-viewport]");
+    viewport?.addEventListener("scroll", update);
+    if (viewport) resize.observe(viewport);
     return () => {
       resize.disconnect();
       mutation.disconnect();
       container.removeEventListener("focusin", update);
+      viewport?.removeEventListener("scroll", update);
     };
   }, []);
 
@@ -257,11 +699,13 @@ export function MineColumn({ mine }: { mine: MineView }) {
 
   return (
     <>
+      {/* 石板の列の上（地上の帯）に、坑道の進み具合の札を並べる */}
+      <MineHud mine={mine} />
       {/* 地上（空と草）は列の幅いっぱいに。掘り進むと上へ抜けて見えなくなる */}
       <div
         aria-hidden
         className="mine-surface pointer-events-none absolute inset-x-0 top-0 -z-10"
-        style={{ height: Math.max(0, groundTop + 8), transition: move }}
+        style={{ height: Math.max(0, groundTop + 8), transition: `${move}, background-color 30s linear` }}
       >
         <div className="mine-grass-strip absolute inset-x-0 bottom-0 h-2" />
       </div>
@@ -270,12 +714,13 @@ export function MineColumn({ mine }: { mine: MineView }) {
       className="mine-surface absolute inset-y-0 right-0 overflow-hidden"
       style={{ width: MINE_COLUMN_PX }}
       aria-label="採掘"
+      data-fever={mine.fever ? "" : undefined}
     >
       {/* 雲（地上が見えているあいだだけ） */}
       {groundTop > 40 && (
         <span
           className="absolute left-1.5 h-3 w-8 rounded-full"
-          style={{ top: Math.max(4, groundTop - 70), backgroundColor: "var(--mine-cloud)", transition: move }}
+          style={{ top: Math.max(4, groundTop - 70), backgroundColor: "var(--mine-cloud)", transition: `${move}, background-color 30s linear` }}
         />
       )}
       {/* 地面。上端が地表で、下へは模様を流して無限に続ける */}
@@ -290,6 +735,8 @@ export function MineColumn({ mine }: { mine: MineView }) {
       >
         {groundTop > -8 && <div className="mine-grass-strip absolute inset-x-0 top-0 h-2" />}
       </div>
+      {/* 地層に混じる小石と筋（不規則。地面と一緒に上へ流れる） */}
+      <GroundStones groundTop={groundTop} height={layout?.height ?? 600} transition={move.split(", ")[0].replace("top ", "")} />
       {/* 掘った縦穴（炭鉱夫の背後の暗い筒） */}
       <div
         className="mine-hole absolute left-1/2 w-[47px] -translate-x-1/2"
@@ -308,6 +755,24 @@ export function MineColumn({ mine }: { mine: MineView }) {
         <span className="tabular-nums text-ink-2">{mine.depth}m</span>
         {mine.depth > 0 && <span className="whitespace-nowrap">{layer.name}</span>}
       </div>
+      {/* 予告：炭鉱夫が進む先の地面に埋まった鉱石が、問題をこなすごとに下から上がってくる。外れの予告（ガセ）も同じ */}
+      <AnimatePresence>
+        {mine.omen !== "none" && (
+          <motion.div
+            key={mine.omenKey}
+            className="mine-omen-ore"
+            data-omen={mine.omen}
+            style={{ top: minerFeet + 1 }}
+            initial={{ y: 40, opacity: 0, scale: 0.8 }}
+            animate={{ y: 0, opacity: 1, scale: 1 }}
+            exit={{ y: -26, opacity: 0, transition: { duration: 0.3 } }}
+            transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+            aria-hidden
+          >
+            <OmenOre omen={mine.omen} />
+          </motion.div>
+        )}
+      </AnimatePresence>
       {/* 炭鉱夫は回答中の石板の横に立ち、採点が返るたびにその場で1振りして1ブロック潜る */}
       <div
         className="absolute left-1/2 -translate-x-1/2"
@@ -318,6 +783,7 @@ export function MineColumn({ mine }: { mine: MineView }) {
           swingKey={mine.swingCount}
           className="h-[70px] w-[47px]"
         />
+        <Canary />
       </div>
     </div>
     </>
@@ -376,8 +842,7 @@ function findRarity(f: Find): number {
 /**
  * 1振りぶんの当たり表示。
  * - 初めての鉱石：「〇〇を手に入れた！ ★★」（星はレア度）を大きく出す
- * - 2個目以降：アイコンと「+15」だけを短く出す
- * - 鉱脈（資源が3倍）は「鉱脈！」を添える
+ * - 2個目以降：アイコンと星（レア度）と「+15」を短く出す
  */
 function LatestFind({ find }: { find: Find }) {
   if (find.isNew) {
@@ -409,6 +874,7 @@ function LatestFind({ find }: { find: Find }) {
       className="flex items-center justify-center gap-2 py-2"
     >
       <OreIcon color={findColor(find)} specimen={find.kind === "specimen"} className="h-6 w-6" />
+      <Stars count={findRarity(find)} />
       <span className="tabular-nums text-xl text-ink-1">
         +{find.kind === "resource" ? find.amount : 1}
       </span>
@@ -460,6 +926,15 @@ export function slotHit(dig: SlotDig | undefined): "big" | "huge" | "max" | null
   if (!dig || dig.missed || dig.find.kind !== "resource") return null;
   const { tier } = dig.find;
   return tier === "big" || tier === "huge" || tier === "max" ? tier : null;
+}
+
+/**
+ * 告知（採点が返った瞬間に石板がペカッと光る）を出すか。正解で大当たり以上、
+ * または標本を掘り当てたとき。大当たりの演出の前段として一瞬だけ光らせる
+ */
+export function slotFlash(dig: SlotDig | undefined): boolean {
+  if (!dig || dig.missed) return false;
+  return dig.find.kind === "specimen" || slotHit(dig) !== null;
 }
 
 /** 当たりの瞬間に鉱石のかけらを飛び散らせる。数は段ごとに増やす */
@@ -514,7 +989,7 @@ function TierCountUp({ value, tier }: { value: number; tier: PayoutTierId }) {
 /**
  * 設問の石板の中に出す、その設問で掘ったもの。
  * - 正解・初めての鉱石：「〇〇を手に入れた！ ★★」
- * - 正解・2個目以降：アイコンと「+532」（大きい数ほど大きく）
+ * - 正解・2個目以降：アイコンと名前・星（レア度）と「+532」（大きい数ほど大きく）
  * - 不正解・無回答：0確定。埋まっていた中身を灰色で見せて失わせる（「逃した」）
  * 入力は止めない（押すものも無い）。
  */
@@ -544,6 +1019,26 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
         {find.kind === "resource" && tierLabel(find.tier) && (
           <span className="text-[11px] line-through">{tierLabel(find.tier)}</span>
         )}
+      </motion.div>
+    );
+  }
+
+  // まだ掘れない鉱石（硬い岩盤）：埋まっていた鉱石と要るツルハシを見せ、石炭を少しだけ
+  if (find.kind === "resource" && find.blocked) {
+    return (
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1, x: [0, -3, 3, 0] }}
+        transition={{ duration: 0.3, ease: "easeOut" }}
+        className="mt-1.5 flex h-7 items-center gap-1.5 whitespace-nowrap pl-7 text-ink-3"
+        aria-live="polite"
+      >
+        <OreIcon color={find.blocked.ore.color} className="h-4 w-4" />
+        <span className="text-xs">
+          硬い岩盤（{find.blocked.ore.name}）… {pickaxeName(find.blocked.pickaxe)}が要る
+        </span>
+        <OreIcon color={find.ore.color} className="h-3.5 w-3.5" />
+        <span className="tabular-nums text-sm text-ink-2">+{find.amount}</span>
       </motion.div>
     );
   }
@@ -603,7 +1098,10 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
           <Stars count={findRarity(find)} />
         </>
       ) : (
-        <span className="text-xs text-ink-3">{findName(find)}</span>
+        <>
+          <span className="text-xs text-ink-3">{findName(find)}</span>
+          <Stars count={findRarity(find)} />
+        </>
       )}
       {number}
     </motion.div>

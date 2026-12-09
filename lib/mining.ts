@@ -27,6 +27,11 @@ export interface ResourceOre {
   weight: number;
   /** レア度（星の数 1〜5） */
   rarity: number;
+  /**
+   * 1個あたりの価値の倍率。数の振れ幅は全種類同じ（0〜1000）なので、
+   * 珍しさの差はここ（と使い道）で付ける
+   */
+  value: number;
   color: string;
 }
 
@@ -35,12 +40,36 @@ export interface ResourceOre {
  * 広い幅で振れる（毎問の手応えを数の振れ幅で出す）。種類の珍しさは出やすさだけで決める。
  */
 export const RESOURCE_ORES: ResourceOre[] = [
-  { id: "coal", name: "石炭", weight: 45, rarity: 1, color: "#6b6b70" },
-  { id: "iron", name: "鉄鉱石", weight: 30, rarity: 1, color: "#b5694a" },
-  { id: "copper", name: "銅鉱石", weight: 17, rarity: 2, color: "#d08a4e" },
-  { id: "silver", name: "銀鉱石", weight: 6, rarity: 3, color: "#c9cfd6" },
-  { id: "gold", name: "金鉱石", weight: 2, rarity: 4, color: "#e8c547" },
+  { id: "coal", name: "石炭", weight: 45, rarity: 1, value: 1, color: "#6b6b70" },
+  { id: "iron", name: "鉄鉱石", weight: 30, rarity: 2, value: 2, color: "#b5694a" },
+  { id: "copper", name: "銅鉱石", weight: 17, rarity: 3, value: 5, color: "#d08a4e" },
+  { id: "silver", name: "銀鉱石", weight: 6, rarity: 4, value: 20, color: "#c9cfd6" },
+  { id: "gold", name: "金鉱石", weight: 2, rarity: 5, value: 100, color: "#e8c547" },
 ];
+
+/**
+ * その鉱石を掘るのに要るツルハシの段（lib/mineEconomy.ts の PICKAXES）。
+ * 石（0）：石炭・鉄、鉄（1）：銅、鋼（2）：銀、金剛（3）：金
+ */
+export const ORE_PICKAXE: Record<ResourceId, number> = {
+  coal: 0,
+  iron: 0,
+  copper: 1,
+  silver: 2,
+  gold: 3,
+};
+
+/** まだ掘れない鉱石（硬い岩盤）に当たったとき、代わりに手に入る石炭の割合 */
+export const BEDROCK_COAL_RATE = 0.1;
+
+/** 施設（lib/mineEconomy.ts の FACILITIES）の id */
+export type FacilityId = "survey" | "dressing" | "prospect";
+export const FACILITY_IDS: FacilityId[] = ["survey", "dressing", "prospect"];
+
+/** 資源の在庫の価値の合計（数 × 鉱石ごとの倍率） */
+export function resourceValue(resources: Record<ResourceId, number>): number {
+  return RESOURCE_ORES.reduce((sum, ore) => sum + (resources[ore.id] ?? 0) * ore.value, 0);
+}
 
 /** 1振りで出る資源の数の上限。幅は最初から最後まで変わらない */
 export const AMOUNT_MAX = 1000;
@@ -217,6 +246,42 @@ export const SPECIMENS: Specimen[] = [
 export const SPECIMEN_RATE = 0.06;
 
 /**
+ * 天井。標本鉱物を手に入れないまま、この振り数に届いたブロックは標本が確定する。
+ * 届いたブロックを外しても（不正解）数え直さず、手に入れるまで確定が続く。
+ */
+export const CEILING_SWINGS = 60;
+
+/**
+ * 問題が出た瞬間（深さの割り当て）に決まる、そのブロックへの上乗せ。
+ * 苦手・取り返せ（語で決まる）とは別に、坑道の進み具合で決まるもの。
+ */
+export interface BlockBonus {
+  /** 天井に届いたブロック。標本が確定する */
+  ceiling?: boolean;
+  /** 確変中に割り当てたブロック。下限 +300・標本の当たり率 ×3 */
+  fever?: boolean;
+}
+
+/** 熱ゲージの満タン。正解1問で1たまり、減らない。満タンで確変の突入抽選に入り、次の周へ */
+export const HEAT_MAX = 15;
+/** 確変の突入抽選（熱ゲージ満タン・MAX を引いたとき）の当選率 */
+export const FEVER_ENTRY_CHANCE = 1 / 3;
+/** 確変1回ぶんの問題数 */
+export const FEVER_LENGTH = 10;
+/** 確変の10問が終わるたびの継続率 */
+export const FEVER_CONTINUE_CHANCE = 0.65;
+/** 確変中の下限の上乗せ */
+export const FEVER_FLOOR_BONUS = 300;
+/** 確変中の標本の当たり率の倍率 */
+export const FEVER_SPECIMEN_MULTIPLIER = 3;
+
+/**
+ * 確変の出来事（画面に一言出す）。enter：突入、miss：突入抽選に外れた、
+ * continue：継続、end：終了
+ */
+export type FeverEvent = "enter" | "miss" | "continue" | "end";
+
+/**
  * 苦手な語（定着 Lv.1〜2）に正解したときの上乗せ。
  * 数は抽選値を2回振って高いほうを取り（下限〜上限の幅はそのまま、上に寄る）、
  * 標本の当たり率は倍にする。苦手な語ほど答えたくなるように。
@@ -230,8 +295,22 @@ export interface MiningState {
   depth: number;
   /** 保留中のツルハシの振り。正解で積まれ、結果発表で消化される */
   pendingSwings: number;
-  /** 1振りで出る資源の数の下限。強化で上がる（使い道＝経済は保留中で、いまは 0 のまま） */
+  /** 最後に標本鉱物を手に入れてから割り当てたブロックの数（天井までの数え） */
+  sinceSpecimen: number;
+  /** 熱ゲージ（0〜HEAT_MAX）。正解で増え、不正解では増えないだけで減らない */
+  heat: number;
+  /** 確変の残り問題数。0 で確変の連チャン数（feverChain）が残っていれば継続抽選待ち */
+  feverLeft: number;
+  /** 確変の連チャン数。0 なら通常時 */
+  feverChain: number;
+  /** 1振りで出る資源の数の下限。精錬所の強化で上がる */
   amountFloor: number;
+  /** ツルハシの段（0：石・1：鉄・2：鋼・3：金剛）。段が上がると掘れる鉱石が増える */
+  pickaxe: number;
+  /** 建てた施設 */
+  facilities: FacilityId[];
+  /** 精錬所の段。1段ごとに下限が上がる */
+  refinery: number;
   /**
    * 一度でも掘り当てた資源。在庫の数では判定しない（+0 を引いても
    * 「手に入れた」ことにはなり、次から「〇〇を手に入れた！」を出さない）
@@ -252,8 +331,19 @@ export interface MiningState {
 export const REVENGE_LIMIT = 300;
 
 export type Find =
-  /** isNew：その資源を初めて手に入れた */
-  | { kind: "resource"; ore: ResourceOre; amount: number; tier: PayoutTierId; isNew: boolean }
+  /**
+   * isNew：その資源を初めて手に入れた。
+   * blocked：まだ掘れない鉱石（硬い岩盤）に当たった。そのときの ore は代わりに
+   * 手に入る石炭で、blocked に埋まっていた鉱石と要るツルハシの段を持つ
+   */
+  | {
+      kind: "resource";
+      ore: ResourceOre;
+      amount: number;
+      tier: PayoutTierId;
+      isNew: boolean;
+      blocked?: { ore: ResourceOre; pickaxe: number };
+    }
   | { kind: "specimen"; specimen: Specimen; isNew: boolean };
 
 /**
@@ -274,7 +364,14 @@ export function createMiningState(seed: number = randomSeed()): MiningState {
     seed,
     depth: 0,
     pendingSwings: 0,
+    sinceSpecimen: 0,
+    heat: 0,
+    feverLeft: 0,
+    feverChain: 0,
     amountFloor: 0,
+    pickaxe: 0,
+    facilities: [],
+    refinery: 0,
     discovered: [],
     resources: emptyResources(),
     specimens: {},
@@ -310,7 +407,16 @@ export function normalizeMiningState(raw: unknown): MiningState {
     seed: Math.floor(seed),
     depth: nonNegInt(r.depth),
     pendingSwings: nonNegInt(r.pendingSwings),
+    sinceSpecimen: nonNegInt(r.sinceSpecimen),
+    heat: Math.min(HEAT_MAX - 1, nonNegInt(r.heat)),
+    feverLeft: nonNegInt(r.feverLeft),
+    feverChain: nonNegInt(r.feverChain),
     amountFloor: clampFloor(nonNegInt(r.amountFloor)),
+    pickaxe: Math.min(PICKAXE_MAX, nonNegInt(r.pickaxe)),
+    facilities: FACILITY_IDS.filter(
+      (id) => Array.isArray(r.facilities) && (r.facilities as unknown[]).includes(id),
+    ),
+    refinery: nonNegInt(r.refinery),
     // 発見の記録が無い古い保存値は、在庫があるものを発見済みとみなす
     discovered: RESOURCE_ORES.filter(
       (ore) =>
@@ -358,9 +464,18 @@ export type Block =
  * その深さのブロックの中身。答え方に依らず、シードと深さ（と苦手ボーナスの有無）だけで決まる。
  * 深さは問題が出た瞬間に割り当てる（スロットのレバーオン）ので、抽選はそこで済んでいる。
  */
-export function blockAt(seed: number, depth: number, weak = false, revenge = false): Block {
-  const specimenRate = weak ? SPECIMEN_RATE * WEAK_SPECIMEN_MULTIPLIER : SPECIMEN_RATE;
-  if (hash01(seed, depth, 0) < specimenRate) {
+export function blockAt(
+  seed: number,
+  depth: number,
+  weak = false,
+  revenge = false,
+  bonus: BlockBonus = {},
+): Block {
+  const specimenRate =
+    SPECIMEN_RATE *
+    (weak ? WEAK_SPECIMEN_MULTIPLIER : 1) *
+    (bonus.fever ? FEVER_SPECIMEN_MULTIPLIER : 1);
+  if (bonus.ceiling || hash01(seed, depth, 0) < specimenRate) {
     return { kind: "specimen", roll: hash01(seed, depth, 1) };
   }
   const total = RESOURCE_ORES.reduce((sum, ore) => sum + ore.weight, 0);
@@ -374,6 +489,80 @@ export function blockAt(seed: number, depth: number, weak = false, revenge = fal
     }
   }
   return { kind: "resource", ore, amountRoll: boostRoll(seed, depth, weak, revenge) };
+}
+
+/**
+ * 予告（スロットのリール回転中の予告）。問題が出た瞬間に割り当てたブロックの中身から決まり、
+ * 答えている間その設問の石板に出す。大当たり以上（大当たり・特大）の信頼度：
+ *   - crack（ヒビ）30%・glow（光る）60%・gold（金色）90%（いずれもガセあり）
+ * 予告は鉱石（資源鉱石の配当）だけに出す。標本には出さず、MAX は大当たりと同じ振り分けにする
+ * （確定の虹色は出すぎて鬱陶しいので無くした）。
+ */
+export type Omen = "none" | "crack" | "glow" | "gold";
+
+/** 大当たり・特大のブロックに出す予告の振り分け（残りは予告なし） */
+export const OMEN_ON_HIT: Record<"crack" | "glow" | "gold", number> = {
+  crack: 0.25,
+  glow: 0.3,
+  gold: 0.35,
+};
+
+/** 予告ごとの、大当たり以上の信頼度 */
+export const OMEN_RELIABILITY: Record<"crack" | "glow" | "gold", number> = {
+  crack: 0.3,
+  glow: 0.6,
+  gold: 0.9,
+};
+
+/** 配当表で大当たり・特大に当たる確率（ガセの逆算に使う。MAX はごく稀なので含めない） */
+const HIT_CHANCE = PAYOUT_TIERS.filter((t) => t.id === "big" || t.id === "huge").reduce(
+  (sum, t) => sum + t.chance,
+  0,
+);
+
+/**
+ * 外れのブロックに同じ予告を出す確率（ガセ）。信頼度が OMEN_RELIABILITY に
+ * 合うよう逆算する：r = h·a / (h·a + (1−h)·g) → g = h·a·(1−r) / (r·(1−h))
+ */
+export const OMEN_ON_MISS: Record<"crack" | "glow" | "gold", number> = {
+  crack: gaseRate("crack"),
+  glow: gaseRate("glow"),
+  gold: gaseRate("gold"),
+};
+
+function gaseRate(omen: "crack" | "glow" | "gold"): number {
+  const h = HIT_CHANCE;
+  const a = OMEN_ON_HIT[omen];
+  const r = OMEN_RELIABILITY[omen];
+  return (h * a * (1 - r)) / (r * (1 - h));
+}
+
+function pickOmen(roll: number, table: Record<"crack" | "glow" | "gold", number>): Omen {
+  let rest = roll;
+  for (const omen of ["gold", "glow", "crack"] as const) {
+    if (rest < table[omen]) return omen;
+    rest -= table[omen];
+  }
+  return "none";
+}
+
+/**
+ * そのブロックの予告。中身（blockAt）とシード・深さだけで決まる（答え方では変わらない）。
+ * 信頼度は苦手・取り返せの上乗せが無いときの値で合わせてある。
+ */
+export function omenAt(
+  seed: number,
+  depth: number,
+  weak = false,
+  revenge = false,
+  bonus: BlockBonus = {},
+): Omen {
+  const block = blockAt(seed, depth, weak, revenge, bonus);
+  if (block.kind === "specimen") return "none";
+  const { tier } = payoutOf(block.amountRoll);
+  const roll = hash01(seed, depth, 7);
+  const hit = tier.id === "big" || tier.id === "huge" || tier.id === "max";
+  return pickOmen(roll, hit ? OMEN_ON_HIT : OMEN_ON_MISS);
 }
 
 /** 定着語数で岩盤が割れている地層の数（1〜STRATA.length） */
@@ -439,15 +628,98 @@ export function digOne(
   const specimen = resolveSpecimen(block.roll, retained, state.specimens);
   const had = state.specimens[specimen.id] ?? 0;
   next.specimens = { ...state.specimens, [specimen.id]: had + 1 };
+  next.sinceSpecimen = 0;
   return { state: next, find: { kind: "specimen", specimen, isNew: had === 0 } };
 }
 
 /**
  * 問題が出た瞬間に、その問題で掘るブロック（深さ）を割り当てる。
  * 正解・不正解に関わらず深さは1つ進む（外したブロックは埋まったまま失われる）。
+ * 天井の数えもここで1つ進み、届いていれば bonus.ceiling（標本確定）が付く。
  */
-export function reserveDepth(state: MiningState): { state: MiningState; depth: number } {
-  return { state: { ...state, depth: state.depth + 1 }, depth: state.depth };
+export function reserveDepth(
+  state: MiningState,
+  /** 天井・確変を使うか（設定でオフにできる。lib/pachinkoSettings.ts） */
+  features: { ceiling?: boolean; fever?: boolean } = {},
+): {
+  state: MiningState;
+  depth: number;
+  bonus: BlockBonus;
+  /** 確変の継続抽選があったときの結果 */
+  feverEvent: FeverEvent | null;
+} {
+  const depth = state.depth;
+  const since = state.sinceSpecimen + 1;
+  const next: MiningState = { ...state, depth: depth + 1, sinceSpecimen: since };
+  const bonus: BlockBonus = {};
+  if (features.ceiling !== false && since >= CEILING_SWINGS) bonus.ceiling = true;
+
+  // 確変を切ったら、途中の確変も終わらせる（上乗せも出来事も出さない）
+  if (features.fever === false) {
+    next.feverLeft = 0;
+    next.feverChain = 0;
+    return { state: next, depth, bonus, feverEvent: null };
+  }
+
+  // 確変の10問を使い切っていたら、次の問題が出た瞬間に継続抽選
+  let feverEvent: FeverEvent | null = null;
+  if (next.feverChain > 0 && next.feverLeft === 0) {
+    if (hash01(state.seed, depth, 13) < FEVER_CONTINUE_CHANCE) {
+      next.feverLeft = FEVER_LENGTH;
+      next.feverChain += 1;
+      feverEvent = "continue";
+    } else {
+      next.feverChain = 0;
+      feverEvent = "end";
+    }
+  }
+  if (next.feverLeft > 0) {
+    next.feverLeft -= 1;
+    bonus.fever = true;
+  }
+  return { state: next, depth, bonus, feverEvent };
+}
+
+/** 確変中か（継続抽選待ちを含む） */
+export function inFever(state: MiningState): boolean {
+  return state.feverChain > 0;
+}
+
+/**
+ * 正解1問ぶんの熱を足す。満タンになるか MAX を引いたら確変の突入抽選に入る
+ * （満タンのゲージは0から次の周へ。不正解では呼ばない＝増えないだけで減らない）。
+ * 抽選は掘ったブロックの深さで決まる。確変中に当選すれば10問ぶん延びる。
+ */
+export function gainHeat(
+  state: MiningState,
+  depth: number,
+  find: Find,
+): { state: MiningState; feverEvent: FeverEvent | null } {
+  let heat = state.heat + 1;
+  let lottery = false;
+  if (heat >= HEAT_MAX) {
+    heat = 0;
+    lottery = true;
+  }
+  if (find.kind === "resource" && find.tier === "max") lottery = true;
+  const next: MiningState = { ...state, heat };
+  if (!lottery) return { state: next, feverEvent: null };
+  if (hash01(state.seed, depth, 11) < FEVER_ENTRY_CHANCE) {
+    next.feverLeft += FEVER_LENGTH;
+    next.feverChain = Math.max(1, next.feverChain);
+    return { state: next, feverEvent: "enter" };
+  }
+  return { state: next, feverEvent: "miss" };
+}
+
+/** 下限（強化ぶん＋確変中の上乗せ） */
+function floorFor(state: MiningState, bonus: BlockBonus): number {
+  return clampFloor(state.amountFloor + (bonus.fever ? FEVER_FLOOR_BONUS : 0));
+}
+
+/** 天井まであと何振りか（0 なら次のブロックで標本が確定する） */
+export function swingsToCeiling(state: MiningState): number {
+  return Math.max(0, CEILING_SWINGS - state.sinceSpecimen);
 }
 
 /** そのブロックの中身を、手に入れずに見る（不正解のときの「逃したもの」） */
@@ -457,13 +729,14 @@ export function peekAt(
   retained: number,
   weak = false,
   revenge = false,
+  bonus: BlockBonus = {},
 ): Find {
-  const block = blockAt(state.seed, depth, weak, revenge);
+  const block = blockAt(state.seed, depth, weak, revenge, bonus);
   if (block.kind === "resource") {
     return {
       kind: "resource",
       ore: block.ore,
-      amount: rollAmount(block.amountRoll, state.amountFloor),
+      amount: rollAmount(block.amountRoll, floorFor(state, bonus)),
       tier: payoutOf(block.amountRoll).tier.id,
       isNew: !state.discovered.includes(block.ore.id),
     };
@@ -479,8 +752,9 @@ export function digAt(
   retained: number,
   weak = false,
   revenge = false,
+  bonus: BlockBonus = {},
 ): { state: MiningState; find: Find } {
-  const find = peekAt(state, depth, retained, weak, revenge);
+  const find = peekAt(state, depth, retained, weak, revenge, bonus);
   const next: MiningState = { ...state };
   if (find.kind === "resource") {
     next.resources = {
@@ -493,8 +767,75 @@ export function digAt(
       ...state.specimens,
       [find.specimen.id]: (state.specimens[find.specimen.id] ?? 0) + 1,
     };
+    // 標本を手に入れたら天井の数えは0から
+    next.sinceSpecimen = 0;
   }
   return { state: next, find };
+}
+
+/** ツルハシの段の上限（金剛） */
+export const PICKAXE_MAX = 3;
+
+/**
+ * ツルハシを通して見たブロックの中身。まだ掘れない鉱石なら「硬い岩盤」として、
+ * 代わりに少しの石炭（BEDROCK_COAL_RATE）になる。手には入れない（見るだけ）。
+ */
+export function previewMine(
+  state: MiningState,
+  depth: number,
+  retained: number,
+  weak = false,
+  revenge = false,
+  bonus: BlockBonus = {},
+): Find {
+  const find = peekAt(state, depth, retained, weak, revenge, bonus);
+  if (find.kind !== "resource") return find;
+  const need = ORE_PICKAXE[find.ore.id];
+  if (need <= state.pickaxe) return find;
+  const coal = RESOURCE_ORES[0];
+  return {
+    kind: "resource",
+    ore: coal,
+    amount: Math.max(1, Math.round(find.amount * BEDROCK_COAL_RATE)),
+    // 岩盤は当たりの演出を出さない
+    tier: "small",
+    isNew: !state.discovered.includes(coal.id),
+    blocked: { ore: find.ore, pickaxe: need },
+  };
+}
+
+/** ツルハシを通して掘って手に入れる（正解のとき）。まだ掘れない鉱石は少しの石炭になる */
+export function mineAt(
+  state: MiningState,
+  depth: number,
+  retained: number,
+  weak = false,
+  revenge = false,
+  bonus: BlockBonus = {},
+): { state: MiningState; find: Find } {
+  const find = previewMine(state, depth, retained, weak, revenge, bonus);
+  if (find.kind !== "resource" || !find.blocked) {
+    return digAt(state, depth, retained, weak, revenge, bonus);
+  }
+  const next: MiningState = {
+    ...state,
+    resources: { ...state.resources, [find.ore.id]: state.resources[find.ore.id] + find.amount },
+  };
+  if (find.isNew) next.discovered = [...state.discovered, find.ore.id];
+  return { state: next, find };
+}
+
+/** ツルハシを通した予告。まだ掘れない鉱石のブロックには予告を出さない（当たらないので） */
+export function omenFor(
+  state: MiningState,
+  depth: number,
+  weak = false,
+  revenge = false,
+  bonus: BlockBonus = {},
+): Omen {
+  const block = blockAt(state.seed, depth, weak, revenge, bonus);
+  if (block.kind === "resource" && ORE_PICKAXE[block.ore.id] > state.pickaxe) return "none";
+  return omenAt(state.seed, depth, weak, revenge, bonus);
 }
 
 /** 図鑑の完成度（持っている種の数） */

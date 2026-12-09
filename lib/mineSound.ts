@@ -13,6 +13,7 @@ import { getSoundVolume } from "./clickSound";
 import storage from "./storage";
 
 const BGM_KEY = "vocab-bgm-enabled";
+const CANARY_KEY = "vocab-canary-enabled";
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -164,6 +165,40 @@ export function playMiss(): void {
   const { c, out, volume } = r;
   const t = c.currentTime + 0.1;
   tone(c, out, { freq: 220, at: t, dur: 0.25, gain: 0.12 * volume, type: "triangle", slideTo: 110 });
+}
+
+// ── カナリア ────────────────────────────────────────────────────────────────
+// 25分ごとに鳴くタイマー（lib/canaryTimer.ts）。鳴くだけで入力は止めない。
+
+export function isCanaryEnabled(): boolean {
+  return storage.get<boolean>(CANARY_KEY, true) !== false;
+}
+
+export function setCanaryEnabled(enabled: boolean): void {
+  storage.set(CANARY_KEY, enabled);
+}
+
+/** カナリアのさえずり。高い音を細かく上下させるトリルを、間をあけて3回 */
+export function playCanary(): void {
+  const r = ready();
+  if (!r) return;
+  const { c, out, volume } = r;
+  const start = c.currentTime + 0.05;
+  for (let phrase = 0; phrase < 3; phrase += 1) {
+    const t = start + phrase * 0.7;
+    const notes = phrase === 2 ? 4 : 6;
+    for (let i = 0; i < notes; i += 1) {
+      const base = 2800 + (i % 2) * 700 + phrase * 150;
+      tone(c, out, {
+        freq: base,
+        at: t + i * 0.065,
+        dur: 0.06,
+        gain: 0.09 * volume,
+        type: "sine",
+        slideTo: base * 1.25,
+      });
+    }
+  }
 }
 
 // ── BGM ────────────────────────────────────────────────────────────────────

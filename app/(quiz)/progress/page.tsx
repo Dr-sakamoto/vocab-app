@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import PageHeader from "../../components/PageHeader";
 import RetentionRing from "../../components/game/RetentionRing";
 import DailyGainChart from "../../components/DailyGainChart";
 import ActivityCalendar from "../../components/ActivityCalendar";
@@ -17,45 +18,35 @@ import { STRATA } from "@/lib/mining";
  * （ヘッダーのアイコンから任意のタイミングで開く）。
  */
 export default function ProgressPage() {
-  const { progress } = useQuizGame();
+  const { progress, unlocked } = useQuizGame();
   const { levelCounts, totalWords, dailyGains, exam, calendar } = progress;
 
   const totalMastered = levelCounts[5] ?? 0;
   const latestGain = dailyGains[dailyGains.length - 1]?.gain ?? 0;
 
   return (
-    <div className="app-shell min-h-dvh p-3">
+    <div className="rock-backdrop min-h-dvh p-3">
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 py-3">
-        <header className="flex items-center gap-3">
-          <Link
-            href="/"
-            aria-label="出題画面へ戻る"
-            className="flex h-8 w-8 items-center justify-center rounded-md text-ink-3 transition hover:bg-surface-1 hover:text-ink-2"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="h-4 w-4"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden
-            >
-              <path d="M15 18l-6-6 6-6" />
-            </svg>
-          </Link>
-          <h1 className="text-sm text-ink-1">進捗</h1>
-        </header>
+        <PageHeader title="進捗" />
 
+        {/* 測量所を建てるまでは学習の進捗を伏せ、図鑑だけを見せる */}
+        {!unlocked.progress ? (
+          <div className="stone-panel p-4 text-xs text-ink-3">
+            集落に測量所を建てると、ここに定着の内訳・毎日の伸び・試験までの見込みが出る。{" "}
+            <Link href="/village" className="text-accent underline-offset-2 hover:underline">
+              集落へ
+            </Link>
+          </div>
+        ) : (
+          <>
         {exam ? <ExamCard exam={exam} /> : (
-          <div className="prompt-card p-4 text-xs text-ink-3">
+          <div className="stone-panel p-4 text-xs text-ink-3">
             設定で試験日を入れると、ここに残り日数と到達見込みが出る
           </div>
         )}
 
-        <div className="prompt-card p-4">
-          <h2 className="text-xs text-ink-3">定着レベルの内訳（収録語全体）</h2>
+        <div className="stone-panel p-4">
+          <h2 className="stone-heading">定着レベルの内訳（収録語全体）</h2>
           <div className="mt-3 flex items-center gap-4">
             <RetentionRing levelCounts={levelCounts} poolSize={totalWords} />
             <div className="min-w-0">
@@ -78,18 +69,23 @@ export default function ProgressPage() {
           </div>
         </div>
 
+          </>
+        )}
+
         <MineDex mine={progress.mine} />
 
-        <div className="prompt-card p-4">
-          <h2 className="text-xs text-ink-3">学習カレンダー（直近8週）</h2>
+        {unlocked.progress && (
+          <>
+        <div className="stone-panel p-4">
+          <h2 className="stone-heading">学習カレンダー（直近8週）</h2>
           <div className="mt-3">
             <ActivityCalendar weeks={calendar} />
           </div>
         </div>
 
-        <div className="prompt-card p-4">
+        <div className="stone-panel p-4">
           <div className="flex items-baseline justify-between">
-            <h2 className="text-xs text-ink-3">毎日の伸び率（直近14日）</h2>
+            <h2 className="stone-heading">毎日の伸び率（直近14日）</h2>
             <span
               className="tabular-nums text-xs"
               style={{
@@ -108,6 +104,8 @@ export default function ProgressPage() {
             <DailyGainChart points={dailyGains} />
           </div>
         </div>
+          </>
+        )}
       </div>
     </div>
   );
@@ -120,9 +118,9 @@ export default function ProgressPage() {
  */
 function MineDex({ mine }: { mine: ProgressProps["mine"] }) {
   return (
-    <div className="prompt-card p-4">
+    <div className="stone-panel p-4">
       <div className="flex items-baseline justify-between">
-        <h2 className="text-xs text-ink-3">鉱物図鑑</h2>
+        <h2 className="stone-heading">鉱物図鑑</h2>
         <span className="tabular-nums text-xs text-ink-3">
           地下 {mine.depth}m · {mine.collected} / {mine.specimens.length} 種
         </span>
@@ -132,9 +130,13 @@ function MineDex({ mine }: { mine: ProgressProps["mine"] }) {
           <span key={r.id} className="flex items-center gap-1">
             <span className="h-2 w-2 rounded-sm" style={{ backgroundColor: r.color }} />
             {r.name}
+            <span className="text-accent" aria-label={`レア度 ${r.rarity}`}>
+              {"★".repeat(r.rarity)}
+            </span>
             <span className="tabular-nums text-ink-2">{r.count.toLocaleString()}</span>
           </span>
         ))}
+        <span className="tabular-nums">価値 {mine.resourceValue.toLocaleString()}</span>
       </div>
       <div className="mt-3 space-y-3">
         {STRATA.map((stratum, depth) => {
@@ -189,8 +191,8 @@ function formatDate(key: string, refKey: string = key): string {
 function ExamCard({ exam }: { exam: NonNullable<ProgressProps["exam"]> }) {
   const { daysLeft, remaining, requiredPerDay, pacePerDay, projectedDate, onTrack } = exam;
   return (
-    <div className="prompt-card p-4">
-      <h2 className="text-xs text-ink-3">試験まで（{formatDate(exam.examDate)}）</h2>
+    <div className="stone-panel p-4">
+      <h2 className="stone-heading">試験まで（{formatDate(exam.examDate)}）</h2>
       <div className="mt-2 tabular-nums text-lg text-ink-1">
         {daysLeft > 0 ? (
           <>

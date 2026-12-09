@@ -1,34 +1,47 @@
-<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="VocabBlitz">
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="VocabMine">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#6366F1"/>
-      <stop offset="1" stop-color="#8B5CF6"/>
+    <linearGradient id="rock" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a3424"/>
+      <stop offset="1" stop-color="#1f150e"/>
     </linearGradient>
-    <radialGradient id="glow" cx="0.5" cy="0.42" r="0.55">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.35"/>
-      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    <radialGradient id="torch" cx="0.5" cy="0.62" r="0.5">
+      <stop offset="0" stop-color="#ffb347" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ffb347" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="bolt" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#FFFFFF"/>
-      <stop offset="1" stop-color="#F5F3FF"/>
+    <linearGradient id="gem" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff2a8"/>
+      <stop offset="0.5" stop-color="#ffc83d"/>
+      <stop offset="1" stop-color="#d98a0b"/>
     </linearGradient>
+    <linearGradient id="head" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f1f4f7"/>
+      <stop offset="1" stop-color="#9aa3ad"/>
+    </linearGradient>
+    <clipPath id="sq"><rect width="512" height="512" rx="116"/></clipPath>
   </defs>
 
-  <!-- 背景：角丸スクエア（インディゴ→パープルのブランドグラデーション） -->
-  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
-  <circle cx="256" cy="216" r="200" fill="url(#glow)"/>
+  <g clip-path="url(#sq)">
+    <!-- 岩盤の地と地層の筋 -->
+    <rect width="512" height="512" fill="url(#rock)"/>
+    <path d="M0 150 Q128 128 256 150 T512 140" stroke="#000" stroke-opacity="0.22" stroke-width="10"/>
+    <path d="M0 400 Q140 380 280 402 T512 392" stroke="#000" stroke-opacity="0.22" stroke-width="10"/>
+    <circle cx="256" cy="320" r="250" fill="url(#torch)"/>
 
-  <!-- 稲妻（Blitz＝速さ・瞬発力） -->
-  <path d="M290 96
-           L166 288
-           L232 288
-           L214 416
-           L352 208
-           L280 208
-           Z"
-        fill="url(#bolt)" stroke="#4C3AA8" stroke-width="6" stroke-linejoin="round"/>
+    <!-- 坑口（坑木の枠） -->
+    <path d="M120 512 V196 H392 V512" fill="#120c07"/>
+    <rect x="96" y="166" width="320" height="44" rx="8" fill="#8a5a2e" stroke="#2a1a0c" stroke-width="8"/>
+    <rect x="104" y="206" width="38" height="320" fill="#7a4e27" stroke="#2a1a0c" stroke-width="8"/>
+    <rect x="370" y="206" width="38" height="320" fill="#7a4e27" stroke="#2a1a0c" stroke-width="8"/>
 
-  <!-- 単語カードの角（Vocab＝語彙学習）を稲妻の根元にひとつだけ添える -->
-  <rect x="118" y="330" width="112" height="78" rx="14" fill="#FFFFFF" opacity="0.16"/>
-  <path d="M140 358 h68 M140 380 h44" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" opacity="0.55"/>
+    <!-- 掘り当てた鉱石 -->
+    <path d="M256 290 L310 336 L256 420 L202 336 Z" fill="url(#gem)" stroke="#5a3a08" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M202 336 H310 M256 290 L236 336 L256 420 L276 336 Z" stroke="#5a3a08" stroke-width="5" stroke-linejoin="round" opacity="0.55"/>
+    <path d="M190 290 l-18 -14 M322 290 l18 -14 M256 262 v-22" stroke="#ffe27a" stroke-width="10" stroke-linecap="round"/>
+
+    <!-- ツルハシ（右上から振り下ろす） -->
+    <path d="M398 118 L292 240" stroke="#5a3a1c" stroke-width="26" stroke-linecap="round"/>
+    <path d="M398 118 L292 240" stroke="#c9905a" stroke-width="14" stroke-linecap="round"/>
+    <path d="M300 64 Q420 70 452 188" stroke="#2a1a0c" stroke-width="34" stroke-linecap="round"/>
+    <path d="M300 64 Q420 70 452 188" stroke="url(#head)" stroke-width="20" stroke-linecap="round"/>
+  </g>
 </svg>
