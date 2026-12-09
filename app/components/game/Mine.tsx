@@ -177,8 +177,8 @@ function SwingLamps({ count }: { count: number }) {
 }
 
 /**
- * 炭鉱夫の肩に止まったカナリア（ポモドーロのタイマー）。25分ごとに頭の上へ飛び上がって
- * さえずり、また肩に戻る。画面の札や文字は出さない（絵だけで知らせる）。
+ * 炭鉱夫の頭の上に止まったカナリア（ポモドーロのタイマー）。25分ごとにその場で
+ * 羽ばたいて跳ねながらさえずり、また止まる。画面の札や文字は出さない（絵だけで知らせる）。
  * 鳴くだけで出題も入力も止めない。休むかどうかは本人が決める。
  * 出題画面を5分以上離れていたら休憩とみなし、戻ったときに最初から数え直す
  * （数え始めはモジュールに置き、画面を行き来しても続きから数える）。
@@ -195,10 +195,10 @@ function resumeCanaryClock(now: number) {
   canaryLeftAt = null;
 }
 
-/** 鳴いているあいだの飛び方（肩 → 頭の上で羽ばたきながら漂う → 肩）。CANARY_SONG_MS に合わせる */
+/** 鳴いているあいだの動き（頭の上で羽ばたいて跳ね、また止まる）。CANARY_SONG_MS に合わせる */
 const CANARY_FLIGHT = {
-  x: [0, 8, 16, 13, 17, 14, 8, 0],
-  y: [0, -22, -31, -27, -32, -28, -16, 0],
+  x: [0, -2, 2, -1, 2, -1, 1, 0],
+  y: [0, -10, -6, -12, -7, -11, -5, 0],
   times: [0, 0.08, 0.18, 0.35, 0.55, 0.75, 0.9, 1],
 };
 
@@ -280,9 +280,9 @@ function Canary() {
   if (!enabled || !state) return null;
   const label = state.singing ? "カナリアが鳴いた" : `カナリア ${formatCanaryRemaining(state.remainingMs)}`;
   return (
-    // 左の肩に止まる（炭鉱夫の絵の座標に合わせた位置）
+    // ヘルメットの上に止まる（炭鉱夫の絵の座標に合わせた位置）
     <motion.div
-      className="absolute left-[-6px] top-[19px]"
+      className="absolute left-[10px] top-[-7px]"
       role="timer"
       aria-label={label}
       title={label}
