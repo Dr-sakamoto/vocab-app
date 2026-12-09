@@ -1105,6 +1105,8 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
   // 配当の段で見せ方を変える。普通（2桁）は控えめにして、大当たり以上との差を大きくする
   const tier = find.kind === "resource" ? find.tier : null;
   const hit = slotHit(dig);
+  // 中当たり（100〜299）：大当たりほど派手にせず、数がポンと跳ねてかけらが少し散る
+  const mid = tier === "mid";
   const style = hit ? HIT_STYLE[hit] : null;
   const numberClass = style
     ? style.number
@@ -1118,8 +1120,8 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
       <motion.span
         className={`inline-block origin-left tabular-nums leading-none ${numberClass}`}
         initial={{ scale: 1 }}
-        animate={{ scale: hit ? HIT_SCALE[hit] : 1 }}
-        transition={{ duration: 0.4, ease: "easeOut", delay: hit ? 0.1 : 0 }}
+        animate={{ scale: hit ? HIT_SCALE[hit] : mid ? [1, 1.4, 1.15] : 1 }}
+        transition={{ duration: mid ? 0.45 : 0.4, ease: "easeOut", delay: hit ? 0.1 : 0 }}
       >
         +<TierCountUp value={amount} tier={find.tier} />
       </motion.span>
@@ -1134,6 +1136,7 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
       aria-live="polite"
     >
       {style && <Burst color={findColor(find)} count={style.burst} reach={style.reach} />}
+      {mid && <Burst color={findColor(find)} count={6} reach={34} />}
       <OreIcon
         color={findColor(find)}
         specimen={find.kind === "specimen"}

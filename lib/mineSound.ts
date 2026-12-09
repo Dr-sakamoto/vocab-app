@@ -130,7 +130,10 @@ export function playGain(tier: PayoutTierId | "specimen", isNew = false): void {
       tone(c, out, { freq: NOTE.E6, at: t, dur: 0.12, gain: 0.08 * v, type: "sine" });
       break;
     case "mid":
+      // 中当たり：2音に、きらっとした高い音を足す（大当たりよりは短く小さく）
       seq([NOTE.G5, NOTE.C6], 0.07, 0.12, "sine");
+      tone(c, out, { freq: NOTE.G6, at: t + 0.16, dur: 0.18, gain: 0.07 * v, type: "triangle" });
+      tone(c, out, { freq: NOTE.C6 * 2, at: t + 0.22, dur: 0.22, gain: 0.05 * v, type: "sine" });
       break;
     case "big":
       seq([NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C6], 0.07, 0.16);
