@@ -50,6 +50,18 @@
   --positive: #176a3d; /* 6.1:1 */
   --negative: #c0342c; /* 5.1:1 */
   --negative-surface: #fbe8e5;
+
+  /* ── 採掘の縦穴（出題画面の背景。CLAUDE.md「採掘レイヤー」） ──
+     岩盤（--mine-stone）の上に出題語と補助の文字が乗るので、--ink-1 / --ink-3 が
+     この上で 4.5:1 を保つ明るさにしてある（tests/palette.test.mjs）。 */
+  --mine-sky: #9fe3ef;
+  --mine-cloud: #ffffff;
+  --mine-grass: #4fc23c;
+  --mine-dirt: #9a6866;
+  --mine-pebble: #b4a3a2;
+  --mine-stone: #c4c6c2; /* 粘板岩（スレート）の灰色 */
+  --mine-ink-3: #474c55; /* 石板の上の補助文字。--ink-3 では灰色に沈むので一段濃くする（5.0:1） */
+  --mine-outline: #1d2027;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -78,6 +90,16 @@
     --positive: #5ecb8f; /* 9.1:1 */
     --negative: #ff6b6b; /* 6.6:1 */
     --negative-surface: #2a1518; /* この上で --ink-1 が 14.4:1 を保つ */
+
+    /* 採掘の縦穴（夜の坑道） */
+    --mine-sky: #1c2747;
+    --mine-cloud: #3a4566;
+    --mine-grass: #2f6e3a;
+    --mine-dirt: #4a3332;
+    --mine-pebble: #5d4846;
+    --mine-stone: #33373e;
+    --mine-ink-3: #aab2bf; /* 5.6:1 */
+    --mine-outline: #07080b;
   }
 }
 
@@ -309,6 +331,128 @@ a {
 
 @media (prefers-reduced-motion: reduce) {
   .ios-spinner-bar {
+    animation: none;
+  }
+}
+
+/* ── 採掘の縦穴 ─────────────────────────────────────────────────────────────
+   出題中の答案を「縦穴に積まれた岩盤」として見せる。両脇は土の壁で、
+   設問1問が石板1枚。窓が進むと上の石板が抜け（掘られ）、下から次がせり上がる。
+   文字は岩盤（--mine-stone）の上にだけ乗せる。土や空の上には置かない。 */
+.mine-surface {
+  background: var(--mine-sky);
+}
+/* 地面：地層の色（インラインで深さごとに変える）の上に、小石と地層の筋を流す */
+.mine-ground {
+  background-image:
+    radial-gradient(circle at 15% 30%, var(--mine-pebble) 0 3px, transparent 4px),
+    radial-gradient(circle at 62% 70%, var(--mine-pebble) 0 4px, transparent 5px),
+    radial-gradient(circle at 35% 85%, rgba(0, 0, 0, 0.18) 0 2px, transparent 3px),
+    linear-gradient(transparent 0 46px, rgba(0, 0, 0, 0.12) 46px 48px, transparent 48px);
+  background-size: 120px 48px, 90px 48px, 70px 48px, 100% 48px;
+}
+.mine-grass-strip {
+  background: var(--mine-grass);
+  border-bottom: 2px solid rgba(0, 0, 0, 0.2);
+}
+.mine-hole {
+  background: rgba(0, 0, 0, 0.38);
+  border-left: 2px solid rgba(0, 0, 0, 0.35);
+  border-right: 2px solid rgba(0, 0, 0, 0.35);
+}
+
+.mine-shaft {
+  background-color: var(--mine-dirt);
+  background-image:
+    radial-gradient(circle at 12% 30%, var(--mine-pebble) 0 5px, transparent 6px),
+    radial-gradient(circle at 88% 55%, var(--mine-pebble) 0 7px, transparent 8px),
+    radial-gradient(circle at 7% 78%, var(--mine-pebble) 0 4px, transparent 5px),
+    radial-gradient(circle at 93% 15%, var(--mine-pebble) 0 4px, transparent 5px);
+  background-size: 100% 260px;
+}
+
+.mine-shaft ol > li {
+  --ink-3: var(--mine-ink-3);
+  --color-ink-3: var(--mine-ink-3);
+  background-color: var(--mine-stone);
+  /* 石板の質感：細かい斑点と、上の縁の光・下の縁の影（彫り出した板の厚み） */
+  background-image:
+    radial-gradient(circle at 18% 22%, rgba(255, 255, 255, 0.18) 0 1.5px, transparent 2px),
+    radial-gradient(circle at 72% 64%, rgba(0, 0, 0, 0.12) 0 1.5px, transparent 2px),
+    radial-gradient(circle at 46% 86%, rgba(255, 255, 255, 0.14) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 88% 30%, rgba(0, 0, 0, 0.1) 0 1px, transparent 1.5px);
+  background-size: 37px 29px, 53px 41px, 29px 23px, 61px 47px;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+  border: 3px solid var(--mine-outline);
+  border-radius: 6px;
+  padding: 0.6rem 0.75rem 0.75rem 0.25rem;
+  /* 採点が返って正解の訳語・掘ったものが出ても高さが変わらないよう、2行ぶんを先に空けておく。
+     石板が伸びると下の回答中の欄が押し下げられ、目が追い直しになる */
+  min-height: 11rem;
+}
+
+/* 大当たり以上：石板ごと金色に光らせる（入力は止めない）。段が上がるほど強く・長く */
+.mine-shaft ol > li[data-hit] {
+  border-color: #e8b923;
+  animation: mine-hit-glow 0.9s ease-out 3;
+}
+.mine-shaft ol > li[data-hit="huge"] {
+  animation: mine-hit-glow-strong 0.7s ease-out 5;
+}
+.mine-shaft ol > li[data-hit="max"] {
+  border-color: transparent;
+  background:
+    linear-gradient(var(--mine-stone), var(--mine-stone)) padding-box,
+    linear-gradient(90deg, #ff4d4d, #ffb020, #ffe23d, #3ddc84, #3da5ff, #a35cff, #ff4d4d) border-box;
+  background-size: 100% 100%, 300% 100%;
+  animation:
+    mine-hit-glow-strong 0.7s ease-out 8,
+    mine-rainbow-shift 1.2s linear infinite;
+}
+@keyframes mine-hit-glow {
+  0% { box-shadow: 0 0 0 0 rgba(255, 200, 40, 0.9), 0 0 0 0 rgba(255, 200, 40, 0.6); }
+  60% { box-shadow: 0 0 0 4px rgba(255, 200, 40, 0.7), 0 0 28px 8px rgba(255, 200, 40, 0.45); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 200, 40, 0), 0 0 0 0 rgba(255, 200, 40, 0); }
+}
+@keyframes mine-hit-glow-strong {
+  0% { box-shadow: 0 0 0 0 rgba(255, 190, 30, 1), 0 0 0 0 rgba(255, 220, 80, 0.8); }
+  50% { box-shadow: 0 0 0 6px rgba(255, 190, 30, 0.8), 0 0 44px 16px rgba(255, 220, 80, 0.6); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 190, 30, 0), 0 0 0 0 rgba(255, 220, 80, 0); }
+}
+
+/* MAX の数字と札：虹色を流す */
+.mine-rainbow {
+  background: linear-gradient(90deg, #ff4d4d, #ffb020, #e6c200, #2fbf71, #3da5ff, #a35cff, #ff4d4d);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: mine-rainbow-shift 1.2s linear infinite;
+}
+.mine-rainbow-bg {
+  background: linear-gradient(90deg, #ff4d4d, #ffb020, #e6c200, #2fbf71, #3da5ff, #a35cff, #ff4d4d);
+  background-size: 300% 100%;
+  animation: mine-rainbow-shift 1.2s linear infinite;
+}
+@keyframes mine-rainbow-shift {
+  from { background-position: 0% 0, 0% 0; }
+  to { background-position: 0% 0, 300% 0; }
+}
+.mine-rainbow,
+.mine-rainbow-bg {
+  animation-name: mine-rainbow-text;
+}
+@keyframes mine-rainbow-text {
+  from { background-position: 0% 0; }
+  to { background-position: 300% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mine-shaft ol > li[data-hit],
+  .mine-rainbow,
+  .mine-rainbow-bg {
     animation: none;
   }
 }

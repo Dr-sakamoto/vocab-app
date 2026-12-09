@@ -6,6 +6,7 @@ import DailyGainChart from "../../components/DailyGainChart";
 import ActivityCalendar from "../../components/ActivityCalendar";
 import { RETENTION_LEVELS } from "@/lib/retention";
 import { ProgressProps, useQuizGame } from "../../contexts/QuizGameContext";
+import { STRATA } from "@/lib/mining";
 
 /**
  * 進捗欄（`/progress`）。
@@ -77,6 +78,8 @@ export default function ProgressPage() {
           </div>
         </div>
 
+        <MineDex mine={progress.mine} />
+
         <div className="prompt-card p-4">
           <h2 className="text-xs text-ink-3">学習カレンダー（直近8週）</h2>
           <div className="mt-3">
@@ -105,6 +108,68 @@ export default function ProgressPage() {
             <DailyGainChart points={dailyGains} />
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 鉱物図鑑。地層ごとに並べ、持っている標本は色と名前、持っていない標本は
+ * 「？」で伏せる。岩盤が割れていない地層（定着語数が足りない）は鍵付きで見せる。
+ * 資源鉱石は在庫の数だけ（使い道は保留中）。
+ */
+function MineDex({ mine }: { mine: ProgressProps["mine"] }) {
+  return (
+    <div className="prompt-card p-4">
+      <div className="flex items-baseline justify-between">
+        <h2 className="text-xs text-ink-3">鉱物図鑑</h2>
+        <span className="tabular-nums text-xs text-ink-3">
+          地下 {mine.depth}m · {mine.collected} / {mine.specimens.length} 種
+        </span>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-ink-3">
+        {mine.resources.map((r) => (
+          <span key={r.id} className="flex items-center gap-1">
+            <span className="h-2 w-2 rounded-sm" style={{ backgroundColor: r.color }} />
+            {r.name}
+            <span className="tabular-nums text-ink-2">{r.count.toLocaleString()}</span>
+          </span>
+        ))}
+      </div>
+      <div className="mt-3 space-y-3">
+        {STRATA.map((stratum, depth) => {
+          const items = mine.specimens.filter((x) => x.specimen.stratum === depth);
+          const unlocked = items[0]?.unlocked ?? false;
+          return (
+            <div key={stratum.name}>
+              <div className="text-[11px] text-ink-3">
+                {stratum.name}
+                {!unlocked && ` · 定着 ${stratum.retainedRequired} 語で岩盤が割れる`}
+              </div>
+              <div className="mt-1 grid grid-cols-5 gap-1.5">
+                {items.map(({ specimen, count }) => (
+                  <div
+                    key={specimen.id}
+                    className={`flex flex-col items-center rounded-md bg-surface-2 px-1 py-1.5 ${
+                      unlocked ? "" : "opacity-40"
+                    }`}
+                    title={count > 0 ? `${specimen.formula}・硬度 ${specimen.hardness}` : undefined}
+                  >
+                    <span
+                      className="h-3.5 w-3.5 rotate-45 rounded-sm"
+                      style={{
+                        backgroundColor: count > 0 ? specimen.color : "var(--line)",
+                      }}
+                    />
+                    <span className="mt-1 w-full truncate text-center text-[10px] text-ink-2">
+                      {count > 0 ? specimen.name : "？"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

@@ -6,6 +6,7 @@ import TypingAnswerRow from "./TypingAnswerRow";
 import { QuizEntry } from "@/lib/types";
 import { getPromptPhrase } from "@/lib/vocab/phrase";
 import { getConfusable } from "@/lib/vocab";
+import { SlotDig, SlotFind, slotHit } from "./Mine";
 
 export interface QuizSheetProps {
   entries: QuizEntry[];
@@ -24,6 +25,8 @@ export interface QuizSheetProps {
   registerInput: (slot: number, element: HTMLInputElement | null) => void;
   /** 誤答に紛らわしい語を添えるか。結果発表でだけ true */
   showConfusables?: boolean;
+  /** 設問ごとの採掘の当たり（正解したその場で掘ったもの）。石板の中に出す */
+  slotFinds?: Record<number, SlotDig>;
 }
 
 /** いま見えている設問のうち、まだ確定していない最初の1問（答えるべき欄） */
@@ -65,22 +68,29 @@ export default function QuizSheet({
   onCompositionEnd,
   registerInput,
   showConfusables = false,
+  slotFinds,
 }: QuizSheetProps) {
   const activeSlot = firstOpenSlot(entries, visibleSlots);
   return (
-    <ol className="flex flex-col gap-4">
-      <AnimatePresence initial={false}>
+    // 送りは列ごと1枚ぶん、ひとかたまりで上へ動かす（目で追う動きを1つにする）。
+    // 抜ける石板は popLayout で流れから外し、残りと同時に動かす（2段階に分けない）。
+    // 石板の高さは採点の前後で変わらない（.mine-shaft の min-height）ので、
+    // 回答中の欄はいつも同じ位置に止まる。
+    <ol className="relative flex flex-col gap-4">
+      <AnimatePresence initial={false} mode="popLayout">
         {visibleSlots.map((slot) => {
           const entry = entries[slot];
           if (!entry) return null;
+          const hit = slotHit(slotFinds?.[slot]);
           return (
             <motion.li
               key={`${entry.item.id}-${slot}`}
+              data-hit={hit ?? undefined}
               layout="position"
-              initial={{ opacity: 0, y: 28 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+              initial={{ y: "calc(100% + 1rem)" }}
+              animate={{ y: 0 }}
+              exit={{ opacity: 0, y: "calc(-100% - 1rem)" }}
+              transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
             >
               <QuestionCard
                 number={slot + 1}
@@ -88,6 +98,8 @@ export default function QuizSheet({
                 word={entry.item.target}
                 collocation={getPromptPhrase(entry.item)}
                 answered={entry.committed}
+                weak={entry.weak === true}
+                revenge={entry.revenge === true}
                 audioOnly={entry.audioOnly === true && entry.outcome === null}
               />
               <div className="mt-1.5">
@@ -107,6 +119,7 @@ export default function QuizSheet({
                   confusable={showConfusables ? getConfusable(entry.item.id) : null}
                 />
               </div>
+              {slotFinds?.[slot] && <SlotFind dig={slotFinds[slot]} />}
             </motion.li>
           );
         })}

@@ -93,11 +93,43 @@ import {
   recordSetCompleted,
 } from "@/lib/dailyGoal";
 import { collectPlayedDates, getWeeklyGoalStatus, WeeklyGoalStatus } from "@/lib/weeklyGoal";
-import { WordStat, PlayEvaluation, SessionAnswer } from "@/lib/types";
+import { WordStat, PlayEvaluation, SessionAnswer, QuizEntry } from "@/lib/types";
 import storage from "@/lib/storage";
 import { StudyScreenProps } from "../components/game/StudyScreen";
+import { MineView, SlotDig } from "../components/game/Mine";
+import {
+  Find,
+  MiningState,
+  RESOURCE_ORES,
+  ResourceId,
+  SPECIMENS,
+  STRATA,
+  Specimen,
+  countCollected,
+  createMiningState,
+  clearRevenge,
+  digAt,
+  markRevenge,
+  peekAt,
+  reserveDepth,
+  normalizeMiningState,
+  unlockedStrata,
+} from "@/lib/mining";
+import { playGain, playMiss, playSwing } from "@/lib/mineSound";
+
+/** 手元に残す採掘の記録の数。区切り無しで流れ続けるので直近ぶんだけ */
+const MINE_LOG_LIMIT = 60;
 
 const APPROVED_ANSWERS_KEY = "vocab-approved-answers";
+
+/**
+ * 採掘で「苦手」として配当を上げる語か。出題済みでまだ定着していない段階
+ * （Lv.1：一度も正解していない／Lv.2：正解1回）。未出題の語は含めない。
+ */
+function isWeakForMining(stat: WordStat | undefined): boolean {
+  const level = getRetentionLevel(stat);
+  return level === 1 || level === 2;
+}
 const REJECTED_ANSWERS_KEY = "vocab-rejected-answers";
 
 interface FlashProps {
@@ -148,6 +180,13 @@ export interface ProgressProps {
   exam: (ExamPlan & { examDate: string }) | null;
   /** 直近8週の学習カレンダー（月曜始まり、古い週が先頭） */
   calendar: CalendarDay[][];
+  /** 鉱物図鑑と資源の在庫 */
+  mine: {
+    specimens: { specimen: Specimen; count: number; unlocked: boolean }[];
+    resources: { id: ResourceId; name: string; color: string; count: number }[];
+    depth: number;
+    collected: number;
+  };
 }
 
 interface QuizGameContextValue {
@@ -221,8 +260,10 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
    * 苦手パーソナライズを止め、全語をシャッフル順で流す。保存値の復元前は null。
    */
   const [lapState, setLapState] = useState<LapState | null>(null);
-  /** 出題中のセットを解き終えたときの周回状態。セットの締めで lapState へ確定する */
+  /** 出題中のセットを解き終えたときの周回状態（締めで周回の表示に使う） */
   const pendingLapRef = useRef<LapState | null>(null);
+  /** 最後に引いた時点の周回状態。継ぎ足しの抽選はこれを起点にする */
+  const lapRef = useRef<LapState | null>(null);
   /** 締めたセットが周回出題だったか。結果発表で周回の進み具合を出すかどうか */
   const [resultFromLap, setResultFromLap] = useState<boolean>(false);
 
@@ -243,6 +284,36 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
    */
   const pendingPhaseRef = useRef<"quiz" | "result" | null>(null);
   const correctSoundRef = useRef<HTMLAudioElement | null>(null);
+
+  /**
+   * 採掘の状態（lib/mining.ts）。正解で保留に振りを積み、結果発表で消化する。
+   * 復元前は null（その間は積みも掘りもしない）。
+   */
+  const [mining, setMining] = useState<MiningState | null>(null);
+  /**
+   * 採掘の状態の鏡。問題を出した瞬間の深さの割り当てと、採点が返ったときの
+   * 掘削を同じ操作の中で続けて行うので、state の反映を待たずに読み書きする。
+   */
+  const miningRef = useRef<MiningState | null>(null);
+  useEffect(() => {
+    miningRef.current = mining;
+  }, [mining]);
+  const updateMining = useCallback((next: MiningState) => {
+    miningRef.current = next;
+    setMining(next);
+  }, []);
+
+  /**
+   * いまのセットで掘り出したもの。どの設問の正解で掘ったか（slot）も持ち、
+   * その設問の石板に当たりを出す。前の端末操作から持ち越した振りは slot が null。
+   * セットが変われば（setId で）空として扱う。
+   */
+  const [mineLog, setMineLog] = useState<
+    { setId: number; slot: number; find: Find; missed: boolean }[]
+  >([]);
+
+  /** 10問ぶんを締めるたびに進む。区切りの裏でクラウド同期を走らせる合図 */
+  const [syncTick, setSyncTick] = useState<number>(0);
 
   const [dailyStreak, setDailyStreak] = useState<StreakState>(EMPTY_STREAK);
   const [dailyProgress, setDailyProgress] = useState<DailyProgressMap>(EMPTY_DAILY_PROGRESS);
@@ -317,6 +388,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     entries,
     setId,
     startSet,
+    appendSet,
+    size,
     markShown,
     setInput,
     commit,
@@ -490,6 +563,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         }
 
         setLapState(normalizeLapState(storage.get<unknown>(STORAGE_KEYS.LAP_ORDER, null)));
+        setMining(normalizeMiningState(storage.get<unknown>(STORAGE_KEYS.MINING, null)));
 
         // 単語進捗。旧ID `w${i}` で保存されたレコードは安定IDへ移行する
         const parsed = storage.get<unknown[] | null>(STORAGE_KEYS.PROGRESS, null);
@@ -530,13 +604,21 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           poolIndex,
           item: VOCAB_ITEMS[poolIndex],
           audioOnly: audioOnly[slot],
+          // 苦手な語（採掘の配当が上がる）。出した瞬間の定着レベルで決めて固定する
+          weak: isWeakForMining(stats[poolIndex]),
+          // 前に間違えた語（「取り返せ」）。これも出した瞬間に決めて固定する
+          revenge: miningRef.current?.revenge.includes(VOCAB_ITEMS[poolIndex].id) === true,
         }));
       };
 
-      const lap = lapState ?? createLapState();
+      // 区切り無しで継ぎ足すので、前の10問を解き終える前に次を引くことがある。
+      // 周回は引いた時点で進めておく（締めを待つと同じ10語をもう一度引く）。
+      const lap = lapRef.current ?? lapState ?? createLapState();
       if (isLapLocked(lap, GAME.LAP_LOCK_COUNT)) {
         const { indices, next } = pickLapSet(lap, VOCAB_ITEMS.length, GAME.PLAY_LIMIT);
         pendingLapRef.current = next;
+        lapRef.current = next;
+        setLapState(next);
         return toQuestions(indices);
       }
       pendingLapRef.current = null;
@@ -554,12 +636,20 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     [lapState, pickNextQuestionIndex, stats],
   );
 
+  /**
+   * 継ぎ足した10問ごとの範囲（答案上の添字）。10問ぶんの採点が出そろったら
+   * その範囲だけを締める（統計・解放・今日のセット数・同期）。画面には区切りを出さない。
+   */
+  const chunkBoundsRef = useRef<{ start: number; end: number }[]>([]);
+
   // 復元完了後に最初のセットを組む（復元された stats・プールを反映した抽選にする）
   const didInitQuestionRef = useRef<boolean>(false);
   useEffect(() => {
     if (!isLoaded || didInitQuestionRef.current) return;
     didInitQuestionRef.current = true;
-    startSet(pickSet([], 1.0));
+    const picked = pickSet([], 1.0);
+    chunkBoundsRef.current = [{ start: 0, end: picked.length }];
+    startSet(picked);
     markDailyPlay();
   }, [isLoaded, pickSet, startSet, markDailyPlay]);
 
@@ -591,26 +681,26 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     storage.set(STORAGE_KEYS.LAP_ORDER, lapState);
   }, [lapState]);
 
-  // ── 10問セットの締め（評価 + 統計反映 + プール解放）─────────────────────
-  /**
-   * 全問の採点が返ってから一度だけ走る。10問ぶんの正誤をまとめて
-   * 統計へ畳み込み、そこで初めて結果を表に出す。
-   */
-  const finishSet = useCallback(() => {
-    if (resultUnlockAppliedRef.current) return;
-    resultUnlockAppliedRef.current = true;
+  useEffect(() => {
+    if (!didLoadFromStorageRef.current || !mining) return;
+    storage.set(STORAGE_KEYS.MINING, mining);
+  }, [mining]);
 
+  // ── 10問ごとの締め（統計反映 + プール解放）。画面には区切りを出さない ───
+  /**
+   * 10問ぶんの採点が出そろうたびに裏で走る。その10問の正誤をまとめて
+   * 統計へ畳み込む。結果発表へは遷移せず、出題はそのまま流れ続ける
+   * （CLAUDE.md「採掘レイヤー」：区切り無しのシームレス出題）。
+   */
+  const finishSet = useCallback((chunk: QuizEntry[]) => {
+    const entries = chunk;
     const { answers, score, bestStreak } = summarizeSet(entries, stats);
 
     // 正誤カウントに加えて分散学習の状態（最終解答時刻・連続正解数）も更新する
     setStats((prevStats) => applySetToStats(entries, prevStats));
 
-    // 周回出題のセットなら、解き終えたこの時点で周回を進める
+    // 周回は引いた時点で進めてある（pickSet）。ここでは表示用の印だけ
     setResultFromLap(pendingLapRef.current !== null);
-    if (pendingLapRef.current) {
-      setLapState(pendingLapRef.current);
-      pendingLapRef.current = null;
-    }
 
     // 進捗欄の「毎日の伸び率」用に、今日時点の定着語数（収録語全体）を記録する。
     // セットを畳み込んだあとの統計を使う（そうしないと1セット遅れる）。
@@ -644,6 +734,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
 
     setSetAnswers(answers);
     setSetScore(score);
+
     setResultEvaluation(
       evaluatePlay({
         answers,
@@ -667,10 +758,13 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     unlockMore(step);
     if (step > 0 || score === GAME.PLAY_LIMIT) playCorrectSound();
 
-    pendingPhaseRef.current = "result";
-    router.push("/result");
+    // 次の10問の所要時間はここから測る。区切りの同期も裏で走らせる
+    setStartedAtRef.current = Date.now();
+    setFlowPlayCount((count) => count + 1);
+    markDailyPlay();
+    setSyncTick((tick) => tick + 1);
   }, [
-    entries,
+    markDailyPlay,
     stats,
     flowPlayCount,
     playCorrectSound,
@@ -678,15 +772,43 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     unlockedIndices,
     unlockedPoolSize,
     allIndices,
-    router,
   ]);
 
-  // 全問確定して採点も出そろったら、そのまま結果発表へ移る。
+  // 10問ぶんの採点が出そろった範囲から順に締める。結果発表へは移らない。
   // ここに「採点する」ボタンは置かない（押させるだけの割り込みになる）。
   useEffect(() => {
-    if (phase !== "quiz" || !allGraded) return;
-    finishSet();
-  }, [phase, allGraded, finishSet]);
+    if (phase !== "quiz") return;
+    const bounds = chunkBoundsRef.current;
+    while (bounds.length > 0) {
+      const { start, end } = bounds[0];
+      if (end > entries.length) break;
+      const chunk = entries.slice(start, end);
+      if (!chunk.every((entry) => entry.committed && entry.outcome !== null)) break;
+      bounds.shift();
+      finishSet(chunk);
+    }
+  }, [phase, entries, finishSet]);
+
+  /**
+   * 答案の後ろに次の10問を継ぎ足す。直近に出した語は外し、正答率は直近の
+   * 採点済み10問から出す。窓が末尾に近づいたら呼ぶ（submitSlot）。
+   */
+  const appendNextSet = useCallback(() => {
+    const recent = entries.slice(-GAME.PLAY_LIMIT * 2);
+    const graded = entries.filter((entry) => entry.outcome !== null).slice(-GAME.PLAY_LIMIT);
+    const accuracy =
+      graded.length > 0
+        ? graded.filter((entry) => entry.outcome?.correct).length / graded.length
+        : 1;
+    const picked = pickSet(
+      recent.map((entry) => entry.poolIndex),
+      accuracy,
+    );
+    if (picked.length === 0) return;
+    const start = size();
+    chunkBoundsRef.current.push({ start, end: start + picked.length });
+    appendSet(picked);
+  }, [entries, pickSet, size, appendSet]);
 
   // ── 回答の確定 ─────────────────────────────────────────────────────────────
   /**
@@ -706,7 +828,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     const next = windowStart + 1;
     // 窓の中は確定済みなので、新しく補充される末尾の設問がいま答えるべき欄
     const newBottom = next + QUIZ_WINDOW_SIZE - 1;
-    if (newBottom < entries.length) {
+    if (newBottom < size()) {
       // preventScroll: true — 直後に始まるコンベアアニメーションの最中に
       // ブラウザ側のスクロール調整が入ると、transform と競合して見た目が
       // ガクつく（画面自体は quiz-shell で視覚ビューポートに固定済み）。
@@ -717,7 +839,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       flushSync(() => setWindowStart(next));
       inputRefs.current[next]?.blur();
     }
-  }, [windowStart, entries.length]);
+  }, [windowStart, size]);
 
   /**
    * 回答を確定する。採点は裏で走り、結果は待たない。
@@ -731,6 +853,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     // 空欄のまま送るだけのセットでも所要時間を測れるように、確定でも起点を置く
     if (setStartedAtRef.current === null) setStartedAtRef.current = Date.now();
     commit(slot);
+    // 末尾の窓に入ったら次の10問を継ぎ足す（区切り無しで流し続ける）
+    if (slot >= size() - QUIZ_WINDOW_SIZE) appendNextSet();
     if (canAdvance(windowStart)) {
       advanceWindow();
       return;
@@ -740,7 +864,16 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       (s) => s !== slot && !entries[s].committed,
     );
     if (open !== undefined) focusQuestion(open);
-  }, [commit, canAdvance, advanceWindow, windowStart, entries, focusQuestion]);
+  }, [
+    commit,
+    canAdvance,
+    advanceWindow,
+    windowStart,
+    entries,
+    focusQuestion,
+    size,
+    appendNextSet,
+  ]);
 
   // 下を確定した時点では上の採点がまだ返っていなかった場合のフォールバック。
   // 採点が返り次第（entries の更新のたびに）進めるかどうかを見直し、
@@ -763,16 +896,39 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     };
   }, [phase, entries, windowStart, canAdvance, advanceWindow]);
 
+  /** 設問ごとに割り当てた坑道の深さ（スロットのレバーオン）。キーは `${setId}-${slot}` */
+  const slotDepthRef = useRef<Map<string, number>>(new Map());
+  /**
+   * 問題が出た瞬間（回答欄にカーソルが入ったとき）に、その問題で掘るブロックを
+   * 割り当てる。抽選はここで済んでいて、答え方では中身が変わらない。
+   */
+  const reserveSlotDepth = useCallback(
+    (slot: number): number | null => {
+      const key = `${setId}-${slot}`;
+      const reserved = slotDepthRef.current.get(key);
+      if (reserved !== undefined) return reserved;
+      const current = miningRef.current;
+      if (!current) return null;
+      const { state, depth } = reserveDepth(current);
+      slotDepthRef.current.set(key, depth);
+      updateMining(state);
+      return depth;
+    },
+    [setId, updateMining],
+  );
+
   /** 回答欄にカーソルが入ったら、その設問を読み上げ、想起時間の計測を始める */
   const handleFocusSlot = useCallback((slot: number) => {
     if (phase !== "quiz") return;
     const entry = entries[slot];
     if (!entry) return;
     markShown(slot);
+    // 問題が出た瞬間に、この問題で掘るブロックを割り当てる（抽選はここで済む）
+    reserveSlotDepth(slot);
     const { target } = entry.item;
     const phrase = getPromptPhrase(entry.item);
     speakEnglishWord(phrase ? `${target} ${phrase}` : target);
-  }, [entries, phase, markShown]);
+  }, [entries, phase, markShown, reserveSlotDepth]);
 
   /**
    * リザルトから次の10問セットへ。出題画面（`/`）へ遷移して中身を入れ替える。
@@ -806,7 +962,9 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       .filter((entry) => entry.outcome?.correct)
       .map((entry) => entry.poolIndex);
     const accuracy = entries.length > 0 ? setScore / entries.length : 1;
-    startSet(pickSet(solved, accuracy));
+    const picked = pickSet(solved, accuracy);
+    chunkBoundsRef.current = [{ start: 0, end: picked.length }];
+    startSet(picked);
 
     setLastUnlockCount(0);
     resultUnlockAppliedRef.current = false;
@@ -941,9 +1099,83 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
   // 別の端末を開いた時点で最新の進捗が乗っている状態にする。
   // 画面遷移を挟んでも待ち時間は挟まないので、コアループは止まらない。
   useEffect(() => {
-    if (phase !== "result") return;
+    if (syncTick === 0) return;
     syncAuto();
-  }, [phase, syncAuto]);
+  }, [syncTick, syncAuto]);
+
+  /** 収録語全体の定着語数。採掘の岩盤（深い地層の解放）はこれで割れる */
+  const retainedAll = useMemo(() => countRetained(allIndices, stats), [allIndices, stats]);
+
+  // 採点が返ったら、その場で炭鉱夫が1振りする（同じ設問は1度だけ）。
+  // 正解なら割り当て済みのブロックを掘って手に入れ、不正解・無回答なら
+  // 中身を見せるだけで失う（0確定）。
+  const processedSlotsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!miningRef.current) return;
+    const results: { slot: number; find: Find; missed: boolean }[] = [];
+    entries.forEach((entry, slot) => {
+      if (!entry.committed || entry.outcome === null) return;
+      const key = `${setId}-${slot}`;
+      if (processedSlotsRef.current.has(key)) return;
+      const depth = reserveSlotDepth(slot);
+      const current = miningRef.current;
+      if (depth === null || !current) return;
+      processedSlotsRef.current.add(key);
+      const weak = entry.weak === true;
+      const revenge = entry.revenge === true;
+      const wordKey = entry.item.id;
+      if (entry.outcome.correct) {
+        const dug = digAt(current, depth, retainedAll, weak, revenge);
+        updateMining(clearRevenge(dug.state, wordKey));
+        results.push({ slot, find: dug.find, missed: false });
+      } else {
+        // 外した語は「取り返せ」に積む（次に出たとき大当たり以上が確定）
+        updateMining(markRevenge(current, wordKey));
+        results.push({
+          slot,
+          find: peekAt(current, depth, retainedAll, weak, revenge),
+          missed: true,
+        });
+      }
+    });
+    if (results.length === 0) return;
+    // 炭鉱夫の1振りの音と、掘り当てた音（同時に返ったときは一番いいものだけ鳴らす）
+    playSwing();
+    const best = results.find((r) => !r.missed && r.find.kind === "specimen") ??
+      results
+        .filter((r) => !r.missed && r.find.kind === "resource")
+        .sort(
+          (a, b) =>
+            (a.find.kind === "resource" ? a.find.amount : 0) -
+            (b.find.kind === "resource" ? b.find.amount : 0),
+        )
+        .pop();
+    if (!best) playMiss();
+    else if (best.find.kind === "specimen") playGain("specimen", best.find.isNew);
+    else playGain(best.find.tier, best.find.isNew);
+    setMineLog((prev) =>
+      [...prev.filter((log) => log.setId === setId), ...results.map((r) => ({ setId, ...r }))]
+        // 区切り無しで流れ続けるので、手元に残すのは直近ぶんだけ
+        .slice(-MINE_LOG_LIMIT),
+    );
+  }, [entries, setId, retainedAll, reserveSlotDepth, updateMining, mining]);
+
+  const currentMineLog = useMemo(
+    () => mineLog.filter((log) => log.setId === setId),
+    [mineLog, setId],
+  );
+  const mineFinds = useMemo(
+    () => currentMineLog.filter((log) => !log.missed).map((log) => log.find),
+    [currentMineLog],
+  );
+  /** 設問ごとの当たり（逃したものを含む）。その設問の石板に出す */
+  const slotFinds = useMemo(() => {
+    const bySlot: Record<number, SlotDig> = {};
+    for (const log of currentMineLog) bySlot[log.slot] = { find: log.find, missed: log.missed };
+    return bySlot;
+  }, [currentMineLog]);
+  /** 炭鉱夫がツルハシを振った回数（外れも振る）。振るアニメーションの合図 */
+  const swingCount = currentMineLog.length;
 
   // 全ボタン共通のクリック音
   useClickSound();
@@ -999,6 +1231,21 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       totalWords: VOCAB_ITEMS.length,
       dailyGains,
       calendar: getActivityCalendar(dailyProgress, todayKey, 8),
+      mine: {
+        specimens: SPECIMENS.map((specimen) => ({
+          specimen,
+          count: mining?.specimens[specimen.id] ?? 0,
+          unlocked: specimen.stratum < unlockedStrata(countRetained(allIndices, stats)),
+        })),
+        resources: RESOURCE_ORES.map((ore) => ({
+          id: ore.id,
+          name: ore.name,
+          color: ore.color,
+          count: mining?.resources[ore.id] ?? 0,
+        })),
+        depth: mining?.depth ?? 0,
+        collected: mining ? countCollected(mining) : 0,
+      },
       exam: examDate
         ? {
             examDate,
@@ -1012,7 +1259,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           }
         : null,
     };
-  }, [allIndices, stats, dailyProgress, examDate]);
+  }, [allIndices, stats, dailyProgress, examDate, mining]);
   /**
    * 週次目標の進み具合。プレイ日の記録（playedDates）を足す前の分は、
    * 連続日数と日次の定着記録（セットを解き終えた日）から埋める。
@@ -1026,6 +1273,25 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     [dailyStreak, dailyProgress],
   );
   const todaySets = getTodaySets(dailySets, toDateKey(new Date()));
+
+  /** 採掘の表示。正解が返るたびにその場で掘る（押すものも待ちも無い） */
+  const mine = useMemo<MineView>(() => {
+    const state = mining ?? createMiningState(0);
+    const open = unlockedStrata(retainedAll);
+    const next = STRATA[open];
+    return {
+      depth: state.depth,
+      pendingSwings: state.pendingSwings,
+      swingCount,
+      finds: mineFinds,
+      collected: countCollected(state),
+      totalSpecimens: SPECIMENS.length,
+      stratumName: STRATA[open - 1].name,
+      nextStratum: next
+        ? { name: next.name, retainedRequired: next.retainedRequired, retained: retainedAll }
+        : null,
+    };
+  }, [mining, swingCount, mineFinds, retainedAll]);
   const setSize = entries.length || GAME.PLAY_LIMIT;
 
   /**
@@ -1043,10 +1309,22 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         : windowSlots(windowStart, entries.length),
     [phase, entries, windowStart],
   );
+  /**
+   * ヘッダーのゲージ。区切り無しで流れ続けるので、10問ごとに満ちて空になる
+   * ゲージは出さない（空に戻る瞬間がやめどきになる）。今日の目標への進みを見せる。
+   */
   const progressPct =
     phase === "result"
       ? 100
-      : Math.max(0, Math.min(100, (answeredCount / setSize) * 100));
+      : Math.max(
+          0,
+          Math.min(
+            100,
+            ((todaySets * GAME.PLAY_LIMIT + (answeredCount % GAME.PLAY_LIMIT)) /
+              (Math.max(1, dailyGoal) * GAME.PLAY_LIMIT)) *
+              100,
+          ),
+        );
 
   const handleInputChange = useCallback(
     (slot: number, value: string) => {
@@ -1107,14 +1385,17 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           onCompositionStart: () => setIsComposing(true),
           onCompositionEnd: () => setIsComposing(false),
           registerInput,
+          slotFinds,
         },
         isGrading: allCommitted && !allGraded,
+        mine,
         result: {
           evaluation: resultEvaluation,
           unlockedThisRun: lastUnlockCount,
           retention,
           // 落とした語がある回は読ませる。読んでいる途中で次のセットへ
           // 切り替わるほうが割り込みになる
+          // 掘っているあいだは自動送りを止める（掘り終えてから数え始める）
           autoContinue: setScore >= setSize,
           setDurationMs,
           todayStudyMs: getTodayTime(dailyTime, toDateKey(new Date())),
@@ -1182,6 +1463,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       registerInput,
       allCommitted,
       allGraded,
+      mine,
+      slotFinds,
       resultEvaluation,
       lastUnlockCount,
       retention,

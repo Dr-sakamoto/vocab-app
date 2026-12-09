@@ -1,0 +1,201 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  AMOUNT_MAX,
+  digAt,
+  peekAt,
+  reserveDepth,
+  SPECIMENS,
+  rollAmount,
+  STRATA,
+  addSwings,
+  blockAt,
+  createMiningState,
+  digOne,
+  normalizeMiningState,
+  resolveSpecimen,
+  unlockedStrata,
+} from "../lib/mining.js";
+
+// 採掘は「抽選（坑道の中身）」と「射出（正解でツルハシの振りを積む）」を
+// ずらしている。中身が答え方で変わらないことと、保留の積み・消化を固定する。
+
+test("坑道の中身はシードと深さだけで決まる（先に抽選済み）", () => {
+  for (let depth = 0; depth < 200; depth += 1) {
+    assert.deepEqual(blockAt(42, depth), blockAt(42, depth));
+  }
+  const a = Array.from({ length: 50 }, (_, d) => JSON.stringify(blockAt(1, d)));
+  const b = Array.from({ length: 50 }, (_, d) => JSON.stringify(blockAt(2, d)));
+  assert.notDeepEqual(a, b, "シードが違えば坑道も違う");
+});
+
+test("正解で振りが保留に積まれ、掘るたびに1つ減って1ブロック進む", () => {
+  let state = addSwings(createMiningState(7), 3);
+  assert.equal(state.pendingSwings, 3);
+  for (let i = 0; i < 3; i += 1) {
+    const dug = digOne(state, 0);
+    assert.ok(dug);
+    state = dug.state;
+  }
+  assert.equal(state.pendingSwings, 0);
+  assert.equal(state.depth, 3);
+  assert.equal(digOne(state, 0), null, "保留が無ければ掘らない");
+});
+
+test("掘ったものは在庫に入る（資源は数、標本は種ごとの数）", () => {
+  let state = addSwings(createMiningState(123), 500);
+  let resources = 0;
+  let specimens = 0;
+  while (state.pendingSwings > 0) {
+    const dug = digOne(state, 0);
+    state = dug.state;
+    if (dug.find.kind === "resource") resources += dug.find.amount;
+    else specimens += 1;
+  }
+  const stocked = Object.values(state.resources).reduce((a, b) => a + b, 0);
+  const owned = Object.values(state.specimens).reduce((a, b) => a + b, 0);
+  assert.equal(stocked, resources);
+  assert.equal(owned, specimens);
+  assert.ok(specimens > 0 && specimens < 100, `標本はまれに出る: ${specimens}`);
+});
+
+test("深い地層の標本は定着語数で岩盤が割れるまで出ない", () => {
+  assert.equal(unlockedStrata(0), 1);
+  assert.equal(unlockedStrata(STRATA[1].retainedRequired), 2);
+  assert.equal(unlockedStrata(1e9), STRATA.length);
+  for (let i = 0; i < 100; i += 1) {
+    const sp = resolveSpecimen(i / 100, 0, {});
+    assert.equal(sp.stratum, 0);
+  }
+});
+
+test("持っていない標本を優先し、全部持っていれば重複になる", () => {
+  const surface = SPECIMENS.filter((sp) => sp.stratum === 0);
+  const owned = Object.fromEntries(surface.slice(1).map((sp) => [sp.id, 1]));
+  assert.equal(resolveSpecimen(0.99, 0, owned).id, surface[0].id);
+  const all = Object.fromEntries(surface.map((sp) => [sp.id, 1]));
+  assert.equal(resolveSpecimen(0.5, 0, all).stratum, 0);
+});
+
+test("保存値の復元は壊れた値を捨てる", () => {
+  const restored = normalizeMiningState({
+    seed: 5,
+    depth: -3,
+    pendingSwings: "x",
+    resources: { iron: 4, bogus: 9 },
+    specimens: { quartz: 2, nope: 1 },
+  });
+  assert.equal(restored.seed, 5);
+  assert.equal(restored.depth, 0);
+  assert.equal(restored.pendingSwings, 0);
+  assert.equal(restored.resources.iron, 4);
+  assert.deepEqual(restored.specimens, { quartz: 2 });
+  assert.equal(typeof normalizeMiningState(null).seed, "number");
+});
+
+test("標本の id は重複しない", () => {
+  const ids = SPECIMENS.map((sp) => sp.id);
+  assert.equal(new Set(ids).size, ids.length);
+});
+
+test("資源は1振りで1種類、数は 0〜1000 の幅で振れ、初めての1回だけ isNew", () => {
+  let state = addSwings(createMiningState(321), 400);
+  const seen = new Set();
+  const amounts = [];
+  while (state.pendingSwings > 0) {
+    const { state: next, find } = digOne(state, 0);
+    if (find.kind === "resource") {
+      assert.ok(find.amount >= 0 && find.amount <= AMOUNT_MAX, `${find.amount}`);
+      amounts.push(find.amount);
+      assert.equal(find.isNew, !seen.has(find.ore.id));
+      seen.add(find.ore.id);
+    }
+    state = next;
+  }
+  // 中央値の付近に寄らず、両端まで出る
+  assert.ok(Math.min(...amounts) < 100, `最小 ${Math.min(...amounts)}`);
+  assert.ok(Math.max(...amounts) > 900, `最大 ${Math.max(...amounts)}`);
+});
+
+test("強化で下限が上がると、同じ抽選値でも数が下限以上になる（上限は変わらない）", () => {
+  assert.equal(rollAmount(0, 0), 1);
+  assert.equal(rollAmount(0.9999, 0), AMOUNT_MAX);
+  assert.ok(rollAmount(0, 300) >= 300 && rollAmount(0, 300) < 310);
+  assert.equal(rollAmount(0.9999, 300), AMOUNT_MAX);
+  for (let r = 0; r < 1; r += 0.01) {
+    assert.ok(rollAmount(r, 300) >= rollAmount(r, 0));
+  }
+});
+
+test("問題が出た瞬間に深さを割り当て、正解なら掘って手に入れ、不正解なら中身を見るだけ", () => {
+  const start = createMiningState(55);
+  const a = reserveDepth(start);
+  const b = reserveDepth(a.state);
+  assert.equal(a.depth, 0);
+  assert.equal(b.depth, 1);
+  assert.equal(b.state.depth, 2);
+
+  // 不正解：中身は見えるが在庫は増えない
+  const missed = peekAt(b.state, a.depth, 0);
+  assert.deepEqual(b.state.resources, start.resources);
+  // 正解：同じブロックを掘れば、見えていたものがそのまま手に入る
+  const dug = digAt(b.state, a.depth, 0);
+  assert.deepEqual(dug.find, missed);
+  if (dug.find.kind === "resource") {
+    assert.equal(dug.state.resources[dug.find.ore.id], dug.find.amount);
+  }
+});
+
+test("苦手な語は数が上に寄る（幅は同じ）", () => {
+  let normal = 0;
+  let weak = 0;
+  const state = createMiningState(9);
+  for (let d = 0; d < 600; d += 1) {
+    const n = peekAt(state, d, 0, false);
+    const w = peekAt(state, d, 0, true);
+    if (n.kind === "resource") normal += n.amount;
+    if (w.kind === "resource") {
+      weak += w.amount;
+      assert.ok(w.amount <= AMOUNT_MAX);
+    }
+  }
+  assert.ok(weak > normal, `苦手 ${weak} / 通常 ${normal}`);
+});
+
+test("配当表：段ごとの確率どおりに出て、MAX は 1000 ちょうど", async () => {
+  const { PAYOUT_TIERS, payoutOf } = await import("../lib/mining.js");
+  const total = PAYOUT_TIERS.reduce((s, t) => s + t.chance, 0);
+  assert.ok(Math.abs(total - 1) < 1e-9);
+  const counts = {};
+  const N = 100000;
+  for (let i = 0; i < N; i += 1) {
+    const { tier, base } = payoutOf(i / N);
+    assert.ok(base >= tier.min && base <= tier.max, `${tier.id} ${base}`);
+    counts[tier.id] = (counts[tier.id] ?? 0) + 1;
+  }
+  for (const tier of PAYOUT_TIERS) {
+    assert.ok(Math.abs(counts[tier.id] / N - tier.chance) < 0.001, tier.id);
+  }
+  assert.equal(payoutOf(0.9999).base, AMOUNT_MAX);
+  assert.equal(payoutOf(0).base, 1);
+});
+
+test("取り返せ：間違えた語を覚え、次に正解すれば3桁以上が確定する", async () => {
+  const { markRevenge, clearRevenge, REVENGE_LIMIT } = await import("../lib/mining.js");
+  let state = createMiningState(77);
+  state = markRevenge(state, "apple");
+  state = markRevenge(state, "apple");
+  assert.deepEqual(state.revenge, ["apple"]);
+  for (let d = 0; d < 300; d += 1) {
+    const f = peekAt(state, d, 0, false, true);
+    if (f.kind === "resource") {
+      assert.ok(f.tier !== "small", f.tier);
+      assert.ok(f.amount >= 100);
+    }
+  }
+  assert.deepEqual(clearRevenge(state, "apple").revenge, []);
+  for (let i = 0; i < REVENGE_LIMIT + 5; i += 1) state = markRevenge(state, `w${i}`);
+  assert.equal(state.revenge.length, REVENGE_LIMIT);
+  assert.deepEqual(normalizeMiningState({ seed: 1, revenge: ["a", 3, "a"] }).revenge, ["a"]);
+});

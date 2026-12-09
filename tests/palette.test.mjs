@@ -205,3 +205,13 @@ test("コアループ画面に生の16進カラーが残っていない（トー
     assert.deepEqual(hits, [], `${file} に直書きの色が残っている`);
   }
 });
+
+test("採掘の岩盤の上でも出題語と補助の文字が読める", () => {
+  for (const [name, theme] of Object.entries(THEMES)) {
+    // 石板の中では補助文字を --mine-ink-3 に差し替える（灰色の石板に --ink-3 は沈む）
+    for (const ink of ["ink-1", "ink-2", "mine-ink-3"]) {
+      const ratio = contrastRatio(theme[ink], theme["mine-stone"]);
+      assert.ok(ratio >= 4.5, `${name} ${ink} on mine-stone: ${ratio.toFixed(2)}`);
+    }
+  }
+});

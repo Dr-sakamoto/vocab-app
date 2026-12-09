@@ -5,6 +5,7 @@ import InlineResult, { RetentionSummary } from "../InlineResult";
 import ModeTabs, { StudyMode } from "../ModeTabs";
 import QuizSheet, { QuizSheetProps } from "./QuizSheet";
 import WeeklyGoalBadge from "../WeeklyGoalBadge";
+import { MinePanel, MineAudio, MineSurface, MineView } from "./Mine";
 import { PlayEvaluation, PoolTier } from "@/lib/types";
 import { WeeklyGoalStatus } from "@/lib/weeklyGoal";
 import { schemeColor } from "@/lib/schemeColor";
@@ -34,6 +35,8 @@ export interface StudyScreenProps {
   sheet: QuizSheetProps;
   /** 全問確定して、まだ返ってきていない採点を待っている状態 */
   isGrading: boolean;
+  /** 採掘（出題中は保留ランプだけ、結果発表で保留を消化して掘る） */
+  mine: MineView;
   result: {
     evaluation: PlayEvaluation | null;
     unlockedThisRun: number;
@@ -73,6 +76,7 @@ export default function StudyScreen({
   status,
   sheet,
   isGrading,
+  mine,
   result,
   onOpenSettings,
 }: StudyScreenProps) {
@@ -110,10 +114,9 @@ export default function StudyScreen({
                     {status.setSize} 正解
                   </>
                 ) : (
+                  /* 区切り無しで流れ続けるので、分母（10問）は出さない */
                   <>
-                    <span className="text-ink-1">{status.answered}</span>
-                    {" / "}
-                    {status.setSize} 回答
+                    <span className="text-ink-1">{status.answered}</span> 問
                   </>
                 )}
               </span>
@@ -187,6 +190,7 @@ export default function StudyScreen({
               style={{ width: `${status.progressPct}%` }}
             />
           </div>
+
         </header>
 
         <main className="mt-3 flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -204,6 +208,7 @@ export default function StudyScreen({
               goalJustReached={result.goalJustReached}
               todaySets={status.todaySets}
               dailyGoal={status.dailyGoal}
+              mine={<MinePanel mine={mine} />}
               answerSheet={
                 <QuizSheet
                   {...sheet}
@@ -221,30 +226,38 @@ export default function StudyScreen({
           ) : (
             /* 上詰め固定・スクロールなし。出題中に見えているのは窓の3問だけで、
                下の答え合わせが済み次第、窓が1つずつ前へ進む。打っているあいだ
-               答案が動かないので、次の設問を目で探し直す手間が要らない。 */
-            <div data-quiz-viewport className="min-h-0 flex-1 overflow-hidden">
-              <div className="w-full px-1 pt-2 pb-4">
-                <QuizSheet {...sheet} />
+               答案が動かないので、次の設問を目で探し直す手間が要らない。
+               出題中は答案を「縦穴に積まれた岩盤」として見せる（CLAUDE.md「採掘レイヤー」）。
+               地上（空・草・炭鉱夫）の下に土の壁が続き、設問1問が石板1枚。
+               押せるものは置かない（掘るのは結果発表）。 */
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg">
+              <MineAudio />
+              <MineSurface mine={mine} />
+              {/* 縦が詰まった画面では、この枠ごと回答中の欄まで送る（TypingAnswerRow の keepInView） */}
+              <div data-quiz-viewport className="min-h-0 flex-1 overflow-hidden">
+                <div className="mine-shaft min-h-full px-3 pt-2 pb-4">
+                  <QuizSheet {...sheet} />
 
-                {/* 全問打ち終えたのに採点が返っていないときだけ出る。
-                    押すものが無いので割り込みにはならない（待ちの説明）。 */}
-                {isGrading && (
-                  <div className="mt-4 flex items-center justify-center gap-2 text-xs text-ink-3">
-                    <span className="ios-spinner" aria-hidden="true">
-                      {Array.from({ length: 12 }).map((_, i) => (
-                        <span
-                          key={i}
-                          className="ios-spinner-bar"
-                          style={{
-                            transform: `rotate(${i * 30}deg)`,
-                            animationDelay: `${-((12 - i) % 12) / 12}s`,
-                          }}
-                        />
-                      ))}
-                    </span>
-                    採点中…
-                  </div>
-                )}
+                  {/* 全問打ち終えたのに採点が返っていないときだけ出る。
+                      押すものが無いので割り込みにはならない（待ちの説明）。 */}
+                  {isGrading && (
+                    <div className="mx-auto mt-4 flex w-fit items-center justify-center gap-2 rounded-md bg-surface-1 px-3 py-1 text-xs text-ink-3">
+                      <span className="ios-spinner" aria-hidden="true">
+                        {Array.from({ length: 12 }).map((_, i) => (
+                          <span
+                            key={i}
+                            className="ios-spinner-bar"
+                            style={{
+                              transform: `rotate(${i * 30}deg)`,
+                              animationDelay: `${-((12 - i) % 12) / 12}s`,
+                            }}
+                          />
+                        ))}
+                      </span>
+                      採点中…
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )}
