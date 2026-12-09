@@ -17,6 +17,7 @@ import {
   resumeCanary,
 } from "@/lib/canaryTimer";
 import { PickaxeArt } from "../village/VillageArt";
+import { WORLD } from "@/lib/worldPalette";
 
 import {
   FeverEvent,
@@ -104,44 +105,44 @@ function Miner({
         animate={swinging ? { rotate: [0, -35, 80, 0] } : { rotate: 0 }}
         transition={{ duration: 0.38, times: [0, 0.35, 0.65, 1], ease: "easeInOut" }}
       >
-        <path d="M8 39L34 8" stroke="#a3192c" strokeWidth="2.2" strokeLinecap="round" />
+        <path d="M8 39L34 8" stroke={WORLD.earth4} strokeWidth="2.2" strokeLinecap="round" />
         <path
           d="M28 4q8 1 9 14"
-          stroke="#7a7a7a"
+          stroke={WORLD.stone3}
           strokeWidth="2.6"
           fill="none"
           strokeLinecap="round"
         />
       </motion.g>
-      <g stroke="#111" strokeWidth="1.2" strokeLinejoin="round">
+      <g stroke={WORLD.ink} strokeWidth="1.2" strokeLinejoin="round">
         {/* 長靴と脚 */}
-        <rect x="13" y="47" width="5" height="8" fill="#3b6ea5" />
-        <rect x="21" y="47" width="5" height="8" fill="#3b6ea5" />
-        <path d="M11.5 55h7v3h-7z" fill="#a3192c" />
-        <path d="M20.5 55h7v3h-7z" fill="#a3192c" />
+        <rect x="13" y="47" width="5" height="8" fill={WORLD.sky2} />
+        <rect x="21" y="47" width="5" height="8" fill={WORLD.sky2} />
+        <path d="M11.5 55h7v3h-7z" fill={WORLD.earth3} />
+        <path d="M20.5 55h7v3h-7z" fill={WORLD.earth3} />
         {/* シャツとつなぎ */}
-        <path d="M10 30q9.5-4 19 0v6H10z" fill="#f5e03b" />
-        <path d="M11 34h17v14H11z" fill="#3b6ea5" />
-        <path d="M13 30v5M26 30v5" stroke="#3b6ea5" strokeWidth="2.4" />
-        <circle cx="13.5" cy="34.5" r="0.9" fill="#e8b93a" strokeWidth="0.6" />
-        <circle cx="25.5" cy="34.5" r="0.9" fill="#e8b93a" strokeWidth="0.6" />
+        <path d="M10 30q9.5-4 19 0v6H10z" fill={WORLD.gold3} />
+        <path d="M11 34h17v14H11z" fill={WORLD.sky2} />
+        <path d="M13 30v5M26 30v5" stroke={WORLD.sky2} strokeWidth="2.4" />
+        <circle cx="13.5" cy="34.5" r="0.9" fill={WORLD.gold2} strokeWidth="0.6" />
+        <circle cx="25.5" cy="34.5" r="0.9" fill={WORLD.gold2} strokeWidth="0.6" />
         {/* 腕と手袋 */}
-        <path d="M10 31l-3 8" stroke="#f5e03b" strokeWidth="3.2" strokeLinecap="round" />
-        <path d="M29 31l2 9" stroke="#f5e03b" strokeWidth="3.2" strokeLinecap="round" />
-        <circle cx="7" cy="39.5" r="1.9" fill="#fff" />
-        <circle cx="31.3" cy="41" r="1.9" fill="#fff" />
+        <path d="M10 31l-3 8" stroke={WORLD.gold3} strokeWidth="3.2" strokeLinecap="round" />
+        <path d="M29 31l2 9" stroke={WORLD.gold3} strokeWidth="3.2" strokeLinecap="round" />
+        <circle cx="7" cy="39.5" r="1.9" fill={WORLD.white} />
+        <circle cx="31.3" cy="41" r="1.9" fill={WORLD.white} />
         {/* 顔 */}
-        <rect x="12" y="17" width="15" height="13" rx="3" fill="#f6c9a8" />
-        <circle cx="16" cy="21.5" r="0.9" fill="#111" stroke="none" />
-        <circle cx="23" cy="21.5" r="0.9" fill="#111" stroke="none" />
-        <path d="M18.6 21.5q1.8 0 1.8 3.2h-2.6z" fill="#ef9a72" strokeWidth="0.8" />
+        <rect x="12" y="17" width="15" height="13" rx="3" fill={WORLD.skin2} />
+        <circle cx="16" cy="21.5" r="0.9" fill={WORLD.ink} stroke="none" />
+        <circle cx="23" cy="21.5" r="0.9" fill={WORLD.ink} stroke="none" />
+        <path d="M18.6 21.5q1.8 0 1.8 3.2h-2.6z" fill={WORLD.red3} strokeWidth="0.8" />
         {/* ひげ */}
-        <path d="M14 26.5q5.5-3 11 0q-2.5 2-5.5 0.6q-3 1.4-5.5-0.6z" fill="#111" />
+        <path d="M14 26.5q5.5-3 11 0q-2.5 2-5.5 0.6q-3 1.4-5.5-0.6z" fill={WORLD.ink} />
         {/* ヘルメット */}
-        <path d="M11.5 16a8 8 0 0 1 16 0z" fill="#fff" />
-        <rect x="9.5" y="15.5" width="20" height="2.6" rx="1.3" fill="#fff" />
-        <rect x="11.5" y="13.6" width="16" height="2" fill="#8b8b8b" strokeWidth="0.8" />
-        <circle cx="19.5" cy="12" r="2" fill="#f5e03b" />
+        <path d="M11.5 16a8 8 0 0 1 16 0z" fill={WORLD.white} />
+        <rect x="9.5" y="15.5" width="20" height="2.6" rx="1.3" fill={WORLD.white} />
+        <rect x="11.5" y="13.6" width="16" height="2" fill={WORLD.stone3} strokeWidth="0.8" />
+        <circle cx="19.5" cy="12" r="2" fill={WORLD.gold3} />
       </g>
     </svg>
   );
@@ -206,18 +207,18 @@ function CanaryBird({ flying }: { flying: boolean }) {
     <svg viewBox="0 0 20 20" className="h-6 w-6 overflow-visible" aria-hidden>
       <path
         d="M6 13.5q0-4 4-4.5q1-2.5 3-1.5q1.5.8.5 2.5l1.8.6-1.9.6q-.5 3.3-4.4 3.3z"
-        fill="#f5d33b"
-        stroke="#111"
+        fill={WORLD.gold3}
+        stroke={WORLD.ink}
         strokeWidth="0.9"
         strokeLinejoin="round"
       />
-      <circle cx="12.6" cy="9" r="0.6" fill="#111" />
-      <path d="M6.2 13l-2 1.5" stroke="#111" strokeWidth="0.9" />
+      <circle cx="12.6" cy="9" r="0.6" fill={WORLD.ink} />
+      <path d="M6.2 13l-2 1.5" stroke={WORLD.ink} strokeWidth="0.9" />
       {/* 羽。飛んでいるあいだだけ羽ばたく */}
       <motion.path
         d="M8 11.5q2.5-3 5 0"
-        fill="#e8b93a"
-        stroke="#111"
+        fill={WORLD.gold2}
+        stroke={WORLD.ink}
         strokeWidth="0.8"
         style={{ originX: "10.5px", originY: "11.5px" }}
         animate={flying ? { scaleY: [1, -1.4, 1] } : { scaleY: 1 }}
@@ -228,7 +229,7 @@ function CanaryBird({ flying }: { flying: boolean }) {
           x="15"
           y="5"
           fontSize="6"
-          fill="#111"
+          fill={WORLD.ink}
           initial={{ opacity: 0, y: 4 }}
           animate={{ opacity: [0, 1, 0], y: [4, -2, -6] }}
           transition={{ duration: 1.2, repeat: Infinity, delay: 0.5 }}
@@ -463,11 +464,11 @@ export const MINE_COLUMN_PX = 52;
  */
 const LAYER_BANDS = [
   { from: 0, name: "表土", tone: "var(--mine-dirt)", slab: "#c8c5c4", slabDark: "#363739" },
-  { from: 60, name: "粘土層", tone: "#8a5b4f", slab: "#d2bdb7", slabDark: "#403336" },
-  { from: 160, name: "砂岩層", tone: "#a07f5a", slab: "#d3c7b0", slabDark: "#3e382d" },
-  { from: 320, name: "石灰岩層", tone: "#8f8b80", slab: "#cbcac2", slabDark: "#383a36" },
-  { from: 560, name: "花崗岩層", tone: "#6f6a72", slab: "#c5c2cc", slabDark: "#37353f" },
-  { from: 900, name: "玄武岩層", tone: "#4a4650", slab: "#c0bfca", slabDark: "#302f3a" },
+  { from: 60, name: "粘土層", tone: WORLD.earth3, slab: "#d2bdb7", slabDark: "#403336" },
+  { from: 160, name: "砂岩層", tone: WORLD.earth5, slab: "#d3c7b0", slabDark: "#3e382d" },
+  { from: 320, name: "石灰岩層", tone: WORLD.stone3, slab: "#cbcac2", slabDark: "#383a36" },
+  { from: 560, name: "花崗岩層", tone: WORLD.stone2, slab: "#c5c2cc", slabDark: "#37353f" },
+  { from: 900, name: "玄武岩層", tone: WORLD.stone1, slab: "#c0bfca", slabDark: "#302f3a" },
 ];
 
 function layerAt(depth: number) {
@@ -622,10 +623,10 @@ function GroundStones({
 
 /** 予告の鉱石の色（面・明るい面・縁） */
 const OMEN_ORE: Record<"crack" | "glow" | "gold" | "rainbow", { fill: string; lit: string; edge: string }> = {
-  crack: { fill: "#6b6f78", lit: "#8a8f99", edge: "#2a2d33" },
-  glow: { fill: "#e9eef2", lit: "#ffffff", edge: "#8d99a5" },
-  gold: { fill: "#e8b923", lit: "#ffe27a", edge: "#8a5e0a" },
-  rainbow: { fill: "url(#omen-rainbow)", lit: "rgba(255,255,255,0.6)", edge: "#4a3a66" },
+  crack: { fill: WORLD.stone2, lit: WORLD.stone3, edge: WORLD.stone1 },
+  glow: { fill: WORLD.paper1, lit: WORLD.white, edge: WORLD.stone4 },
+  gold: { fill: WORLD.gold3, lit: WORLD.gold4, edge: WORLD.gold1 },
+  rainbow: { fill: "url(#omen-rainbow)", lit: "rgba(255,255,255,0.6)", edge: WORLD.dusk1 },
 };
 
 /** 地面に埋まった、予告色の鉱石（原石のかたまり）。形は四角ではなく不揃いな塊 */
@@ -635,11 +636,11 @@ function OmenOre({ omen }: { omen: "crack" | "glow" | "gold" | "rainbow" }) {
     <svg viewBox="0 0 44 30" width="44" height="30" aria-hidden>
       <defs>
         <linearGradient id="omen-rainbow" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#ff4d4d" />
-          <stop offset="0.25" stopColor="#ffb020" />
-          <stop offset="0.5" stopColor="#3ddc84" />
-          <stop offset="0.75" stopColor="#3da5ff" />
-          <stop offset="1" stopColor="#a35cff" />
+          <stop offset="0" stopColor={WORLD.red2} />
+          <stop offset="0.25" stopColor={WORLD.copper} />
+          <stop offset="0.5" stopColor={WORLD.leaf4} />
+          <stop offset="0.75" stopColor={WORLD.sky2} />
+          <stop offset="1" stopColor={WORLD.dusk3} />
         </linearGradient>
       </defs>
       {/* 塊の本体 */}

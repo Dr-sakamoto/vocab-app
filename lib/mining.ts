@@ -18,6 +18,8 @@
  *     図鑑の完成度の上限が、学習の定着に自然に縛られる。
  */
 
+import { WORLD } from "./worldPalette";
+
 export type ResourceId = "coal" | "iron" | "copper" | "silver" | "gold";
 
 export interface ResourceOre {
@@ -40,11 +42,11 @@ export interface ResourceOre {
  * 広い幅で振れる（毎問の手応えを数の振れ幅で出す）。種類の珍しさは出やすさだけで決める。
  */
 export const RESOURCE_ORES: ResourceOre[] = [
-  { id: "coal", name: "石炭", weight: 45, rarity: 1, value: 1, color: "#6b6b70" },
-  { id: "iron", name: "鉄鉱石", weight: 30, rarity: 2, value: 2, color: "#b5694a" },
-  { id: "copper", name: "銅鉱石", weight: 17, rarity: 3, value: 5, color: "#d08a4e" },
-  { id: "silver", name: "銀鉱石", weight: 6, rarity: 4, value: 20, color: "#c9cfd6" },
-  { id: "gold", name: "金鉱石", weight: 2, rarity: 5, value: 100, color: "#e8c547" },
+  { id: "coal", name: "石炭", weight: 45, rarity: 1, value: 1, color: WORLD.stone2 },
+  { id: "iron", name: "鉄鉱石", weight: 30, rarity: 2, value: 2, color: WORLD.rust },
+  { id: "copper", name: "銅鉱石", weight: 17, rarity: 3, value: 5, color: WORLD.copper },
+  { id: "silver", name: "銀鉱石", weight: 6, rarity: 4, value: 20, color: WORLD.stone5 },
+  { id: "gold", name: "金鉱石", weight: 2, rarity: 5, value: 100, color: WORLD.gold3 },
 ];
 
 /**
