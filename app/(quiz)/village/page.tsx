@@ -212,18 +212,9 @@ function Scene({
         style={{ backgroundColor: "var(--mine-cloud)" }}
       />
       <svg viewBox={`0 0 ${w} ${h}`} className="absolute inset-0 h-full w-full" aria-hidden>
-        {/* 地面：画面の端まで続く野原（島に見せず、地面に建物が乗っている絵にする） */}
-        <rect x="0" y={oy + 24} width={w} height={h - oy - 24} fill="var(--mine-grass)" />
-        <rect x="0" y={oy + 24} width={w} height={h - oy - 24} fill="rgba(0,0,0,0.16)" />
-        <line x1="0" x2={w} y1={oy + 24} y2={oy + 24} stroke="var(--mine-outline)" strokeWidth="1" opacity="0.5" />
-        {/* 草地 */}
-        <polygon
-          points={`${top} ${right} ${bottom} ${left}`}
-          fill="var(--mine-grass)"
-          stroke="var(--mine-outline)"
-          strokeWidth="1.2"
-          strokeLinejoin="round"
-        />
+        {/* 地面：画面の端まで続く野原。区画の輪郭は描かず、同じ地面の上に建物が立つ絵にする */}
+        <rect x="0" y={oy - 6} width={w} height={h - oy + 6} fill="var(--mine-grass)" />
+        <polygon points={`${top} ${right} ${bottom} ${left}`} fill="#fff" opacity="0.06" />
         {Array.from({ length: cols * rows }, (_, n) => {
           const i = n % cols;
           const j = Math.floor(n / cols);
