@@ -14,6 +14,7 @@ import { getSoundVolume } from "./clickSound";
 import storage from "./storage";
 
 const BGM_KEY = "vocab-bgm-enabled";
+const BGM_VOLUME_KEY = "vocab-bgm-volume";
 const CANARY_KEY = "vocab-canary-enabled";
 
 let ctx: AudioContext | null = null;
@@ -434,6 +435,21 @@ export function setBgmEnabled(enabled: boolean): void {
   if (!enabled) stopBgm();
 }
 
+/** BGM だけの音量（0〜1）。効果音の音量に掛け合わせる。既定は 1（従来どおり） */
+export function getBgmVolume(): number {
+  const v = storage.get<number>(BGM_VOLUME_KEY, 1);
+  return typeof v === "number" && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
+}
+
+export function setBgmVolume(value: number): void {
+  const v = Math.min(1, Math.max(0, value));
+  storage.set(BGM_VOLUME_KEY, v);
+  // 流れている最中ならすぐ反映する
+  if (ctx && bgmGain) {
+    bgmGain.gain.setTargetAtTime(getSoundVolume() * getBgmVolume() * 0.22, ctx.currentTime, 0.1);
+  }
+}
+
 const BGM_STEP_SEC = 0.5;
 const BGM_BAR = 12; // 1つの和音を伸ばす拍数（6秒）
 // D の上で移ろう4つの和音（Dmaj7 → E/D → Bm/D → G#ø/D 風）。D を持続音にして底を動かさない
@@ -468,7 +484,7 @@ function drip(c: AudioContext, out: AudioNode, at: number, freq: number, gain: n
 function scheduleBgm() {
   const c = ctx;
   if (!c || !bgmGain) return;
-  const volume = getSoundVolume();
+  const volume = getSoundVolume() * getBgmVolume();
   bgmGain.gain.setTargetAtTime(volume * 0.22, c.currentTime, 0.3);
   while (bgmNextAt < c.currentTime + 0.8) {
     const step = bgmStep;
