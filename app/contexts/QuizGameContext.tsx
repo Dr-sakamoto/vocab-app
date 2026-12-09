@@ -36,6 +36,7 @@ import {
   summarizeSet,
   QUIZ_WINDOW_SIZE,
 } from "@/lib/quizSet";
+import { interleaveReask, pickReaskIndices } from "@/lib/reask";
 import { evaluateUnlockGate } from "@/lib/unlockGate";
 import {
   LapState,
@@ -723,13 +724,14 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
    * 1問ずつ出していた頃は「直前の1語」だけを次の抽選から外していた。
    * まとめて出すいまは、直前のセットで正解した語を外す（`excluded`）。
    * 答えを見たばかりの語をそのまま次のセットへ出しても想起の負荷にならない。
-   * 落とした語は外さない——間隔反復の0日目に当たり、すぐ出し直すほうがよい。
+   * 落とした語は外さず、`reask` で渡した語を次の10問へ確実に入れ直す
+   * （lib/reask.ts。ほかの語の間に散らして並べる）。
    *
-   * 周回出題の期間中は抽選しない。全語のシャッフル順から次の10語を
+   * 周回出題（いまは GAME.LAP_LOCK_COUNT = 0 で使っていない）の期間中は抽選しない。全語のシャッフル順から次の10語を
    * そのまま取り出す（同じ周の中で同じ語は二度出ないので excluded も不要）。
    */
   const pickSet = useCallback(
-    (excluded: number[], accuracy: number) => {
+    (excluded: number[], accuracy: number, reask: number[] = []) => {
       // 定着が進んだ語の一部は単語を見せず音だけで出す（lib/audioQuestion.ts）。
       // 読み上げがオフ・非対応の環境では出さない（聞く手段が無い）。
       const toQuestions = (indices: number[]) => {
@@ -760,15 +762,17 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       }
       pendingLapRef.current = null;
 
-      const seen = new Set<number>(excluded);
+      // 落とした語は次の10問へ確実に入れ直し（lib/reask.ts）、残りを抽選で埋める
+      const reaskSet = reask.slice(0, GAME.PLAY_LIMIT);
+      const seen = new Set<number>([...excluded, ...reaskSet]);
       const picked: number[] = [];
-      for (let i = 0; i < GAME.PLAY_LIMIT; i += 1) {
+      for (let i = reaskSet.length; i < GAME.PLAY_LIMIT; i += 1) {
         const nextIndex = pickNextQuestionIndex(null, seen, accuracy);
         if (nextIndex === null) break;
         seen.add(nextIndex);
         picked.push(nextIndex);
       }
-      return toQuestions(picked);
+      return toQuestions(interleaveReask(picked, reaskSet));
     },
     [lapState, pickNextQuestionIndex, stats],
   );
@@ -937,9 +941,12 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       graded.length > 0
         ? graded.filter((entry) => entry.outcome?.correct).length / graded.length
         : 1;
+    // 落としてまだ出し直していない語は外さずに入れ直す（lib/reask.ts）
+    const reask = pickReaskIndices(entries);
     const picked = pickSet(
-      recent.map((entry) => entry.poolIndex),
+      recent.map((entry) => entry.poolIndex).filter((i) => !reask.includes(i)),
       accuracy,
+      reask,
     );
     if (picked.length === 0) return;
     const start = size();
@@ -1373,7 +1380,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
    * 定着の割合が伸びないうえ、ヘッダーの語数も実際の出題範囲と食い違う。
    * 周回中かどうかは復元前（null）も周回の最初として扱う。
    */
-  const lapLocked = lapState ? isLapLocked(lapState, GAME.LAP_LOCK_COUNT) : true;
+  const lapLocked = isLapLocked(lapState ?? createLapState(0), GAME.LAP_LOCK_COUNT);
   const displayIndices = lapLocked ? allIndices : unlockedIndices;
 
   /**
