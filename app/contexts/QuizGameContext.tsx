@@ -150,6 +150,23 @@ import {
 } from "@/lib/pachinkoSettings";
 import { DEFAULT_ECONOMY, EconomySettings, loadEconomy, saveEconomy } from "@/lib/economySettings";
 import {
+  DRILL_SLOTS,
+  DrillBlock,
+  DrillReport,
+  collectDrills,
+  drillBlockedBy,
+  drillLandCost,
+  drillReport,
+  drillRetainedRequired,
+  drillStepCost,
+  drillTotalLevel,
+  nextDrillStep,
+  openDrillSlot,
+  pauseDrills,
+  resumeDrills,
+  upgradeDrill,
+} from "@/lib/drills";
+import {
   FACILITIES,
   PICKAXES,
   buildFacility,
@@ -313,6 +330,32 @@ export interface VillageProps {
     cost: CostLine[] | null;
     affordable: boolean;
   };
+  /** 自動採掘場（ドリル）。枠の開放は金、建設・強化は鉄・銅、稼働は石炭 */
+  drills: {
+    /** 開放した枠の数 */
+    slots: number;
+    /** 枠ごとのLv（長さ10。0：未建設） */
+    levels: number[];
+    totalLevel: number;
+    /** 次に進める段（1〜100）。最後なら null */
+    nextStep: number | null;
+    /** いまの定着語数と、次の段に要る定着語数 */
+    retained: number;
+    retainedNeeded: number | null;
+    /** 次の枠の土地代（全部開いていれば null）と、足りているか */
+    landCost: CostLine[] | null;
+    landAffordable: boolean;
+    /** 次の段の建設・強化費 */
+    stepCost: CostLine[] | null;
+    /** 枠ごとに、進められない理由（"ok" なら進められる） */
+    blocked: DrillBlock[];
+    coal: number;
+    /** 時刻を渡すと、いま回収したときの中身を返す */
+    report: (now: number) => DrillReport;
+    onOpen: () => void;
+    onUpgrade: (slot: number) => void;
+    onCollect: () => void;
+  };
   onUpgradePickaxe: () => void;
   onBuild: (id: FacilityId) => void;
   onUpgradeRefinery: () => void;
@@ -444,13 +487,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
    */
   const [pachinko, setPachinko] = useState<PachinkoSettings>(DEFAULT_PACHINKO);
   const pachinkoRef = useRef<PachinkoSettings>(DEFAULT_PACHINKO);
-  /** 施設・経済のオンオフ（lib/economySettings.ts）。既定はオン */
   const [economy, setEconomy] = useState<EconomySettings>(DEFAULT_ECONOMY);
-  const handleEconomyChange = useCallback((enabled: boolean) => {
-    const next = { enabled };
-    setEconomy(next);
-    saveEconomy(next);
-  }, []);
   const handlePachinkoChange = useCallback((id: PachinkoFeature, enabled: boolean) => {
     const next = { ...pachinkoRef.current, [id]: enabled };
     pachinkoRef.current = next;
@@ -479,6 +516,18 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     miningRef.current = next;
     setMining(next);
   }, []);
+  /** 施設・経済のオンオフ（lib/economySettings.ts）。既定はオン */
+  const handleEconomyChange = useCallback((enabled: boolean) => {
+    const next = { enabled };
+    setEconomy(next);
+    saveEconomy(next);
+    // ドリルの時計はオフの間止め、オンに戻すと続きから動かす
+    const current = miningRef.current;
+    if (current) {
+      const now = Date.now();
+      updateMining(enabled ? resumeDrills(current, now) : pauseDrills(current, now));
+    }
+  }, [updateMining]);
 
   /**
    * いまのセットで掘り出したもの。どの設問の正解で掘ったか（slot）も持ち、
@@ -1609,11 +1658,28 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         cost: refineryCostNow ? costLines(refineryCostNow) : null,
         affordable: upgradeRefinery(state) !== null,
       },
+      drills: {
+        slots: state.drillSlots,
+        levels: state.drills,
+        totalLevel: drillTotalLevel(state),
+        nextStep: nextDrillStep(state),
+        retained: retainedAll,
+        retainedNeeded: nextDrillStep(state) === null ? null : drillRetainedRequired(nextDrillStep(state) as number),
+        landCost: state.drillSlots >= DRILL_SLOTS ? null : costLines(drillLandCost(state.drillSlots + 1)),
+        landAffordable: openDrillSlot(state) !== null,
+        stepCost: nextDrillStep(state) === null ? null : costLines(drillStepCost(nextDrillStep(state) as number)),
+        blocked: state.drills.map((_, slot) => drillBlockedBy(state, slot, retainedAll)),
+        coal: state.resources.coal,
+        report: (now) => drillReport(state, now),
+        onOpen: () => spendMining(openDrillSlot),
+        onUpgrade: (slot) => spendMining((current) => upgradeDrill(current, slot, retainedAll, Date.now())),
+        onCollect: () => spendMining((current) => collectDrills(current, Date.now())),
+      },
       onUpgradePickaxe: () => spendMining(upgradePickaxe),
       onBuild: (id) => spendMining((current) => buildFacility(current, id)),
       onUpgradeRefinery: () => spendMining(upgradeRefinery),
     };
-  }, [mining, costLines, spendMining, economy.enabled]);
+  }, [mining, costLines, spendMining, economy.enabled, retainedAll]);
 
   /** 施設を建てると開く機能 */
   const unlocked = useMemo<UnlockedFeatures>(
