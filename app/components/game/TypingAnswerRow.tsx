@@ -11,7 +11,7 @@ const CONFUSABLE_LABELS: Record<ConfusableRelation, string> = {
   opposite: "反対の語",
 };
 
-/** 窓送りのコンベアアニメーション（QuizSheet の 0.32 秒）が落ち着くまで待つ */
+/** 窓送りのコンベアアニメーション（QuizSheet の 0.26 秒）が落ち着くまで待つ */
 const KEEP_IN_VIEW_DELAY_MS = 350;
 const KEEP_IN_VIEW_MARGIN_PX = 8;
 
@@ -21,11 +21,18 @@ const KEEP_IN_VIEW_MARGIN_PX = 8;
  * キーボードで縦が詰まった小さい画面でだけ、回答中の欄が見える位置まで送る。
  * 余白ができれば上へ戻すので、上の答え合わせはできるだけ見えたままになる。
  * 利用者が自分でスクロールすることはない（枠は overflow-hidden のまま）。
+ *
+ * 4択の行（ChoiceAnswerRow）も使う。石板が高く3枚が収まらない画面で回答中の行を見せる。
+ * `stillCurrent` が false を返したら（待つあいだに次の設問へ移った）何もしない。
+ * 戻り値で予約を取り消せる。
  */
-function keepInView(input: HTMLInputElement) {
-  window.setTimeout(() => {
+export function keepInView(
+  input: HTMLElement,
+  stillCurrent: () => boolean = () => document.activeElement === input,
+): () => void {
+  const timer = window.setTimeout(() => {
     const viewport = input.closest<HTMLElement>("[data-quiz-viewport]");
-    if (!viewport || document.activeElement !== input) return;
+    if (!viewport || !input.isConnected || !stillCurrent()) return;
     const overflow =
       input.getBoundingClientRect().bottom +
       KEEP_IN_VIEW_MARGIN_PX -
@@ -35,6 +42,7 @@ function keepInView(input: HTMLInputElement) {
       viewport.scrollTo({ top: target, behavior: "smooth" });
     }
   }, KEEP_IN_VIEW_DELAY_MS);
+  return () => window.clearTimeout(timer);
 }
 
 export interface TypingAnswerRowProps {

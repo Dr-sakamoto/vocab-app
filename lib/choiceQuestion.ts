@@ -16,8 +16,10 @@ export const CHOICE_COUNT = 4;
 /**
  * 単語を見せてから選択肢を出すまでの間（ミリ秒）。この間に頭の中で思い出させる
  * （再認だけで済ませない）。押すものは無く、時間が来れば自動で出る。
+ * 長いと1問ごとに待たされて流れが切れる（700 ミリ秒ではラグに感じた）ので、
+ * 新しい石板がせり上がり終える（0.26 秒）のとほぼ同時に出す。
  */
-export const CHOICE_REVEAL_DELAY_MS = 700;
+export const CHOICE_REVEAL_DELAY_MS = 350;
 
 /** 訳語どうしを見比べるための形。助詞・記号・空白の違いは同じ訳として扱う */
 function comparable(text: string): string {
