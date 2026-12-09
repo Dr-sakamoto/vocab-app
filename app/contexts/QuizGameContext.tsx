@@ -36,7 +36,8 @@ import {
   summarizeSet,
   QUIZ_WINDOW_SIZE,
 } from "@/lib/quizSet";
-import { interleaveReask, pickReaskIndices } from "@/lib/reask";
+import { pickReaskIndices } from "@/lib/reask";
+import { composeSet } from "@/lib/setComposer";
 import { evaluateUnlockGate } from "@/lib/unlockGate";
 import {
   LapState,
@@ -46,7 +47,12 @@ import {
   pickLapSet,
 } from "@/lib/lapOrder";
 import { getPoolTier } from "@/lib/poolTier";
-import { VOCAB_ITEMS } from "@/lib/vocab";
+import { DIFFICULTY_ORDERED_INDICES, VOCAB_ITEMS } from "@/lib/vocab";
+
+/** 語ごとの難易度の順位（小さいほどやさしい）。新しい語を取り込む順番に使う */
+const DIFFICULTY_RANK = new Map<number, number>(
+  DIFFICULTY_ORDERED_INDICES.map((index, rank) => [index, rank]),
+);
 import { getPromptPhrase } from "@/lib/vocab/phrase";
 import {
   buildStatsMapFromStoredProgress,
@@ -508,7 +514,6 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     unlockMore,
     lastUnlockCount,
     setLastUnlockCount,
-    pickNextQuestionIndex,
   } = useVocabPool({ stats, vocabItemsLength: VOCAB_ITEMS.length });
 
   /** 進捗欄のドーナツ・日次伸び率は解放プールでなく収録語全体を見る */
@@ -725,7 +730,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
    * まとめて出すいまは、直前のセットで正解した語を外す（`excluded`）。
    * 答えを見たばかりの語をそのまま次のセットへ出しても想起の負荷にならない。
    * 落とした語は外さず、`reask` で渡した語を次の10問へ確実に入れ直す
-   * （lib/reask.ts。ほかの語の間に散らして並べる）。
+   * （lib/reask.ts。ほかの語の間に散らして並べる）。新しい語は、覚えかけの語の枠
+   * （20語）に空きがあり直近の正答率が高いときだけ、難易度順に足す（lib/setComposer.ts）。
    *
    * 周回出題（いまは GAME.LAP_LOCK_COUNT = 0 で使っていない）の期間中は抽選しない。全語のシャッフル順から次の10語を
    * そのまま取り出す（同じ周の中で同じ語は二度出ないので excluded も不要）。
@@ -762,19 +768,20 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       }
       pendingLapRef.current = null;
 
-      // 落とした語は次の10問へ確実に入れ直し（lib/reask.ts）、残りを抽選で埋める
-      const reaskSet = reask.slice(0, GAME.PLAY_LIMIT);
-      const seen = new Set<number>([...excluded, ...reaskSet]);
-      const picked: number[] = [];
-      for (let i = reaskSet.length; i < GAME.PLAY_LIMIT; i += 1) {
-        const nextIndex = pickNextQuestionIndex(null, seen, accuracy);
-        if (nextIndex === null) break;
-        seen.add(nextIndex);
-        picked.push(nextIndex);
-      }
-      return toQuestions(interleaveReask(picked, reaskSet));
+      // 落とした語は次の10問へ確実に入れ直し（lib/reask.ts）、新しい語は学習中の枠と
+      // 正答率に合わせて足し、残りを学習中・復習から重み付きで引く（lib/setComposer.ts）
+      const { indices } = composeSet({
+        pool: unlockedIndices,
+        stats,
+        difficultyRank: (i) => DIFFICULTY_RANK.get(i) ?? Number.MAX_SAFE_INTEGER,
+        excluded,
+        reask,
+        accuracy,
+        size: GAME.PLAY_LIMIT,
+      });
+      return toQuestions(indices);
     },
-    [lapState, pickNextQuestionIndex, stats],
+    [lapState, unlockedIndices, stats],
   );
 
   /**
