@@ -252,6 +252,10 @@ export interface VillageProps {
   ready: boolean;
   resources: { id: ResourceId; name: string; color: string; count: number; rarity: number }[];
   pickaxe: {
+    /** いまの段（0：石〜3：金剛） */
+    level: number;
+    /** 全段のツルハシと、その段で新しく掘れる鉱石（絵で並べる） */
+    all: { name: string; ores: { id: ResourceId; name: string; color: string }[] }[];
     current: string;
     /** いまのツルハシで掘れる鉱石 */
     mineable: string[];
@@ -1466,6 +1470,14 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         rarity: ore.rarity,
       })),
       pickaxe: {
+        level: state.pickaxe,
+        all: PICKAXES.map((p) => ({
+          name: p.name,
+          ores: p.unlocks.map((id) => {
+            const ore = RESOURCE_ORES.find((o) => o.id === id)!;
+            return { id, name: ore.name, color: ore.color };
+          }),
+        })),
         current: PICKAXES[state.pickaxe].name,
         mineable: PICKAXES.slice(0, state.pickaxe + 1).flatMap((p) => p.unlocks.map(oreName)),
         next: upcoming
