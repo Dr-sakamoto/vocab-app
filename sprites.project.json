@@ -1,0 +1,566 @@
+{
+  "app": "sprites-cowork-editer",
+  "kind": "project",
+  "version": 1,
+  "name": "VocabMine",
+  "spriteDir": "public/sprites",
+  "groups": [
+    {
+      "id": "character",
+      "name": "キャラ",
+      "slots": [
+        {
+          "id": "miner",
+          "name": "炭鉱夫",
+          "width": 46,
+          "height": 54,
+          "note": "ツルハシは別の枠。ツルハシの枠を(7,3)ずらして体の後ろに重ね、手袋だけ柄の手前に出す"
+        },
+        {
+          "id": "canary-perch",
+          "name": "カナリア(止まり)",
+          "width": 12,
+          "height": 12,
+          "note": "炭鉱夫のヘルメットの上に止まる"
+        },
+        {
+          "id": "canary-flap",
+          "name": "カナリア(羽ばたき)",
+          "width": 12,
+          "height": 12,
+          "note": "25分ごとに跳ねてさえずるときの絵"
+        }
+      ]
+    },
+    {
+      "id": "pickaxe",
+      "name": "ツルハシ(集落で開放・炭鉱夫が担ぐのと同じ絵)",
+      "slots": [
+        {
+          "id": "pickaxe-stone",
+          "name": "石のツルハシ",
+          "width": 40,
+          "height": 40,
+          "note": "柄は45°、頭は柄の軸で左右対称"
+        },
+        {
+          "id": "pickaxe-iron",
+          "name": "鉄のツルハシ",
+          "width": 40,
+          "height": 40
+        },
+        {
+          "id": "pickaxe-steel",
+          "name": "鋼のツルハシ",
+          "width": 40,
+          "height": 40
+        },
+        {
+          "id": "pickaxe-diamond",
+          "name": "金剛のツルハシ",
+          "width": 40,
+          "height": 40
+        }
+      ]
+    },
+    {
+      "id": "resource",
+      "name": "資源鉱石",
+      "slots": [
+        {
+          "id": "ore-coal",
+          "name": "石炭 ★1",
+          "width": 16,
+          "height": 16
+        },
+        {
+          "id": "ore-iron",
+          "name": "鉄鉱石 ★2",
+          "width": 16,
+          "height": 16
+        },
+        {
+          "id": "ore-copper",
+          "name": "銅鉱石 ★3",
+          "width": 16,
+          "height": 16
+        },
+        {
+          "id": "ore-silver",
+          "name": "銀鉱石 ★4",
+          "width": 16,
+          "height": 16
+        },
+        {
+          "id": "ore-gold",
+          "name": "金鉱石 ★5",
+          "width": 16,
+          "height": 16
+        }
+      ]
+    },
+    {
+      "id": "specimen-0",
+      "name": "標本鉱物・表土層",
+      "slots": [
+        {
+          "id": "specimen-quartz",
+          "name": "石英",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-calcite",
+          "name": "方解石",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-gypsum",
+          "name": "石膏",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-halite",
+          "name": "岩塩",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-pyrite",
+          "name": "黄鉄鉱",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-magnetite",
+          "name": "磁鉄鉱",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-orthoclase",
+          "name": "正長石",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-muscovite",
+          "name": "白雲母",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-talc",
+          "name": "滑石",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-hematite",
+          "name": "赤鉄鉱",
+          "width": 24,
+          "height": 24
+        }
+      ]
+    },
+    {
+      "id": "specimen-1",
+      "name": "標本鉱物・砂岩層",
+      "slots": [
+        {
+          "id": "specimen-fluorite",
+          "name": "蛍石",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-chalcopyrite",
+          "name": "黄銅鉱",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-galena",
+          "name": "方鉛鉱",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-sphalerite",
+          "name": "閃亜鉛鉱",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-malachite",
+          "name": "孔雀石",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-azurite",
+          "name": "藍銅鉱",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-baryte",
+          "name": "重晶石",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-apatite",
+          "name": "燐灰石",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-dolomite",
+          "name": "苦灰石",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-almandine",
+          "name": "鉄礬柘榴石",
+          "width": 24,
+          "height": 24
+        }
+      ]
+    },
+    {
+      "id": "specimen-2",
+      "name": "標本鉱物・熱水鉱脈",
+      "slots": [
+        {
+          "id": "specimen-cinnabar",
+          "name": "辰砂",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-stibnite",
+          "name": "輝安鉱",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-realgar",
+          "name": "鶏冠石",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-orpiment",
+          "name": "石黄",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-rhodochrosite",
+          "name": "菱マンガン鉱",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-schorl",
+          "name": "鉄電気石",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-beryl",
+          "name": "緑柱石",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-topaz",
+          "name": "トパーズ",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-sulfur",
+          "name": "自然硫黄",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-celestine",
+          "name": "天青石",
+          "width": 24,
+          "height": 24
+        }
+      ]
+    },
+    {
+      "id": "specimen-3",
+      "name": "標本鉱物・深部鉱床",
+      "slots": [
+        {
+          "id": "specimen-corundum",
+          "name": "コランダム",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-native-gold",
+          "name": "自然金",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-native-silver",
+          "name": "自然銀",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-native-copper",
+          "name": "自然銅",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-smithsonite",
+          "name": "菱亜鉛鉱",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-hemimorphite",
+          "name": "異極鉱",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-kyanite",
+          "name": "藍晶石",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-lazurite",
+          "name": "青金石",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-turquoise",
+          "name": "トルコ石",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-scheelite",
+          "name": "灰重石",
+          "width": 24,
+          "height": 24
+        }
+      ]
+    },
+    {
+      "id": "specimen-4",
+      "name": "標本鉱物・マントル捕獲岩",
+      "slots": [
+        {
+          "id": "specimen-diamond",
+          "name": "ダイヤモンド",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-benitoite",
+          "name": "ベニト石",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-chrysoberyl",
+          "name": "金緑石",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-native-platinum",
+          "name": "自然白金",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-apophyllite",
+          "name": "魚眼石",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-molybdenite",
+          "name": "輝水鉛鉱",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-opal",
+          "name": "蛋白石",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-jadeite",
+          "name": "翡翠輝石",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-crocoite",
+          "name": "紅鉛鉱",
+          "width": 24,
+          "height": 24
+        },
+        {
+          "id": "specimen-vanadinite",
+          "name": "褐鉛鉱",
+          "width": 24,
+          "height": 24
+        }
+      ]
+    },
+    {
+      "id": "mine",
+      "name": "坑道",
+      "slots": [
+        {
+          "id": "ground-0",
+          "name": "地面・表土層",
+          "width": 16,
+          "height": 16,
+          "note": "縦横につなげて敷くタイル"
+        },
+        {
+          "id": "ground-1",
+          "name": "地面・砂岩層",
+          "width": 16,
+          "height": 16,
+          "note": "縦横につなげて敷くタイル"
+        },
+        {
+          "id": "ground-2",
+          "name": "地面・熱水鉱脈",
+          "width": 16,
+          "height": 16,
+          "note": "縦横につなげて敷くタイル"
+        },
+        {
+          "id": "ground-3",
+          "name": "地面・深部鉱床",
+          "width": 16,
+          "height": 16,
+          "note": "縦横につなげて敷くタイル"
+        },
+        {
+          "id": "ground-4",
+          "name": "地面・マントル捕獲岩",
+          "width": 16,
+          "height": 16,
+          "note": "縦横につなげて敷くタイル"
+        },
+        {
+          "id": "bedrock",
+          "name": "硬い岩盤",
+          "width": 16,
+          "height": 16,
+          "note": "まだ掘れない鉱石に当たったとき"
+        },
+        {
+          "id": "omen-crack",
+          "name": "予告の鉱石(ヒビ)",
+          "width": 16,
+          "height": 16
+        },
+        {
+          "id": "omen-glow",
+          "name": "予告の鉱石(光る)",
+          "width": 16,
+          "height": 16
+        },
+        {
+          "id": "omen-gold",
+          "name": "予告の鉱石(金色)",
+          "width": 16,
+          "height": 16
+        }
+      ]
+    },
+    {
+      "id": "village",
+      "name": "集落の建物",
+      "slots": [
+        {
+          "id": "building-survey",
+          "name": "測量所",
+          "width": 48,
+          "height": 48
+        },
+        {
+          "id": "building-dressing",
+          "name": "選鉱場",
+          "width": 48,
+          "height": 48
+        },
+        {
+          "id": "building-prospect",
+          "name": "試掘場",
+          "width": 48,
+          "height": 48
+        },
+        {
+          "id": "building-refinery",
+          "name": "精錬所",
+          "width": 48,
+          "height": 48
+        },
+        {
+          "id": "building-scaffold",
+          "name": "建設前の足場",
+          "width": 48,
+          "height": 48,
+          "note": "まだ建てていない建物の場所"
+        }
+      ]
+    },
+    {
+      "id": "icon",
+      "name": "機能アイコン",
+      "slots": [
+        {
+          "id": "icon-survey",
+          "name": "進捗(測量所)",
+          "width": 16,
+          "height": 16
+        },
+        {
+          "id": "icon-dressing",
+          "name": "苦手フラッシュ(選鉱場)",
+          "width": 16,
+          "height": 16
+        },
+        {
+          "id": "icon-prospect",
+          "name": "新規フラッシュ(試掘場)",
+          "width": 16,
+          "height": 16
+        },
+        {
+          "id": "icon-refinery",
+          "name": "精錬(下限アップ)",
+          "width": 16,
+          "height": 16
+        }
+      ]
+    }
+  ]
+}
