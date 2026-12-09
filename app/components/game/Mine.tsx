@@ -9,6 +9,7 @@ import {
   stopBgm,
   unlockMineAudio,
 } from "@/lib/mineSound";
+import { comboStage, isComboMilestone } from "@/lib/combo";
 import {
   CANARY_SONG_MS,
   canaryState,
@@ -65,6 +66,8 @@ export interface MineView {
   omen: Omen;
   /** 設問ごとに変わる値。変わるたびに次の鉱石が下から上がってくる */
   omenKey: number;
+  /** 連続正解数（lib/combo.ts）。3連から炭鉱夫の頭の上に「N連」の札を出す。省略は0 */
+  combo?: number;
   /** 次のツルハシと、その費用の貯まり具合（0〜1）。最上段なら null */
   nextPickaxe: { name: string; level: number; progress: number } | null;
   /** 岩盤が割れている一番深い地層 */
@@ -819,8 +822,50 @@ export function MineColumn({ mine }: { mine: MineView }) {
         />
         <Canary />
       </div>
+      {/* 連続正解の札。炭鉱夫の頭の上に出し、炭鉱夫と一緒に動く */}
+      <div
+        className="pointer-events-none absolute inset-x-0 flex justify-center"
+        style={{ top: minerFeet - 70 - 24, transition: move }}
+      >
+        <ComboBadge combo={mine.combo ?? 0} />
+      </div>
     </div>
     </>
+  );
+}
+
+/** 札の段ごとの見た目（3連〜・5連〜・10連〜・20連〜） */
+const COMBO_STYLE: Record<1 | 2 | 3 | 4, string> = {
+  1: "bg-surface-1 text-ink-2",
+  2: "bg-accent text-accent-ink",
+  3: "mine-combo-gold text-[#3a2a00]",
+  4: "mine-rainbow-bg text-accent-ink",
+};
+
+/**
+ * 連続正解の「N連」の札（lib/combo.ts）。正解で数が伸びるたびにポンと跳ね、
+ * 節目（5・10・20連…）では大きく跳ねて「！」を付ける。外したら消える。
+ * 見せるだけで、押すものも待ちも無い。
+ */
+function ComboBadge({ combo }: { combo: number }) {
+  const stage = comboStage(combo);
+  const milestone = isComboMilestone(combo);
+  return (
+    <AnimatePresence>
+      {stage > 0 && (
+        <motion.span
+          key={combo}
+          className={`whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] tabular-nums leading-tight ${COMBO_STYLE[stage as 1 | 2 | 3 | 4]}`}
+          initial={{ scale: milestone ? 2 : 1.35, y: milestone ? -6 : -2 }}
+          animate={{ scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.6, transition: { duration: 0.2 } }}
+          transition={{ type: "spring", stiffness: 520, damping: milestone ? 12 : 20 }}
+          aria-label={`${combo}連続正解`}
+        >
+          {combo}連{milestone ? "！" : ""}
+        </motion.span>
+      )}
+    </AnimatePresence>
   );
 }
 

@@ -467,6 +467,16 @@ a {
   100% { box-shadow: 0 0 0 0 rgba(255, 190, 30, 0), 0 0 0 0 rgba(255, 220, 80, 0); }
 }
 
+/* 連続正解 10連〜の札：金色で脈打つ（20連〜は虹色の札 .mine-rainbow-bg） */
+.mine-combo-gold {
+  background: linear-gradient(180deg, #ffe27a, #e8b923);
+  animation: mine-combo-pulse 1.2s ease-in-out infinite;
+}
+@keyframes mine-combo-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 200, 40, 0.0); }
+  50% { box-shadow: 0 0 10px 2px rgba(255, 200, 40, 0.8); }
+}
+
 /* MAX の数字と札：虹色を流す */
 .mine-rainbow {
   background: linear-gradient(90deg, #ff4d4d, #ffb020, #e6c200, #2fbf71, #3da5ff, #a35cff, #ff4d4d);
@@ -578,7 +588,8 @@ a {
   .mine-shaft[data-fever],
   .mine-shaft ol > li[data-flash]::before,
   .mine-rainbow,
-  .mine-rainbow-bg {
+  .mine-rainbow-bg,
+  .mine-combo-gold {
     animation: none;
   }
 }
