@@ -1,5 +1,6 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import QuestionCard from "./QuestionCard";
 import TypingAnswerRow from "./TypingAnswerRow";
@@ -8,7 +9,14 @@ import type { AnswerStyle } from "@/lib/answerStyle";
 import { QuizEntry } from "@/lib/types";
 import { getPromptPhrase } from "@/lib/vocab/phrase";
 import { getConfusable } from "@/lib/vocab";
-import { SlotDig, SlotFind, slotFlash, slotHit } from "./Mine";
+import {
+  REVERSAL_REVEAL_MS,
+  SlotDig,
+  SlotFind,
+  slotFlash,
+  slotHit,
+  slotReversal,
+} from "./Mine";
 
 export interface QuizSheetProps {
   entries: QuizEntry[];
@@ -101,6 +109,13 @@ export default function QuizSheet({
               key={`${entry.item.id}-${slot}`}
               data-hit={hit ?? undefined}
               data-flash={flashOnHit && slotFlash(slotFinds?.[slot]) ? "" : undefined}
+              // 逆転：石板の金色の光・告知を、数が跳ね上がる瞬間まで遅らせる（globals.css）
+              data-reversal={slotReversal(slotFinds?.[slot]) ? "" : undefined}
+              style={
+                slotReversal(slotFinds?.[slot])
+                  ? ({ "--reveal-delay": `${REVERSAL_REVEAL_MS}ms` } as CSSProperties)
+                  : undefined
+              }
               layout="position"
               initial={{ y: "calc(100% + 1rem)" }}
               animate={{ y: 0 }}

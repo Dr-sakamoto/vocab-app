@@ -230,12 +230,15 @@ function sparkle(c: AudioContext, out: AudioNode, at: number, count: number, ste
   }
 }
 
-/** 掘り当てた音。配当の段が上がるほど長く華やかにする */
-export function playGain(tier: PayoutTierId | "specimen", isNew = false): void {
+/**
+ * 掘り当てた音。配当の段が上がるほど長く華やかにする。
+ * delaySec：逆転の演出で、跳ね上がる瞬間まで遅らせて鳴らすとき
+ */
+export function playGain(tier: PayoutTierId | "specimen", isNew = false, delaySec = 0): void {
   const r = ready();
   if (!r) return;
   const { c, out, volume } = r;
-  const t = c.currentTime + 0.09; // カツンのあとに続ける
+  const t = c.currentTime + 0.09 + Math.max(0, delaySec); // カツンのあとに続ける
   const v = volume;
 
   switch (tier) {
@@ -294,6 +297,23 @@ export function playGain(tier: PayoutTierId | "specimen", isNew = false): void {
     bell(c, out, N.E6, at, 0.35, 0.07 * v, 0.8);
     bell(c, out, N.B6, at + 0.07, 0.5, 0.07 * v, 0.8);
   }
+}
+
+/**
+ * 逆転の「!?」。止まりかけた数がもう一度動き出す合図。低い一打のあとに、
+ * 下から上へ駆け上がる音（ノイズのうねりと、上がっていく音程）を短く重ねる。
+ * atSec：いまから何秒後に鳴らすか（「!?」が出る瞬間に合わせる）
+ */
+export function playReversal(atSec: number): void {
+  const r = ready();
+  if (!r) return;
+  const { c, out, volume } = r;
+  const t = c.currentTime + Math.max(0, atSec);
+  const v = volume;
+  tone(c, out, { freq: 110, at: t, dur: 0.18, gain: 0.18 * v, type: "sine", slideTo: 60, attack: 0.002 });
+  bell(c, out, N.Gs5, t, 0.2, 0.08 * v);
+  noiseBurst(c, out, t + 0.06, 400, 0.12 * v, 0.42, { q: 2.5, sweepTo: 5200 });
+  tone(c, out, { freq: N.D5, at: t + 0.06, dur: 0.42, gain: 0.05 * v, type: "triangle", slideTo: N.D7, attack: 0.02 });
 }
 
 /** 弾いた弦（のこぎり波をすぐ閉じるローパスで）。連続正解の合図に使う */
