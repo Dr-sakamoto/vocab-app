@@ -122,6 +122,8 @@ export function countRetentionGain(answers: SessionAnswer[] | null): number {
   const after = new Map<string, WordStat>();
 
   for (const a of answers) {
+    // 4択の正解は定着として数えない（lib/quizSet.ts の applySetToStats と同じ）
+    if (a.choice && a.correct) continue;
     const prev: WordStat = { correct: a.previousCorrect, wrong: a.previousWrong };
     if (!before.has(a.id)) before.set(a.id, prev);
     after.set(a.id, applyAnswer(prev, a.correct));

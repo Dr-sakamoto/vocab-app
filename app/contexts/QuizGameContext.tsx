@@ -26,6 +26,13 @@ import {
 } from "@/lib/speech";
 import { pickAudioOnlySlots } from "@/lib/audioQuestion";
 import { useVisualViewportVars } from "../hooks/useVisualViewport";
+import { buildChoices } from "@/lib/choiceQuestion";
+import {
+  AnswerStyle,
+  DEFAULT_ANSWER_STYLE,
+  loadAnswerStyle,
+  saveAnswerStyle,
+} from "@/lib/answerStyle";
 import { useCloudSync } from "../hooks/useCloudSync";
 
 import { evaluatePlay } from "@/lib/playEvaluation";
@@ -47,7 +54,7 @@ import {
   pickLapSet,
 } from "@/lib/lapOrder";
 import { getPoolTier } from "@/lib/poolTier";
-import { DIFFICULTY_ORDERED_INDICES, VOCAB_ITEMS } from "@/lib/vocab";
+import { DIFFICULTY_ORDERED_INDICES, VOCAB_ITEMS, getConfusable } from "@/lib/vocab";
 
 /** 語ごとの難易度の順位（小さいほどやさしい）。新しい語を取り込む順番に使う */
 const DIFFICULTY_RANK = new Map<number, number>(
@@ -437,6 +444,24 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     setPachinko(next);
     savePachinko(next);
   }, []);
+  /**
+   * 回答の形（記述式／4択）。既定は記述式。4択はスマホで量をこなす補助で、
+   * 出題画面のヘッダーからいつでも切り替えられる（CLAUDE.md「4択モード」）。
+   * 切り替えはまだ確定していない設問にだけ効く（確定済みの設問は答えた形のまま）。
+   */
+  const [answerStyle, setAnswerStyleState] = useState<AnswerStyle>(DEFAULT_ANSWER_STYLE);
+  const handleAnswerStyleChange = useCallback((next: AnswerStyle) => {
+    setAnswerStyleState(next);
+    saveAnswerStyle(next);
+    // 4択へ切り替えたらキーボードを閉じる（打たないので画面を広く使う）
+    if (next === "choice" && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  }, []);
+  useEffect(() => {
+    queueMicrotask(() => setAnswerStyleState(loadAnswerStyle()));
+  }, []);
+
   const updateMining = useCallback((next: MiningState) => {
     miningRef.current = next;
     setMining(next);
@@ -531,6 +556,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     markShown,
     setInput,
     commit,
+    commitChoice,
     canAdvance,
     answeredCount,
     allCommitted,
@@ -753,6 +779,14 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           weak: isWeakForMining(stats[poolIndex]),
           // 前に間違えた語（「取り返せ」）。これも出した瞬間に決めて固定する
           revenge: miningRef.current?.revenge.includes(VOCAB_ITEMS[poolIndex].id) === true,
+          // 4択の選択肢。記述式で答えるときは使わないが、途中で切り替えても
+          // その場で出せるよう、出した瞬間に作って固定しておく
+          choices: buildChoices(
+            VOCAB_ITEMS[poolIndex],
+            VOCAB_ITEMS,
+            Math.random,
+            getConfusable(VOCAB_ITEMS[poolIndex].id)?.meaning,
+          ),
         }));
       };
 
@@ -1025,6 +1059,17 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     size,
     appendNextSet,
   ]);
+
+  /**
+   * 4択で選んだ訳語を確定する。答え合わせはその場で返るので、確定と同時に
+   * 窓を進めてよいかを見て、進められれば次の設問へ流す（記述式の submitSlot と同じ流れ）。
+   */
+  const submitChoice = useCallback((slot: number, chosen: string) => {
+    if (setStartedAtRef.current === null) setStartedAtRef.current = Date.now();
+    commitChoice(slot, chosen);
+    if (slot >= size() - QUIZ_WINDOW_SIZE) appendNextSet();
+    if (canAdvance(windowStart)) advanceWindow();
+  }, [commitChoice, size, appendNextSet, canAdvance, windowStart, advanceWindow]);
 
   // 下を確定した時点では上の採点がまだ返っていなかった場合のフォールバック。
   // 採点が返り次第（entries の更新のたびに）進めるかどうかを見直し、
@@ -1309,7 +1354,19 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       const weak = entry.weak === true;
       const revenge = entry.revenge === true;
       const wordKey = entry.item.id;
-      if (entry.outcome.correct) {
+      if (entry.outcome.correct && entry.byChoice) {
+        // 4択の正解は報酬を控えめにする（CLAUDE.md「4択モード」）。苦手・取り返せの
+        // 上乗せも熱ゲージも付けず、「取り返せ」も外さない（記述式で取り返す）。
+        // 標本のブロックは掘れずに逃す（図鑑は記述式でだけ埋まる）
+        const preview = previewMine(current, depth, retainedAll, false, false, bonus);
+        if (preview.kind === "specimen") {
+          results.push({ slot, find: preview, missed: true });
+          return;
+        }
+        const dug = mineAt(current, depth, retainedAll, false, false, bonus);
+        updateMining(dug.state);
+        results.push({ slot, find: dug.find, missed: false });
+      } else if (entry.outcome.correct) {
         const dug = mineAt(current, depth, retainedAll, weak, revenge, bonus);
         // 正解で熱ゲージが1たまる（満タン・MAX で確変の突入抽選）。確変を切っていればためない
         const heated = pachinkoRef.current.fever
@@ -1688,6 +1745,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         mode,
         onModeChange: handleModeChange,
         lockedModes,
+        answerStyle,
+        onAnswerStyleChange: handleAnswerStyleChange,
         status: {
           answered: answeredCount,
           setSize,
@@ -1706,6 +1765,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           isComposing,
           onInputChange: handleInputChange,
           onSubmitSlot: submitSlot,
+          onSubmitChoice: submitChoice,
+          answerStyle,
           onFocusSlot: handleFocusSlot,
           onCompositionStart: () => setIsComposing(true),
           onCompositionEnd: () => setIsComposing(false),
@@ -1792,6 +1853,9 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       setDurationMs,
       dailyTime,
       submitSlot,
+      submitChoice,
+      answerStyle,
+      handleAnswerStyleChange,
       handleFocusSlot,
       registerInput,
       allCommitted,
