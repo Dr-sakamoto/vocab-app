@@ -145,6 +145,48 @@ export interface SettingsModalProps {
   cloudSync: CloudSyncController;
   pachinko: PachinkoSettings;
   onPachinkoChange: (id: PachinkoFeature, enabled: boolean) => void;
+  economyEnabled: boolean;
+  onEconomyChange: (enabled: boolean) => void;
+}
+
+/** 施設・経済（集落）のオンオフ。オフは一時停止で、持ち物・施設は残る */
+function EconomySection({
+  enabled,
+  onChange,
+}: {
+  enabled: boolean;
+  onChange: (enabled: boolean) => void;
+}) {
+  return (
+    <div className="mb-4 stone-inset px-3 py-2.5">
+      <div className="flex items-center justify-between gap-3">
+        <span className="min-w-0">
+          <span className="block text-sm text-ink-1">施設・経済</span>
+          <span className="block text-[11px] text-ink-3">
+            集落とツルハシの強化。オフは一時停止で、持ち物と建てた施設は残り、鉱石は手掘りで貯まり続ける
+          </span>
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          aria-label="施設・経済のオン・オフ"
+          onClick={() => onChange(!enabled)}
+          className={[
+            "relative h-7 w-12 shrink-0 rounded-full transition-colors",
+            enabled ? "bg-accent" : "bg-line-strong",
+          ].join(" ")}
+        >
+          <span
+            className={[
+              "absolute left-0.5 top-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform",
+              enabled ? "translate-x-5" : "translate-x-0",
+            ].join(" ")}
+          />
+        </button>
+      </div>
+    </div>
+  );
 }
 
 /** パチンコ寄りの演出・機能（予告・確変・天井）のオン・オフ。既定はすべてオフ */
@@ -214,6 +256,8 @@ export default function SettingsModal({
   cloudSync,
   pachinko,
   onPachinkoChange,
+  economyEnabled,
+  onEconomyChange,
 }: SettingsModalProps) {
   if (!isOpen) return null;
 
@@ -385,6 +429,8 @@ export default function SettingsModal({
             誤答の2倍以上正解できた語は、回数に関わらず卒業して対象から外れる
           </p>
         </div>
+
+        <EconomySection enabled={economyEnabled} onChange={onEconomyChange} />
 
         <PachinkoSection pachinko={pachinko} onChange={onPachinkoChange} />
 

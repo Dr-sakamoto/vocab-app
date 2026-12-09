@@ -63,6 +63,8 @@ export interface StudyScreenProps {
     onReviewMistakes: () => void;
   };
   onOpenSettings: () => void;
+  /** 施設・経済がオフのときは集落への入口を隠す */
+  economyEnabled: boolean;
 }
 
 /**
@@ -90,6 +92,7 @@ export default function StudyScreen({
   mine,
   result,
   onOpenSettings,
+  economyEnabled,
 }: StudyScreenProps) {
   /**
    * 1問目を確定してから、回答欄に入力しているあいだは、押せるもの（モード切替・集落・進捗・設定）と
@@ -146,6 +149,7 @@ export default function StudyScreen({
                 className={`flex shrink-0 items-center gap-1 rounded-md bg-surface-1 px-1 py-0.5 ${chromeClass}`}
                 aria-hidden={focused}
               >
+                {economyEnabled && (
                 <Link
                   href="/village"
                   aria-label="集落を開く"
@@ -166,6 +170,7 @@ export default function StudyScreen({
                     <path d="M10 20v-6h4v6" />
                   </svg>
                 </Link>
+                )}
                 <Link
                   href="/progress"
                   aria-label="進捗を見る"
