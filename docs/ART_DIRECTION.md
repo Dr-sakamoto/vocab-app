@@ -1,12 +1,33 @@
 # 絵の方向性（vocabmine ボードの分析）
 
-Pinterest の vocabmine ボード（49枚、リンクは `docs/ART_REFERENCES.md`）を、いくつもの角度から見て
-共通点を抜き出したもの。VocabMine の絵（`sprites.project.json` の枠）を描くときの物差しにする。
+Pinterest の vocabmine ボード（49枚、リンクは `docs/ART_REFERENCES.md`）は、
+**アメリカのインディーゲームの雰囲気**を伝えるために集めたもの。いくつもの角度から見て共通点を抜き出し、
+VocabMine の絵（`sprites.project.json` の枠）を描くときの物差しにする。
 
 - 対象は**絵だけ**（キャラ・ツルハシ・鉱石・標本・地面・建物・アイコン）。UI の色やレイアウトには当てはめない
 - 特定のゲームの絵・キャラ・ロゴを写さない。性質だけを借りる
 - 新しいキャラ・物語・世界設定を足す話ではない。いまある枠の絵の質を上げるためのもの
 - ボードに保存したピンだけを見る（Pinterest のおすすめは数えない）。fantasy-ui ボードは参考から外した
+
+## 0. 目指す雰囲気：アメリカのインディーゲーム
+ボードの中心には EarthBound と、その流れをくむアメリカのインディーゲーム（Undertale・Hylics など）があり、
+そのまわりをアメリカのカートゥーン（Adventure Time・Rick and Morty）、80〜90年代のアメリカの
+家庭用パソコンのゲームとアーケード（Ultima・SimCity・Atari・ピンボール）、手作りの印刷物やフィギュアが囲んでいる。
+
+ひとことで言うと、**「懐かしいゲームの形を、アメリカの日常とカートゥーンの感覚で、作り手の手触りが残るように作り直したもの」**。
+次の6つでできている。
+
+| 性質 | 中身 | ボードの例 |
+|---|---|---|
+| ちょっと変な日常 | 剣と魔法の世界でなく、家・町・バー・シェルターのような身近な場所。身近な物が少し変になる | EarthBound の町、Undertale の食卓とバー、60 Seconds のシェルター |
+| 真顔のユーモア | キャラは大げさに笑わない。不条理を説明せず淡々と見せる | Undertale、Standard Boy、Rick and Morty |
+| 手作りの手触り | 作り手の手が見える。粘土、手描きの線、網点、ステッカー。整えすぎない | Hylics、網点のステッカー、リソグラフのポスター |
+| やさしさと不穏の同居 | かわいいのに少し怖い、終末なのに笑える | 60 Seconds、Fallout のカートリッジ、Moebius |
+| 80〜90年代のアメリカの遊び場 | ピンボール、アーケード、箱入りのパソコンのゲーム | ピンボール台3枚、Ultima・SimCity の箱、Atari |
+| しくみが見える楽しさ | 数字が増える、町が育つ、一覧が埋まる | Cookie Clicker、SimCity、Clash of Clans |
+
+避けるもの：中世ファンタジーの重厚さ（fantasy-ui を外した理由）、アニメ調のきれいな顔、
+つるつるに磨いたスマホゲームの見た目、説明の多い親切すぎる絵。
 
 ## 1. 数で見る
 
@@ -100,7 +121,13 @@ EarthBound・Undertale の子ども、Standard Boy、The Tanyas、ウサギの�
 - 建物は左右対称にしすぎず、使い込んだ跡（傾いた煙突、つぎはぎ）を1つ入れる
 - 鉱物には顔を付けない（標本は実在の鉱物として描く）
 
-### G. にぎやかさは集落・図鑑・大当たりへ（⑦）
+### G. アメリカの鉱山町にする（0）
+- 炭鉱夫の白いヘルメット・オーバーオール・口ひげは、もともとアメリカの働く人の格好。表情は真顔寄りにする
+- 集落の建物は、アメリカ西部のゴールドラッシュの鉱山町の作りを借りる：木造で、正面の壁だけ屋根より高く立てて
+  看板を掲げる（見せかけの正面）、給水塔、立坑のやぐら。建物の役割（測量所・選鉱場・試掘場・精錬所）は変えない
+- 大当たりの光り方は、アメリカのピンボールとアーケードの電飾と得点表示を手本にする
+
+### H. にぎやかさは集落・図鑑・大当たりへ（⑦）
 - 集落と図鑑は、絵の中に小さな発見（看板、道具、煙）を詰めてよい
 - 出題中の坑道の絵は控えめにし、大当たりの瞬間だけピンボールのように光らせる
 
@@ -109,7 +136,8 @@ EarthBound・Undertale の子ども、Standard Boy、The Tanyas、ウサギの�
 2. その場所の見る角度になっている（A）
 3. 同じグループの絵と並べて、大きさ・光の向き・接地がそろっている（D）
 4. 一番明るい色が、その絵の主役にある（B）
-5. 等倍（実際の表示サイズ）で見て読める。拡大して見ただけで済ませない
+5. アメリカのインディーゲームの画面に並べて浮かない（真顔・手触り・ちょっと変、がある）（0）
+6. 等倍（実際の表示サイズ）で見て読める。拡大して見ただけで済ませない
 
 ## 5. 集めた資料
 
@@ -141,6 +169,16 @@ EarthBound・Undertale の子ども、Standard Boy、The Tanyas、ウサギの�
 ### 大当たり（ピンボール）
 - ピンボールの絵を描いてきた人たち（Kineticist）: https://kineticist.com/post/a-beginners-guide-to-pinball-designers
 - バックグラス（台の上の絵）の歴史（Pacific Pinball Museum）: https://atlas.pacificpinball.org/articles/backglass-history
+
+### アメリカのインディーの流れ
+- EarthBound がアメリカのインディーゲーム（Undertale・OMORI など）に与えた影響: https://gamerant.com/games-inspired-earthbound/
+- Undertale の始まりは EarthBound の改造だった: https://www.gamesradar.com/games/rpg/17-years-after-it-was-released-im-tracing-undertale-and-deltarunes-origins-back-to-toby-foxs-spooky-earthbound-mod
+
+### アメリカの鉱山町（集落の建物）
+- 見せかけの正面の建物の特徴（History Colorado）: https://www.historycolorado.org/node/3911
+- 鉱山の野営地の建物の移り変わり（テント→丸太小屋→見せかけの正面）: https://ellenbaumler.blogspot.com/2014/06/mining-camp-architecture.html?m=1
+- 当時の町並みが残る Bodie（国立公園局）: https://www.nps.gov/places/bodie-historic-district.htm
+- Skagway の見せかけの正面の町並み（国立公園局）: https://www.nps.gov/parkhistory/online_books/klgo/hpd1/chap3.htm
 
 ### キャラ
 - Undertale の絵（簡単なドット絵が想像の余地を残す、という考え方）: https://www.gamedeveloper.com/design/book-excerpt-heartache-and-compassion-in-i-undertale-i-
