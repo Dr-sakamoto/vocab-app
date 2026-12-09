@@ -13,6 +13,7 @@ import { getSoundVolume } from "./clickSound";
 import storage from "./storage";
 
 const BGM_KEY = "vocab-bgm-enabled";
+const BGM_VOLUME_KEY = "vocab-bgm-volume";
 const CANARY_KEY = "vocab-canary-enabled";
 
 let ctx: AudioContext | null = null;
@@ -246,6 +247,21 @@ export function setBgmEnabled(enabled: boolean): void {
   if (!enabled) stopBgm();
 }
 
+/** BGM だけの音量（0〜1）。効果音の音量に掛け合わせる。既定は 1（従来どおり） */
+export function getBgmVolume(): number {
+  const v = storage.get<number>(BGM_VOLUME_KEY, 1);
+  return typeof v === "number" && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
+}
+
+export function setBgmVolume(value: number): void {
+  const v = Math.min(1, Math.max(0, value));
+  storage.set(BGM_VOLUME_KEY, v);
+  // 流れている最中ならすぐ反映する
+  if (ctx && bgmGain) {
+    bgmGain.gain.setTargetAtTime(getSoundVolume() * getBgmVolume() * 0.22, ctx.currentTime, 0.1);
+  }
+}
+
 const BGM_STEP_SEC = 0.42;
 const BASS = [130.81, 130.81, 98.0, 110.0]; // C3 C3 G2 A2（4小節で一巡）
 const MELODY = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
@@ -262,7 +278,7 @@ function bgmRand(n: number): number {
 function scheduleBgm() {
   const c = ctx;
   if (!c || !bgmGain) return;
-  const volume = getSoundVolume();
+  const volume = getSoundVolume() * getBgmVolume();
   bgmGain.gain.setTargetAtTime(volume * 0.22, c.currentTime, 0.3);
   while (bgmNextAt < c.currentTime + 0.6) {
     const step = bgmStep;

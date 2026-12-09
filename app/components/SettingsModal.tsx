@@ -7,7 +7,14 @@ import { buildReminderIcs, parseReminderTime } from "@/lib/reminderCalendar";
 import { SOUND, FLASH, GAME } from "@/lib/constants";
 import type { CloudSyncController } from "@/app/hooks/useCloudSync";
 import { isAudioOnlyEnabled, setAudioOnlyEnabled } from "@/lib/audioQuestion";
-import { isBgmEnabled, isCanaryEnabled, setBgmEnabled, setCanaryEnabled } from "@/lib/mineSound";
+import {
+  getBgmVolume,
+  isBgmEnabled,
+  isCanaryEnabled,
+  setBgmEnabled,
+  setBgmVolume,
+  setCanaryEnabled,
+} from "@/lib/mineSound";
 import {
   PACHINKO_FEATURES,
   type PachinkoFeature,
@@ -55,7 +62,7 @@ function StoredSwitch({
   );
 }
 
-/** 出題中に流す坑道の BGM のオン・オフ（音量は効果音に従う） */
+/** 出題中に流す坑道の BGM のオン・オフ */
 function BgmSwitch() {
   return (
     <StoredSwitch
@@ -64,6 +71,33 @@ function BgmSwitch() {
       read={isBgmEnabled}
       write={setBgmEnabled}
     />
+  );
+}
+
+/** BGM の音量（効果音の音量に対する割合） */
+function BgmVolumeSlider() {
+  const [volume, setVolume] = useState(getBgmVolume);
+  return (
+    <div className="mb-4 stone-inset px-3 py-2.5">
+      <div className="mb-2 flex items-center justify-between">
+        <span className="text-sm text-ink-1">BGMの音量</span>
+        <span className="text-xs tabular-nums text-ink-3">{Math.round(volume * 100)}%</span>
+      </div>
+      <input
+        type="range"
+        min={0}
+        max={1}
+        step={0.01}
+        value={volume}
+        onChange={(e) => {
+          const v = Number(e.target.value);
+          setVolume(v);
+          setBgmVolume(v);
+        }}
+        aria-label="BGMの音量"
+        className="w-full accent-[var(--accent)]"
+      />
+    </div>
   );
 }
 
@@ -263,6 +297,7 @@ export default function SettingsModal({
         </div>
 
         <BgmSwitch />
+        <BgmVolumeSlider />
         <CanarySwitch />
 
         <div className="mb-4 flex items-center justify-between stone-inset px-3 py-2.5">
