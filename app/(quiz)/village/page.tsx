@@ -46,6 +46,19 @@ export default function VillagePage() {
     );
   }
 
+  if (!village.enabled) {
+    return (
+      <div className="rock-backdrop min-h-dvh p-3">
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 py-3">
+          <PageHeader title="集落" />
+          <div className="stone-panel p-4 text-xs text-ink-3">
+            施設・経済は一時停止中。持ち物と建てた施設はそのまま残っていて、設定でオンに戻すと続きから動く。
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="rock-backdrop min-h-dvh p-3">
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 py-3">

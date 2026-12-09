@@ -148,6 +148,7 @@ import {
   loadPachinko,
   savePachinko,
 } from "@/lib/pachinkoSettings";
+import { DEFAULT_ECONOMY, EconomySettings, loadEconomy, saveEconomy } from "@/lib/economySettings";
 import {
   DRILL_SLOTS,
   DrillBlock,
@@ -165,7 +166,6 @@ import {
   resumeDrills,
   upgradeDrill,
 } from "@/lib/drills";
-import { DEFAULT_ECONOMY, EconomySettings, loadEconomy, saveEconomy } from "@/lib/economySettings";
 import {
   FACILITIES,
   PICKAXES,
