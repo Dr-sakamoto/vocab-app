@@ -995,13 +995,17 @@ function RarityBadge({ rank }: { rank: RarityRank }) {
   const look = rarityLook(rank);
   return (
     <motion.span
-      className={`shrink-0 rounded-sm px-1 text-center text-xs leading-4 tracking-tight ${
+      className={`shrink-0 rounded-sm px-1 text-center text-[13px] leading-[18px] tracking-tight ${
         look.rainbow ? "mine-rainbow-bg" : ""
       }`}
       style={{
         minWidth: "1.75rem",
         backgroundColor: look.rainbow ? undefined : look.chip,
         color: look.chipInk,
+        // 太字のウェイトは読み込んでいない（合成ボールドで字形が崩れる。tests/typography）ので、
+        // 文字の縁を同じ色でなぞって太く見せる
+        WebkitTextStroke: `0.9px ${look.chipInk}`,
+        paintOrder: "stroke fill",
         boxShadow: `0 0 0 1.5px var(--mine-outline)${rank >= 3 ? `, 0 0 8px 1px ${look.color}` : ""}`,
       }}
       initial={{ opacity: 0, scale: 2.4 }}
