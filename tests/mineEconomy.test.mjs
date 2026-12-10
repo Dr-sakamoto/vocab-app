@@ -4,6 +4,8 @@ import test from "node:test";
 import {
   FACILITIES,
   PICKAXES,
+  REFINERY_BASE_COST,
+  REFINERY_FLOOR_MAX,
   REFINERY_FLOOR_STEP,
   buildFacility,
   canAfford,
@@ -15,6 +17,7 @@ import {
   upgradeRefinery,
 } from "../lib/mineEconomy.js";
 import {
+  AMOUNT_SCALE,
   ORE_PICKAXE,
   blockAt,
   createMiningState,
@@ -30,7 +33,7 @@ import {
 
 const rich = (state) => ({
   ...state,
-  resources: { coal: 1e6, iron: 1e6, copper: 1e6, silver: 1e6, gold: 1e6 },
+  resources: { coal: 1e9, iron: 1e9, copper: 1e9, silver: 1e9, gold: 1e9 },
 });
 
 test("新しい坑道は石のツルハシで、施設は何も建っていない", () => {
@@ -45,10 +48,10 @@ test("施設は費用が足りるときだけ建ち、払った分だけ在庫�
   const survey = FACILITIES.find((f) => f.id === "survey");
   let state = createMiningState(1);
   assert.equal(buildFacility(state, "survey"), null, "足りなければ建たない");
-  state = { ...state, resources: { ...state.resources, coal: 600, iron: 300 } };
+  state = { ...state, resources: { ...state.resources, coal: 120_000, iron: 66_000 } };
   const built = buildFacility(state, "survey");
   assert.ok(built);
-  assert.equal(built.resources.coal, 600 - survey.cost.coal);
+  assert.equal(built.resources.coal, 120_000 - survey.cost.coal);
   assert.equal(built.resources.iron, 0);
   assert.ok(hasFacility(built, "survey"));
   assert.equal(buildFacility(rich(built), "survey"), null, "建設済みは建たない");
@@ -133,5 +136,18 @@ test("ツルハシ・施設・増産所は保存値から復元される（壊�
   const legacy = normalizeMiningState({ seed: 1, resources: { coal: 5000 } });
   assert.equal(legacy.pickaxe, 0);
   assert.deepEqual(legacy.facilities, [], "既存の利用者も建設済みにはしない");
-  assert.equal(legacy.resources.coal, 5000, "貯めた在庫で建てられる");
+  assert.equal(legacy.resources.coal, 5000 * AMOUNT_SCALE, "貯めた在庫で建てられる（今の単位に掛け直す）");
+});
+
+test("費用と下限の上げ幅は以前の値の AMOUNT_SCALE 倍（学習量に対する進み方を保つ）", () => {
+  const old = {
+    pickaxes: [{}, { iron: 3000, coal: 2000 }, { iron: 8000, copper: 3000, coal: 5000 }, { silver: 3000, copper: 8000, iron: 15000 }],
+    facilities: { survey: { coal: 500, iron: 300 }, dressing: { coal: 1500, iron: 1000 }, prospect: { iron: 2000, copper: 500 } },
+  };
+  const scaled = (cost) => Object.fromEntries(Object.entries(cost).map(([id, n]) => [id, n * AMOUNT_SCALE]));
+  PICKAXES.forEach((p, i) => assert.deepEqual(p.cost, scaled(old.pickaxes[i]), p.name));
+  for (const f of FACILITIES) assert.deepEqual(f.cost, scaled(old.facilities[f.id]), f.name);
+  assert.deepEqual(REFINERY_BASE_COST, scaled({ coal: 1000, iron: 800 }));
+  assert.equal(REFINERY_FLOOR_STEP, 10 * AMOUNT_SCALE);
+  assert.equal(REFINERY_FLOOR_MAX, 500 * AMOUNT_SCALE);
 });

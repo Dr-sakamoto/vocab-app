@@ -483,7 +483,7 @@ a {
   border-color: #ffd54a;
   animation: mine-hit-glow-strong 0.7s ease-out 8;
 }
-/* 逆転（後半昇格）：2桁で止まりかけてから跳ね上がるので、金色の縁と光は
+/* 逆転（後半昇格）：3桁で止まりかけてから跳ね上がるので、金色の縁と光は
    数が跳ね上がる瞬間（--reveal-delay、Mine.tsx の REVERSAL_REVEAL_MS）まで遅らせる */
 .mine-shaft ol > li[data-hit][data-reversal] {
   animation-delay: var(--reveal-delay, 0s);

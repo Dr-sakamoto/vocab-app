@@ -18,6 +18,7 @@ import {
   resumeCanary,
 } from "@/lib/canaryTimer";
 import { PickaxeArt } from "../village/VillageArt";
+import { formatAmount } from "@/lib/amountFormat";
 
 import {
   FeverEvent,
@@ -936,9 +937,22 @@ export function OreIcon({
 }
 
 /** レア度の星。数がそのままレア度 */
-function Stars({ count }: { count: number }) {
+function Stars({
+  count,
+  optional = false,
+  folded = false,
+}: {
+  count: number;
+  /** 狭い石板で畳んでよい（大当たり以上の数に幅を回す） */
+  optional?: boolean;
+  folded?: boolean;
+}) {
   return (
-    <span className="tracking-[0.1em] text-accent" aria-label={`レア度 ${count}`}>
+    <span
+      data-optional={optional ? "" : undefined}
+      className={`shrink-0 tracking-[0.1em] text-accent ${folded ? "max-w-0 overflow-hidden" : ""}`}
+      aria-label={`レア度 ${count}`}
+    >
       {"★".repeat(count)}
     </span>
   );
@@ -959,7 +973,7 @@ function findRarity(f: Find): number {
 /**
  * 1振りぶんの当たり表示。
  * - 初めての鉱石：「〇〇を手に入れた！ ★★」（星はレア度）を大きく出す
- * - 2個目以降：アイコンと星（レア度）と「+15」を短く出す
+ * - 2個目以降：アイコンと星（レア度）と「+532」を短く出す（数は3桁区切り）
  */
 function LatestFind({ find }: { find: Find }) {
   if (find.isNew) {
@@ -976,7 +990,7 @@ function LatestFind({ find }: { find: Find }) {
           <div className="text-base text-ink-1">{findName(find)}を手に入れた！</div>
           <div className="flex items-center gap-2 text-xs text-ink-3">
             <Stars count={findRarity(find)} />
-            {find.kind === "resource" && <span className="tabular-nums">+{find.amount}</span>}
+            {find.kind === "resource" && <span className="tabular-nums">+{formatAmount(find.amount)}</span>}
           </div>
         </div>
       </motion.div>
@@ -993,7 +1007,7 @@ function LatestFind({ find }: { find: Find }) {
       <OreIcon color={findColor(find)} specimen={find.kind === "specimen"} className="h-6 w-6" />
       <Stars count={findRarity(find)} />
       <span className="tabular-nums text-xl text-ink-1">
-        +{find.kind === "resource" ? find.amount : 1}
+        +{find.kind === "resource" ? formatAmount(find.amount) : 1}
       </span>
     </motion.div>
   );
@@ -1007,7 +1021,7 @@ function CountUp({
   power = 3,
 }: {
   value: number;
-  /** 数え始める数（逆転では、止まりかけた2桁から跳ね上がる） */
+  /** 数え始める数（逆転では、止まりかけた3桁から跳ね上がる） */
   from?: number;
   durationMs?: number;
   /** 減速の強さ。大きいほど終わり際でゆっくり止まる */
@@ -1026,7 +1040,7 @@ function CountUp({
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [value, from, durationMs, power]);
-  return <>{shown}</>;
+  return <>{formatAmount(shown)}</>;
 }
 
 /**
@@ -1094,8 +1108,73 @@ const HIT_STYLE: Record<
   max: { number: "text-xl mine-rainbow", label: "MAX!!!", burst: 24, reach: 160 },
 };
 
-/** 大当たり以上の数の拡大率（行の高さは変えずに見た目だけ大きくする） */
+/** 大当たり以上の数の拡大率（行の高さは変えずに見た目だけ大きくする）。石板の幅に収まらなければ縮める */
 const HIT_SCALE: Record<"big" | "huge" | "max", number> = { big: 1.5, huge: 1.8, max: 2.1 };
+/** 中当たりの数の跳ね方（ポンと跳ねて少し大きいまま止まる） */
+const MID_POP = 1.4;
+const MID_REST = 1.15;
+/** 名前の文（「〇〇を手に入れた！」）に最低限残す幅（em）。ここまでは「…」で縮める */
+const NAME_MIN_EM = 2;
+
+/**
+ * 数を拡大して見せるときの、石板からはみ出さない倍率の上限と、その数の拡大前の幅。
+ * 拡大（transform）は並びの幅に効かないので、行の幅から他の要素（アイコン・札・星）と
+ * 名前の最低限の幅を引いた残りに、最後の数（いちばん長い）が収まる倍率を測る。
+ * それでも等倍に届かない狭い石板では、畳んでよい要素（data-optional：星）を畳む（fold）。
+ * 行の高さには触らない（石板の高さを変えない）。
+ */
+interface Fit {
+  cap: number;
+  width: number;
+  fold: boolean;
+}
+
+function useFitScale(
+  rowRef: React.RefObject<HTMLDivElement | null>,
+  numberRef: React.RefObject<HTMLSpanElement | null>,
+  ghostRef: React.RefObject<HTMLSpanElement | null>,
+  text: string,
+): Fit | null {
+  const [fit, setFit] = useState<Fit | null>(null);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const row = rowRef.current;
+      const number = numberRef.current;
+      const ghost = ghostRef.current;
+      if (!row || !number || !ghost) return;
+      const style = getComputedStyle(row);
+      const inner = row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const gap = parseFloat(style.columnGap) || 0;
+      let fixed = 0;
+      let nameMin = 0;
+      let optional = 0;
+      let count = 0;
+      for (const child of Array.from(row.children)) {
+        if (getComputedStyle(child).position === "absolute") continue;
+        count += 1;
+        if (child === number) continue;
+        if (child instanceof HTMLElement && child.dataset.shrink !== undefined) {
+          nameMin = Math.min(child.scrollWidth, parseFloat(getComputedStyle(child).fontSize) * NAME_MIN_EM);
+        } else if (child instanceof HTMLElement && child.dataset.optional !== undefined) {
+          // 畳んでいても中身の幅（scrollWidth）で測る（畳む・戻すを行き来しない）
+          optional += child.scrollWidth;
+        } else {
+          // 札は出てくるときに拡大しているので、拡大前の幅（offsetWidth）で測る。アイコン（SVG）は拡大しない
+          fixed += child instanceof HTMLElement ? child.offsetWidth : child.getBoundingClientRect().width;
+        }
+      }
+      const width = ghost.offsetWidth;
+      const room = inner - fixed - nameMin - gap * Math.max(0, count - 1);
+      if (width <= 0) return setFit({ cap: 1, width, fold: false });
+      const fold = room - optional < width;
+      setFit({ cap: Math.max(0.5, (fold ? room : room - optional) / width), width, fold });
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [rowRef, numberRef, ghostRef, text]);
+  return fit;
+}
 
 function tierLabel(tier: PayoutTierId): string {
   return PAYOUT_TIERS.find((t) => t.id === tier)?.label ?? "";
@@ -1108,7 +1187,7 @@ function TierCountUp({ value, tier, from = 0 }: { value: number; tier: PayoutTie
 
 /**
  * 逆転（後半昇格）の演出の時間割（採点が返ってからのミリ秒）。
- * 0〜：普通の2桁として数え上げて止まりかける → TEASE：「!?」 → REVEAL：本当の段へ跳ね上がる。
+ * 0〜：普通の3桁として数え上げて止まりかける → TEASE：「!?」 → REVEAL：本当の段へ跳ね上がる。
  * 石板の金色の光・告知・当たりの音もこの REVEAL まで遅らせる（先に光ると逆転にならない）。
  * 入力は止めない（押すものも待ちも無い。次の設問を打っている間に石板の中で起きる）。
  */
@@ -1139,7 +1218,8 @@ export function slotReversal(dig: SlotDig | undefined): boolean {
 /**
  * 設問の石板の中に出す、その設問で掘ったもの。
  * - 正解・初めての鉱石：「〇〇を手に入れた！ ★★」
- * - 正解・2個目以降：アイコンと名前・星（レア度）と「+532」（大きい数ほど大きく）
+ * - 正解・2個目以降：アイコンと名前・星（レア度）と「+532」（大きい数ほど大きく。3桁区切り）。
+ *   大当たり以上は名前を省いて6桁の数に幅を回す。拡大は石板の幅に収まる倍率までで、はみ出さない
  * - 不正解・無回答：0確定。埋まっていた中身を灰色で見せて失わせる（「逃した」）
  * 入力は止めない（押すものも無い）。
  */
@@ -1148,6 +1228,13 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
   const amount = find.kind === "resource" ? find.amount : 1;
   const fakeAmount = find.kind === "resource" && !missed ? find.fakeAmount : undefined;
   const phase = useReversalPhase(fakeAmount !== undefined);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const numberRef = useRef<HTMLSpanElement>(null);
+  const ghostRef = useRef<HTMLSpanElement>(null);
+  const revealed = phase === "real";
+  // 測るのは見せる段の最後の数（数え上げの途中より短くならない）
+  const finalText = `+${formatAmount(revealed || fakeAmount === undefined ? amount : fakeAmount)}`;
+  const fit = useFitScale(rowRef, numberRef, ghostRef, missed ? "" : `${finalText}${phase}`);
 
   if (missed) {
     return (
@@ -1155,32 +1242,32 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.2, ease: "easeOut" }}
-        className="mt-1.5 flex h-7 items-center gap-1.5 whitespace-nowrap pl-7 text-ink-3"
+        className="mt-1.5 flex h-7 min-w-0 items-center gap-1.5 whitespace-nowrap pl-7 text-ink-3"
         aria-live="polite"
       >
-        <span className="tabular-nums text-base">+0</span>
-        <span className="text-xs">逃した…</span>
-        <span className="opacity-50">
+        <span className="shrink-0 tabular-nums text-base">+0</span>
+        <span className="shrink-0 text-xs">逃した…</span>
+        <span className="shrink-0 opacity-50">
           <OreIcon color={findColor(find)} specimen={find.kind === "specimen"} className="h-4 w-4" />
         </span>
-        <span className="text-xs line-through">
+        {/* 逃した数（最大 999,999）は狭ければ「…」で縮める。石板からはみ出さない */}
+        <span className="min-w-0 truncate text-xs tabular-nums line-through">
           {findName(find)}
-          {find.kind === "resource" ? ` ${amount}` : ""}
+          {find.kind === "resource" ? ` ${formatAmount(amount)}` : ""}
         </span>
         {find.kind === "specimen" && <Stars count={findRarity(find)} />}
         {find.kind === "resource" && tierLabel(find.tier) && (
-          <span className="text-[11px] line-through">{tierLabel(find.tier)}</span>
+          <span className="shrink-0 text-[11px] line-through">{tierLabel(find.tier)}</span>
         )}
       </motion.div>
     );
   }
 
-  // 配当の段で見せ方を変える。普通（2桁）は控えめにして、大当たり以上との差を大きくする。
+  // 配当の段で見せ方を変える。普通（3桁）は控えめにして、大当たり以上との差を大きくする。
   // 逆転は跳ね上がるまで普通の段として見せる
-  const revealed = phase === "real";
   const tier = find.kind === "resource" ? (revealed ? find.tier : "small") : null;
   const hit = revealed ? slotHit(dig) : null;
-  // 中当たり（100〜299）：大当たりほど派手にせず、数がポンと跳ねてかけらが少し散る
+  // 中当たり（1,000〜9,999）：大当たりほど派手にせず、数がポンと跳ねてかけらが少し散る
   const mid = tier === "mid";
   const style = hit ? HIT_STYLE[hit] : null;
   const numberClass = style
@@ -1188,39 +1275,60 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
     : tier === "mid"
       ? "text-lg text-ink-1"
       : "text-sm text-ink-2";
+  // 拡大は石板の幅に収まる倍率まで（6桁の数・「〇〇を手に入れた！」でもはみ出さない）
+  const cap = fit?.cap ?? 1;
+  const hitScale = hit ? Math.min(HIT_SCALE[hit], cap) : 1;
+  const midPop = Math.min(MID_POP, cap);
+  const midRest = Math.min(MID_REST, cap);
+  // 等倍に届かない狭い石板では、大当たり以上の星を畳んで数に幅を回す
+  const foldStars = hit !== null && fit?.fold === true;
+  // 並びの幅は拡大後の大きさで取る（拡大した数の右に何も重ならない）。名前の文がそのぶん縮む
+  const peak = hit ? hitScale : mid ? midPop : Math.min(1, cap);
+  const reserved = fit ? fit.width * peak : undefined;
   // 数は文字の大きさではなく拡大（transform）で大きく見せる。行の高さを変えない
   // （石板が伸びて下の回答中の欄が動くのを防ぐ）
   const number =
     find.kind === "resource" ? (
-      revealed ? (
-        <motion.span
-          key="real"
-          className={`inline-block origin-left tabular-nums leading-none ${numberClass}`}
-          initial={{ scale: 1 }}
-          animate={{ scale: hit ? HIT_SCALE[hit] : mid ? [1, 1.4, 1.15] : 1 }}
-          transition={{ duration: mid ? 0.45 : 0.4, ease: "easeOut", delay: hit ? 0.1 : 0 }}
-        >
-          +<TierCountUp value={amount} tier={find.tier} from={fakeAmount ?? 0} />
-        </motion.span>
-      ) : (
-        // 逆転の前半：普通の2桁として数え上げて止まりかけ、「!?」で小刻みに震える
-        <motion.span
-          key="fake"
-          className={`inline-block origin-left tabular-nums leading-none ${numberClass}`}
-          animate={phase === "tease" ? { x: [0, -2, 2, -2, 2, 0] } : { x: 0 }}
-          transition={{ duration: 0.35, ease: "easeInOut" }}
-        >
-          +<CountUp value={fakeAmount ?? 0} durationMs={450} power={3} />
-        </motion.span>
-      )
+      <span
+        ref={numberRef}
+        className={`relative inline-block shrink-0 tabular-nums leading-none ${numberClass}`}
+        style={{ width: reserved }}
+      >
+        {/* 最後の数の幅を測るための見えない写し */}
+        <span ref={ghostRef} className="invisible absolute left-0 top-0" aria-hidden>
+          {finalText}
+        </span>
+        {revealed ? (
+          <motion.span
+            key="real"
+            className={`inline-block origin-left ${numberClass}`}
+            initial={{ scale: 1 }}
+            animate={{ scale: hit ? hitScale : mid ? [1, midPop, midRest] : Math.min(1, cap) }}
+            transition={{ duration: mid ? 0.45 : 0.4, ease: "easeOut", delay: hit ? 0.1 : 0 }}
+          >
+            +<TierCountUp value={amount} tier={find.tier} from={fakeAmount ?? 0} />
+          </motion.span>
+        ) : (
+          // 逆転の前半：普通の3桁として数え上げて止まりかけ、「!?」で小刻みに震える
+          <motion.span
+            key="fake"
+            className={`inline-block origin-left ${numberClass}`}
+            animate={phase === "tease" ? { x: [0, -2, 2, -2, 2, 0] } : { x: 0 }}
+            transition={{ duration: 0.35, ease: "easeInOut" }}
+          >
+            +<CountUp value={fakeAmount ?? 0} durationMs={450} power={3} />
+          </motion.span>
+        )}
+      </span>
     ) : null;
 
   return (
     <motion.div
+      ref={rowRef}
       initial={{ opacity: 0 }}
       animate={hit ? { opacity: 1, x: [0, -5, 5, -4, 4, -2, 0] } : { opacity: 1 }}
       transition={{ duration: hit ? 0.55 : 0.2, ease: "easeOut" }}
-      className="relative mt-1.5 flex h-7 items-center gap-1.5 whitespace-nowrap pl-7"
+      className="relative mt-1.5 flex h-7 min-w-0 items-center gap-1.5 whitespace-nowrap pl-7"
       aria-live="polite"
     >
       {style && <Burst color={findColor(find)} count={style.burst} reach={style.reach} />}
@@ -1228,14 +1336,14 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
       <OreIcon
         color={findColor(find)}
         specimen={find.kind === "specimen"}
-        className={hit ? "h-6 w-6" : tier === "mid" ? "h-5 w-5" : "h-4 w-4"}
+        className={`shrink-0 ${hit ? "h-6 w-6" : tier === "mid" ? "h-5 w-5" : "h-4 w-4"}`}
       />
       {style && (
         <motion.span
           initial={{ opacity: 0, scale: 2.4, rotate: -14 }}
           animate={{ opacity: 1, scale: 1, rotate: -6 }}
           transition={{ duration: 0.35, ease: "easeOut", delay: 0.2 }}
-          className={`rounded px-1.5 text-xs tracking-wider ${
+          className={`shrink-0 rounded px-1.5 text-xs tracking-wider ${
             hit === "max" ? "mine-rainbow-bg text-accent-ink" : "bg-positive text-accent-ink"
           }`}
         >
@@ -1247,21 +1355,29 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
           initial={{ opacity: 0, scale: 2.2, rotate: 12 }}
           animate={{ opacity: 1, scale: 1, rotate: 4 }}
           transition={{ duration: 0.22, ease: "easeOut" }}
-          className="rounded bg-accent px-1.5 text-xs tracking-wider text-accent-ink"
+          className="shrink-0 rounded bg-accent px-1.5 text-xs tracking-wider text-accent-ink"
           aria-label="逆転"
         >
           !?
         </motion.span>
       )}
+      {/* 名前の文は狭ければ「…」で縮める（数のほうを優先して石板に収める） */}
       {find.isNew ? (
         <>
-          <span className="text-sm text-ink-1">{findName(find)}を手に入れた！</span>
-          <Stars count={findRarity(find)} />
+          <span data-shrink className="min-w-0 truncate text-sm text-ink-1">
+            {findName(find)}を手に入れた！
+          </span>
+          <Stars count={findRarity(find)} optional={hit !== null} folded={foldStars} />
         </>
       ) : (
         <>
-          <span className="text-xs text-ink-3">{findName(find)}</span>
-          <Stars count={findRarity(find)} />
+          {/* 2個目以降の大当たり以上は名前を省き（アイコンの色・星・札で分かる）、6桁の数に幅を回す */}
+          {!hit && (
+            <span data-shrink className="min-w-0 truncate text-xs text-ink-3">
+              {findName(find)}
+            </span>
+          )}
+          <Stars count={findRarity(find)} optional={hit !== null} folded={foldStars} />
         </>
       )}
       {number}
@@ -1272,7 +1388,7 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
 /**
  * 結果発表の採掘パネル。このセットで掘ったものの合計を見せる。保留が残って
  * いれば（演出中に正解が重なったぶん）ここで続きを1振りずつ掘り、1振りごとに当たり（初めてなら「〇〇を手に入れた！ ★★」、2個目以降は
- * アイコンと「+15」）が出る。中身は坑道に先に埋まっていて、振りはそれを
+ * アイコンと「+532」）が出る。中身は坑道に先に埋まっていて、振りはそれを
  * 開けていくだけ（lib/mining.ts）。下には、このセットで掘った資源の合計が積み上がる。
  */
 export function MinePanel({ mine }: { mine: MineView }) {
@@ -1331,7 +1447,7 @@ export function MinePanel({ mine }: { mine: MineView }) {
                 animate={{ scale: 1 }}
                 className="inline-block tabular-nums text-ink-1"
               >
-                +{count}
+                +{formatAmount(count)}
               </motion.span>
             </span>
           ))}

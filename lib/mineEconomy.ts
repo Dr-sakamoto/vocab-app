@@ -7,12 +7,15 @@
  * - 施設：建てると機能が開く（記録所＝進捗ページ・苦手特訓場＝苦手フラッシュ・新語の発掘場＝新規フラッシュ）
  * - 増産所：何度でも強化でき、1段ごとに下限（amountFloor）が上がる。費用は1段ごとに 1.6 倍
  *
- * 費用の目安：1問正解あたり平均 約120、1日 30〜50問。記録所と苦手特訓場は初日に届く。
+ * 費用の目安：1問正解あたり平均 約27,000（配当表の期待値）、1日 30〜50問。記録所と苦手特訓場は初日に届く。
+ * 数の幅を 0〜1000 から 0〜999,999 に広げたとき、費用・下限の上げ幅は以前の値の
+ * AMOUNT_SCALE（新旧の1振りの期待値の比を丸めた 220）倍に掛け直した（学習量に対する進み方を保つ）。
  * 既存の利用者も建設済みにはせず、それまで貯めた在庫で建てる。
  */
 
 import {
   AMOUNT_MAX,
+  AMOUNT_SCALE,
   FacilityId,
   MiningState,
   PICKAXE_MAX,
@@ -32,9 +35,9 @@ export interface Pickaxe {
 
 export const PICKAXES: Pickaxe[] = [
   { name: "石のツルハシ", unlocks: ["coal", "iron"], cost: {} },
-  { name: "鉄のツルハシ", unlocks: ["copper"], cost: { iron: 3000, coal: 2000 } },
-  { name: "鋼のツルハシ", unlocks: ["silver"], cost: { iron: 8000, copper: 3000, coal: 5000 } },
-  { name: "金剛のツルハシ", unlocks: ["gold"], cost: { silver: 3000, copper: 8000, iron: 15000 } },
+  { name: "鉄のツルハシ", unlocks: ["copper"], cost: { iron: 660_000, coal: 440_000 } },
+  { name: "鋼のツルハシ", unlocks: ["silver"], cost: { iron: 1_760_000, copper: 660_000, coal: 1_100_000 } },
+  { name: "金剛のツルハシ", unlocks: ["gold"], cost: { silver: 660_000, copper: 1_760_000, iron: 3_300_000 } },
 ];
 
 export interface Facility {
@@ -46,25 +49,28 @@ export interface Facility {
 }
 
 export const FACILITIES: Facility[] = [
-  { id: "survey", name: "記録所", feature: "進捗ページが開く", cost: { coal: 500, iron: 300 } },
-  { id: "dressing", name: "苦手特訓場", feature: "苦手フラッシュが開く", cost: { coal: 1500, iron: 1000 } },
-  { id: "prospect", name: "新語の発掘場", feature: "新規フラッシュが開く", cost: { iron: 2000, copper: 500 } },
+  { id: "survey", name: "記録所", feature: "進捗ページが開く", cost: { coal: 110_000, iron: 66_000 } },
+  { id: "dressing", name: "苦手特訓場", feature: "苦手フラッシュが開く", cost: { coal: 330_000, iron: 220_000 } },
+  { id: "prospect", name: "新語の発掘場", feature: "新規フラッシュが開く", cost: { iron: 440_000, copper: 110_000 } },
 ];
 
 /** 増産所の1段目の費用。2段目からは 1.6 倍ずつ */
-export const REFINERY_BASE_COST: Cost = { coal: 1000, iron: 800 };
+export const REFINERY_BASE_COST: Cost = { coal: 220_000, iron: 176_000 };
 export const REFINERY_COST_GROWTH = 1.6;
-/** 増産所1段ごとに上がる下限 */
-export const REFINERY_FLOOR_STEP = 10;
-/** 増産所で上げられる下限の上限（幅を潰さない） */
-export const REFINERY_FLOOR_MAX = 500;
+/**
+ * 増産所1段ごとに上がる下限（以前の 10 の AMOUNT_SCALE 倍）。既存の下限も同じ倍率で
+ * 掛け直すので、段の数と下限の対応（段 × この値）が移行の前後で崩れない
+ */
+export const REFINERY_FLOOR_STEP = 10 * AMOUNT_SCALE;
+/** 増産所で上げられる下限の上限（幅を潰さない。以前の 500 の AMOUNT_SCALE 倍） */
+export const REFINERY_FLOOR_MAX = 500 * AMOUNT_SCALE;
 
 /** 増産所を level 段から1段上げる費用 */
 export function refineryCost(level: number): Cost {
   const factor = REFINERY_COST_GROWTH ** Math.max(0, level);
   const cost: Cost = {};
   for (const [id, n] of Object.entries(REFINERY_BASE_COST) as [ResourceId, number][]) {
-    cost[id] = Math.round((n * factor) / 10) * 10;
+    cost[id] = Math.round((n * factor) / 1000) * 1000;
   }
   return cost;
 }

@@ -16,7 +16,7 @@ import {
   resumeDrills,
   upgradeDrill,
 } from "../lib/drills.js";
-import { createMiningState, normalizeMiningState } from "../lib/mining.js";
+import { AMOUNT_SCALE, createMiningState, normalizeMiningState } from "../lib/mining.js";
 
 const HOUR = 3_600_000;
 
@@ -25,15 +25,15 @@ function rich(extra = {}) {
   return {
     ...base,
     drillSlots: 3,
-    resources: { coal: 100000, iron: 1000000, copper: 1000000, silver: 0, gold: 100000 },
+    resources: { coal: 22_000_000, iron: 220_000_000, copper: 220_000_000, silver: 0, gold: 22_000_000 },
     ...extra,
   };
 }
 
 test("費用：段が進むほど3%ずつ上がり、土地代は1.45倍ずつ", () => {
-  assert.deepEqual(drillStepCost(1), { iron: 600, copper: 240 });
+  assert.deepEqual(drillStepCost(1), { iron: 132_000, copper: 52_800 });
   assert.ok(drillStepCost(100).iron > drillStepCost(50).iron);
-  assert.deepEqual(drillLandCost(1), { gold: 400 });
+  assert.deepEqual(drillLandCost(1), { gold: 88_000 });
   assert.ok(drillLandCost(10).gold > drillLandCost(9).gold);
   assert.equal(drillRetainedRequired(DRILL_STEPS), 1000);
 });
@@ -42,9 +42,9 @@ test("枠の開放は金を払い、10枠で止まる", () => {
   const s = rich({ drillSlots: 0 });
   const opened = openDrillSlot(s);
   assert.equal(opened.drillSlots, 1);
-  assert.equal(opened.resources.gold, 100000 - 400);
+  assert.equal(opened.resources.gold, 22_000_000 - 88_000);
   assert.equal(openDrillSlot({ ...s, drillSlots: 10 }), null);
-  assert.equal(openDrillSlot({ ...s, resources: { ...s.resources, gold: 399 } }), null);
+  assert.equal(openDrillSlot({ ...s, resources: { ...s.resources, gold: 87_999 } }), null);
 });
 
 test("建設・強化は定着語数のしきい値（10×n）で止まる", () => {
@@ -75,11 +75,11 @@ test("回収：時間×Lvの産出。石炭は産まず、使った分だけ減�
   s = { ...s, drillsAt: 1 }; // 0 は「まだ動かしていない」
   const now = 1 + 2 * HOUR;
   const report = drillReport(s, now);
-  assert.equal(report.fuelNeed, 4); // Lv1 × 2/時 × 2時間
+  assert.equal(report.fuelNeed, 880); // Lv1 × 440/時 × 2時間
   assert.equal(report.yields.coal, undefined);
   const before = s.resources;
   const after = collectDrills(s, now);
-  assert.equal(after.resources.coal, before.coal - 4);
+  assert.equal(after.resources.coal, before.coal - 880);
   assert.ok(after.resources.iron > before.iron);
   assert.equal(after.drillsAt, now);
 });
@@ -94,8 +94,8 @@ test("回収できる時間は上限まで。時計の巻き戻しは0時間", (
 test("石炭が足りないと動く時間が縮む（罰は無い）。石炭が0なら止まるだけ", () => {
   let s = rich();
   s = { ...upgradeDrill(s, 0, 100000, 0), drillsAt: 1 };
-  const now = 1 + 4 * HOUR; // 要る石炭 8
-  const half = { ...s, resources: { ...s.resources, coal: 4 } };
+  const now = 1 + 4 * HOUR; // 要る石炭 1,760
+  const half = { ...s, resources: { ...s.resources, coal: 880 } };
   assert.equal(drillReport(half, now).runRatio, 0.5);
   const none = { ...s, resources: { ...s.resources, coal: 0 } };
   const out = collectDrills(none, now);
@@ -123,4 +123,20 @@ test("保存値の復元：古い保存値は未開放、壊れた値は丸め�
   assert.equal(odd.drillSlots, 10);
   assert.deepEqual(odd.drills.slice(0, 3), [10, 0, 0]);
   assert.equal(odd.drillsAt, 0);
+});
+
+test("費用・産出・燃料は以前の値の AMOUNT_SCALE 倍（学習量に対する進み方を保つ）", () => {
+  const near = (a, b) => Math.abs(a / b - 1) < 0.01;
+  for (const n of [1, 50, 100]) {
+    const factor = 1.03 ** (n - 1);
+    assert.ok(near(drillStepCost(n).iron, 600 * factor * AMOUNT_SCALE), `鉄 ${n}段`);
+    assert.ok(near(drillStepCost(n).copper, 240 * factor * AMOUNT_SCALE), `銅 ${n}段`);
+  }
+  for (const k of [1, 10]) assert.ok(near(drillLandCost(k).gold, 400 * 1.45 ** (k - 1) * AMOUNT_SCALE));
+  let s = rich();
+  s = { ...upgradeDrill(s, 0, 100000, 0), drillsAt: 1 };
+  const report = drillReport(s, 1 + HOUR);
+  const total = Object.values(report.yields).reduce((a, b) => a + b, 0);
+  assert.ok(Math.abs(total - 15 * AMOUNT_SCALE) <= 4, `Lv1・1時間の産出 ${total}`);
+  assert.equal(report.fuelNeed, 2 * AMOUNT_SCALE);
 });

@@ -8,6 +8,7 @@ import ActivityCalendar from "../../components/ActivityCalendar";
 import { RETENTION_LEVELS } from "@/lib/retention";
 import { ProgressProps, useQuizGame } from "../../contexts/QuizGameContext";
 import { STRATA } from "@/lib/mining";
+import { formatCompact } from "@/lib/amountFormat";
 
 /**
  * 進捗欄（`/progress`）。
@@ -133,10 +134,10 @@ function MineDex({ mine }: { mine: ProgressProps["mine"] }) {
             <span className="text-accent" aria-label={`レア度 ${r.rarity}`}>
               {"★".repeat(r.rarity)}
             </span>
-            <span className="tabular-nums text-ink-2">{r.count.toLocaleString()}</span>
+            <span className="tabular-nums text-ink-2">{formatCompact(r.count)}</span>
           </span>
         ))}
-        <span className="tabular-nums">価値 {mine.resourceValue.toLocaleString()}</span>
+        <span className="tabular-nums">価値 {formatCompact(mine.resourceValue)}</span>
       </div>
       <div className="mt-3 space-y-3">
         {STRATA.map((stratum, depth) => {
