@@ -74,7 +74,9 @@ export default function QuestionCard({
           <span className="text-base text-ink-2">音を聞いて答える</span>
         ) : (
           <>
-            <span className="break-words font-word text-2xl leading-tight tracking-[0.01em] text-ink-1 sm:text-3xl">
+            {/* 出題語の自作ドット書体は 1em＝10 ドット。30px（1 ドット＝3px）で組むと
+                ドットが画素にちょうど乗り、縦横の線の太さがそろう（24px だと 2.4px でにじむ） */}
+            <span className="break-words font-word text-3xl leading-tight tracking-[0.01em] text-ink-1">
               {word}
             </span>
             {collocation && (
