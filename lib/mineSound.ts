@@ -316,6 +316,27 @@ export function playReversal(atSec: number): void {
   tone(c, out, { freq: N.D5, at: t + 0.06, dur: 0.42, gain: 0.05 * v, type: "triangle", slideTo: N.D7, attack: 0.02 });
 }
 
+/**
+ * ステップアップ予告が1段上がったときの、小さな「チッ」。打っている最中に鳴るので、
+ * カツン（約 0.13）より十分小さく短くする（0.03 前後・0.2 秒以内）。段が上がるほど
+ * 音程を上げ（ヒビ D5 → 光る F#5 → 金色 A5）、虹色だけ短い2音で上へ抜ける。
+ */
+export function playOmenStep(omen: "crack" | "glow" | "gold" | "rainbow"): void {
+  const r = ready();
+  if (!r) return;
+  const { c, out, volume } = r;
+  const t = c.currentTime;
+  const v = volume;
+  if (omen === "rainbow") {
+    bell(c, out, N.D6, t, 0.14, 0.035 * v, 0.6);
+    bell(c, out, N.Gs6, t + 0.07, 0.2, 0.035 * v, 0.6);
+    return;
+  }
+  const freq = omen === "crack" ? N.D5 : omen === "glow" ? N.Fs5 : N.A5;
+  noiseBurst(c, out, t, 3200, 0.05 * v, 0.03, { type: "highpass", q: 0.8 });
+  bell(c, out, freq, t, 0.16, 0.03 * v, 0.5);
+}
+
 /** 弾いた弦（のこぎり波をすぐ閉じるローパスで）。連続正解の合図に使う */
 function pluck(c: AudioContext, out: AudioNode, freq: number, at: number, dur: number, gain: number) {
   const osc = c.createOscillator();
