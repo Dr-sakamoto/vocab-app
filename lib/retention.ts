@@ -138,3 +138,47 @@ export function countRetentionGain(answers: SessionAnswer[] | null): number {
   }
   return gain;
 }
+
+/**
+ * 同じ語の統計2つのうち、回答を多く積んでいる（＝新しい）ほう。同数なら a。
+ *
+ * 統計（stats）は10問ぶんの採点が出そろってから裏でまとめて畳み込むので、
+ * 1問ごとに採点が返った時点では、直前に答えたぶんがまだ入っていないことがある
+ * （落とした語を次の10問で入れ直したときなど）。採点が返るたびに手元で進めた
+ * 統計と見比べ、回答数の多いほうを「その回答の直前の統計」として使う。
+ * 回答数は増える一方なので、多いほうが必ず新しい。
+ */
+export function newerStat(a: WordStat | undefined, b: WordStat | undefined): WordStat | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  return b.correct + b.wrong > a.correct + a.wrong ? b : a;
+}
+
+/**
+ * 1問の採点を、定着の判定に使う正誤カウントへ反映する。
+ * 4択の正解は定着として数えない（lib/quizSet.ts の applySetToStats と同じ）。
+ * 4択で間違えたのは知らない証拠なので、記述式と同じく誤答として数える。
+ */
+export function statAfterAnswer(
+  before: WordStat | undefined,
+  correct: boolean,
+  byChoice = false,
+): WordStat {
+  const prev: WordStat = { correct: before?.correct ?? 0, wrong: before?.wrong ?? 0 };
+  if (byChoice && correct) return prev;
+  return applyAnswer(prev, correct);
+}
+
+/**
+ * この1問の正解で、その語が定着した（isRetained が偽から真に変わった）か。
+ * 石板に「定着！」の札を出す合図（CLAUDE.md「採掘レイヤー」）。
+ * 記述式の正解でだけ立つ。4択の正解・不正解では立たない。
+ */
+export function isRetentionMoment(
+  before: WordStat | undefined,
+  correct: boolean,
+  byChoice = false,
+): boolean {
+  if (!correct || byChoice) return false;
+  return !isRetained(before) && isRetained(statAfterAnswer(before, correct, byChoice));
+}

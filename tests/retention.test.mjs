@@ -8,6 +8,9 @@ import {
   getRetentionLevel,
   countRetentionLevels,
   RETENTION_LEVELS,
+  isRetentionMoment,
+  newerStat,
+  statAfterAnswer,
 } from "../lib/retention.js";
 import { hasRecoveredFromMistakes } from "../lib/flashWeight.js";
 
@@ -145,4 +148,81 @@ test("countRetentionLevels は渡された添字の語だけをレベル別に�
   assert.deepEqual(countRetentionLevels([0, 1, 2, 3, 4, 5], stats), [1, 1, 1, 1, 1, 1]);
   assert.deepEqual(countRetentionLevels([0, 5], stats), [1, 0, 0, 0, 0, 1]);
   assert.deepEqual(countRetentionLevels([], stats), [0, 0, 0, 0, 0, 0]);
+});
+
+// ── 定着の瞬間（石板の「定着！」の札） ───────────────────────────────────────
+
+test("記述式の正解で isRetained が偽から真に変わったときだけ「定着！」", () => {
+  // 正解1回 → 2回で定着
+  assert.equal(isRetentionMoment({ correct: 1, wrong: 0 }, true), true);
+  // 誤答1回あり：正解1 → 2 で誤答の2倍に届いて定着
+  assert.equal(isRetentionMoment({ correct: 1, wrong: 1 }, true), true);
+  // 誤答2回あり：正解3 → 4 で定着（3 では届かない）
+  assert.equal(isRetentionMoment({ correct: 2, wrong: 2 }, true), false);
+  assert.equal(isRetentionMoment({ correct: 3, wrong: 2 }, true), true);
+});
+
+test("初めての正解（正解1回）はまだ定着ではない", () => {
+  assert.equal(isRetentionMoment(undefined, true), false);
+  assert.equal(isRetentionMoment({ correct: 0, wrong: 0 }, true), false);
+  assert.equal(isRetentionMoment({ correct: 0, wrong: 1 }, true), false);
+});
+
+test("すでに定着している語の正解では出さない（定着し直しではない）", () => {
+  assert.equal(isRetentionMoment({ correct: 2, wrong: 0 }, true), false);
+  assert.equal(isRetentionMoment({ correct: 9, wrong: 1 }, true), false);
+});
+
+test("不正解では出さない", () => {
+  assert.equal(isRetentionMoment({ correct: 1, wrong: 0 }, false), false);
+  assert.equal(isRetentionMoment({ correct: 2, wrong: 0 }, false), false);
+});
+
+test("4択の正解では出さない（4択は定着として数えない）", () => {
+  assert.equal(isRetentionMoment({ correct: 1, wrong: 0 }, true, true), false);
+  assert.equal(isRetentionMoment({ correct: 3, wrong: 2 }, true, true), false);
+});
+
+test("定着の瞬間は isRetained の前後の差と一致する（新しい定義を作らない）", () => {
+  for (let correct = 0; correct <= 10; correct += 1) {
+    for (let wrong = 0; wrong <= 5; wrong += 1) {
+      const before = { correct, wrong };
+      const expected = !isRetained(before) && isRetained({ correct: correct + 1, wrong });
+      assert.equal(isRetentionMoment(before, true), expected, JSON.stringify(before));
+    }
+  }
+});
+
+test("statAfterAnswer は4択の正解だけ数えず、4択の誤答は誤答として数える", () => {
+  assert.deepEqual(statAfterAnswer({ correct: 1, wrong: 0 }, true), { correct: 2, wrong: 0 });
+  assert.deepEqual(statAfterAnswer({ correct: 1, wrong: 0 }, false), { correct: 1, wrong: 1 });
+  assert.deepEqual(statAfterAnswer({ correct: 1, wrong: 0 }, true, true), { correct: 1, wrong: 0 });
+  assert.deepEqual(statAfterAnswer({ correct: 1, wrong: 0 }, false, true), { correct: 1, wrong: 1 });
+  assert.deepEqual(statAfterAnswer(undefined, true), { correct: 1, wrong: 0 });
+});
+
+test("newerStat は回答を多く積んでいるほうを返す（10問の締めより先に進んだ統計を拾う）", () => {
+  const saved = { correct: 1, wrong: 0 };
+  const live = { correct: 1, wrong: 1 };
+  assert.equal(newerStat(live, saved), live);
+  assert.equal(newerStat(saved, live), live);
+  // 同数なら先に渡したほう
+  const same = { correct: 1, wrong: 0 };
+  assert.equal(newerStat(saved, same), saved);
+  assert.equal(newerStat(undefined, saved), saved);
+  assert.equal(newerStat(saved, undefined), saved);
+  assert.equal(newerStat(undefined, undefined), undefined);
+});
+
+test("締めの前に同じ語を2回答えても、定着の瞬間は1回だけ", () => {
+  // 保存済みの統計は正解1回のまま（10問の締めがまだ）
+  const saved = { correct: 1, wrong: 0 };
+  let live;
+  const moments = [];
+  for (const correct of [true, true]) {
+    const before = newerStat(live, saved);
+    live = statAfterAnswer(before, correct);
+    moments.push(isRetentionMoment(before, correct));
+  }
+  assert.deepEqual(moments, [true, false]);
 });

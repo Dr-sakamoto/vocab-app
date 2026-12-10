@@ -9,6 +9,7 @@ import type { AnswerStyle } from "@/lib/answerStyle";
 import { QuizEntry } from "@/lib/types";
 import { getPromptPhrase } from "@/lib/vocab/phrase";
 import { getConfusable } from "@/lib/vocab";
+import { RETENTION_LEVELS } from "@/lib/retention";
 import {
   REVERSAL_REVEAL_MS,
   SlotDig,
@@ -44,6 +45,8 @@ export interface QuizSheetProps {
   showConfusables?: boolean;
   /** 設問ごとの採掘の当たり（正解したその場で掘ったもの）。石板の中に出す */
   slotFinds?: Record<number, SlotDig>;
+  /** 記述式の正解でその語が定着した設問。石板に「定着！」の札を出す */
+  slotRetained?: Record<number, boolean>;
   /** 正解で大当たり以上・標本のとき石板を一瞬光らせる（告知）。予告を切っていれば出さない */
   flashOnHit?: boolean;
 }
@@ -90,6 +93,7 @@ export default function QuizSheet({
   registerInput,
   showConfusables = false,
   slotFinds,
+  slotRetained,
   flashOnHit = true,
 }: QuizSheetProps) {
   const activeSlot = firstOpenSlot(entries, visibleSlots);
@@ -164,10 +168,37 @@ export default function QuizSheet({
                 )}
               </div>
               {slotFinds?.[slot] && <SlotFind dig={slotFinds[slot]} />}
+              {slotRetained?.[slot] && <RetainedStamp />}
             </motion.li>
           );
         })}
       </AnimatePresence>
     </ol>
+  );
+}
+
+/** 定着の色（定着ドーナツの Lv.5 と同じ緑）。「緑＝定着」をリングとそろえる */
+const RETAINED_COLOR = RETENTION_LEVELS[5].color;
+
+/**
+ * 「定着！」の札。記述式の正解でその語が定着した（isRetained が偽→真）設問の石板に、
+ * 判を押すように小さく載せる。結果発表を出さなくなっても、学習が進んだ瞬間を見せるため。
+ *
+ * 石板の上の縁に絶対配置で重ね（読み上げボタンの左）、石板の高さは変えない。
+ * 押すものではない（pointer-events-none）。transform と不透明度だけで動かし、
+ * 入力を止めない（CLAUDE.md「採掘レイヤー」の演出と同じ扱い）。
+ */
+function RetainedStamp() {
+  return (
+    <motion.span
+      initial={{ opacity: 0, scale: 1.9, rotate: -16 }}
+      animate={{ opacity: 1, scale: 1, rotate: -6 }}
+      transition={{ duration: 0.28, ease: "easeOut", delay: 0.15 }}
+      className="pointer-events-none absolute -top-3 right-11 rounded px-1.5 py-px text-[11px] tracking-wider shadow-[0_1px_0_rgba(0,0,0,0.35)]"
+      style={{ backgroundColor: RETAINED_COLOR, color: "#12141A" }}
+      aria-live="polite"
+    >
+      定着！
+    </motion.span>
   );
 }

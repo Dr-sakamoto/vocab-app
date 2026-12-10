@@ -353,6 +353,27 @@ export function playCombo(combo: number): void {
   });
 }
 
+/**
+ * 語が定着した音（石板の「定着！」の札）。掘り当てた音と取り違えないよう、鉱石の
+ * 「結晶のベル」は使わず、木を叩いたような丸い2音（F#5→B5、4度上がる「ぽ・ぽん」）にする。
+ * 基音のサインに、すぐ消える4倍の倍音を重ねて木琴の打った瞬間を作る。
+ * 掘り当てた音（playGain）のあとに少し遅らせて、小さく鳴らす。
+ */
+export function playRetained(): void {
+  const r = ready();
+  if (!r) return;
+  const { c, out, volume } = r;
+  const t = c.currentTime + 0.42;
+  const v = volume;
+  [
+    { freq: N.Fs5, at: t, dur: 0.16, gain: 0.07 },
+    { freq: N.B5, at: t + 0.1, dur: 0.38, gain: 0.08 },
+  ].forEach((note) => {
+    tone(c, out, { freq: note.freq, at: note.at, dur: note.dur, gain: note.gain * v, type: "sine", attack: 0.004 });
+    tone(c, out, { freq: note.freq * 4, at: note.at, dur: 0.04, gain: note.gain * 0.35 * v, type: "sine", attack: 0.002 });
+  });
+}
+
 /** 外したときの音（0確定）。岩が崩れて土がさらさら落ちる、鈍く低い音 */
 export function playMiss(): void {
   const r = ready();

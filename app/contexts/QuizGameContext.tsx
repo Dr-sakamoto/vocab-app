@@ -72,6 +72,9 @@ import {
   countRetentionGain,
   countRetentionLevels,
   getRetentionLevel,
+  isRetentionMoment,
+  newerStat,
+  statAfterAnswer,
 } from "@/lib/retention";
 import { GAME, STORAGE_KEYS, FLASH, SOUND } from "@/lib/constants";
 import {
@@ -148,6 +151,7 @@ import {
   playCombo,
   playGain,
   playMiss,
+  playRetained,
   playReversal,
   playSwing,
   playUnlock,
@@ -547,7 +551,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
    * セットが変われば（setId で）空として扱う。
    */
   const [mineLog, setMineLog] = useState<
-    { setId: number; slot: number; find: Find; missed: boolean }[]
+    { setId: number; slot: number; find: Find; missed: boolean; retained: boolean }[]
   >([]);
 
   /** 10問ぶんを締めるたびに進む。区切りの裏でクラウド同期を走らせる合図 */
@@ -1403,9 +1407,17 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
   // 正解なら割り当て済みのブロックを掘って手に入れ、不正解・無回答なら
   // 中身を見せるだけで失う（0確定）。
   const processedSlotsRef = useRef<Set<string>>(new Set());
+  // 定着の瞬間（「定着！」の札）を判定するための、採点が返るたびに手元で進める統計。
+  // stats は10問ぶんの採点が出そろってから畳み込むので、それより先に進んでいることがある。
+  // 直前の統計は回答数の多いほう（lib/retention.ts の newerStat）を使う
+  const statsRef = useRef(stats);
+  useEffect(() => {
+    statsRef.current = stats;
+  }, [stats]);
+  const liveStatsRef = useRef<Map<number, WordStat>>(new Map());
   useEffect(() => {
     if (!miningRef.current) return;
-    const results: { slot: number; find: Find; missed: boolean }[] = [];
+    const results: { slot: number; find: Find; missed: boolean; retained: boolean }[] = [];
     entries.forEach((entry, slot) => {
       if (!entry.committed || entry.outcome === null) return;
       const key = `${setId}-${slot}`;
@@ -1415,6 +1427,15 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       if (reservation === null || !current) return;
       const { depth, bonus } = reservation;
       processedSlotsRef.current.add(key);
+      // 記述式の正解でその語が定着したか（isRetained が偽→真）。4択の正解では立たない
+      const correct = entry.outcome.correct;
+      const byChoice = entry.byChoice === true;
+      const before = newerStat(
+        liveStatsRef.current.get(entry.poolIndex),
+        statsRef.current[entry.poolIndex],
+      );
+      liveStatsRef.current.set(entry.poolIndex, statAfterAnswer(before, correct, byChoice));
+      const retained = isRetentionMoment(before, correct, byChoice);
       const weak = entry.weak === true;
       const revenge = entry.revenge === true;
       const wordKey = entry.item.id;
@@ -1424,7 +1445,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         // 標本のブロックは掘れずに逃す（図鑑は記述式でだけ埋まる）
         const preview = peekAt(current, depth, retainedAll, false, false, bonus);
         if (preview.kind === "specimen") {
-          results.push({ slot, find: preview, missed: true });
+          results.push({ slot, find: preview, missed: true, retained });
           return;
         }
         const dug = digAt(current, depth, retainedAll, false, false, bonus);
@@ -1432,7 +1453,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         // 逆転の演出も記述式だけに付ける
         const find =
           dug.find.kind === "resource" ? { ...dug.find, fakeAmount: undefined } : dug.find;
-        results.push({ slot, find, missed: false });
+        results.push({ slot, find, missed: false, retained });
       } else if (entry.outcome.correct) {
         const dug = digAt(current, depth, retainedAll, weak, revenge, bonus);
         // 正解で熱ゲージが1たまる（満タン・MAX で確変の突入抽選）。確変を切っていればためない
@@ -1441,7 +1462,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           : { state: dug.state, feverEvent: null };
         if (heated.feverEvent) announceFever(heated.feverEvent);
         updateMining(clearRevenge(heated.state, wordKey));
-        results.push({ slot, find: dug.find, missed: false });
+        results.push({ slot, find: dug.find, missed: false, retained });
       } else {
         // 外した語は「取り返せ」に積む（次に出たとき大当たり以上が確定）
         updateMining(markRevenge(current, wordKey));
@@ -1449,6 +1470,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           slot,
           find: peekAt(current, depth, retainedAll, weak, revenge, bonus),
           missed: true,
+          retained,
         });
       }
     });
@@ -1475,6 +1497,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       playReversal(REVERSAL_TEASE_MS / 1000);
       playGain(best.find.tier, best.find.isNew, REVERSAL_REVEAL_MS / 1000);
     } else playGain(best.find.tier, best.find.isNew);
+    // 語が定着した：掘り当てた音のあとに、控えめな「ぽ・ぽん」を足す（入力は止めない）
+    if (results.some((r) => r.retained)) playRetained();
     setMineLog((prev) =>
       [...prev.filter((log) => log.setId === setId), ...results.map((r) => ({ setId, ...r }))]
         // 区切り無しで流れ続けるので、手元に残すのは直近ぶんだけ
@@ -1494,6 +1518,12 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
   const slotFinds = useMemo(() => {
     const bySlot: Record<number, SlotDig> = {};
     for (const log of currentMineLog) bySlot[log.slot] = { find: log.find, missed: log.missed };
+    return bySlot;
+  }, [currentMineLog]);
+  /** 記述式の正解でその語が定着した設問。石板に「定着！」の札を出す */
+  const slotRetained = useMemo(() => {
+    const bySlot: Record<number, boolean> = {};
+    for (const log of currentMineLog) if (log.retained) bySlot[log.slot] = true;
     return bySlot;
   }, [currentMineLog]);
   /** いまのセットの設問ごとの予告 */
@@ -1866,6 +1896,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           onCompositionEnd: () => setIsComposing(false),
           registerInput,
           slotFinds,
+          slotRetained,
           flashOnHit: pachinko.omen,
         },
         isGrading: allCommitted && !allGraded,
@@ -1959,6 +1990,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       allGraded,
       mine,
       slotFinds,
+      slotRetained,
       pachinko,
       handlePachinkoChange,
       economy.enabled,
