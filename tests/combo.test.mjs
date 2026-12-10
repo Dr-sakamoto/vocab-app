@@ -15,9 +15,9 @@ test("連続正解：正解で伸び、不正解で0に戻る。採点待ちは�
   assert.equal(comboOf([ok, ok, ng]), 0);
 });
 
-test("連続正解：4択の正解は数えないが、途切れもさせない", () => {
+test("連続正解：4択の正解も数え、不正解では途切れる", () => {
   const choice = { outcome: { correct: true }, byChoice: true };
-  assert.equal(comboOf([ok, choice, ok]), 2);
+  assert.equal(comboOf([ok, choice, ok]), 3);
   assert.equal(comboOf([ok, { outcome: { correct: false }, byChoice: true }, ok]), 1);
 });
 
