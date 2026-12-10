@@ -110,7 +110,12 @@ import { collectPlayedDates, getWeeklyGoalStatus, WeeklyGoalStatus } from "@/lib
 import { WordStat, PlayEvaluation, SessionAnswer, QuizEntry } from "@/lib/types";
 import storage from "@/lib/storage";
 import { StudyScreenProps } from "../components/game/StudyScreen";
-import { MineView, SlotDig } from "../components/game/Mine";
+import {
+  MineView,
+  REVERSAL_REVEAL_MS,
+  REVERSAL_TEASE_MS,
+  SlotDig,
+} from "../components/game/Mine";
 import {
   BlockBonus,
   FacilityId,
@@ -139,7 +144,14 @@ import {
   normalizeMiningState,
   unlockedStrata,
 } from "@/lib/mining";
-import { playCombo, playGain, playMiss, playSwing, playUnlock } from "@/lib/mineSound";
+import {
+  playCombo,
+  playGain,
+  playMiss,
+  playReversal,
+  playSwing,
+  playUnlock,
+} from "@/lib/mineSound";
 import { comboOf, isComboMilestone } from "@/lib/combo";
 import {
   DEFAULT_PACHINKO,
@@ -1417,7 +1429,10 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         }
         const dug = digAt(current, depth, retainedAll, false, false, bonus);
         updateMining(dug.state);
-        results.push({ slot, find: dug.find, missed: false });
+        // 逆転の演出も記述式だけに付ける
+        const find =
+          dug.find.kind === "resource" ? { ...dug.find, fakeAmount: undefined } : dug.find;
+        results.push({ slot, find, missed: false });
       } else if (entry.outcome.correct) {
         const dug = digAt(current, depth, retainedAll, weak, revenge, bonus);
         // 正解で熱ゲージが1たまる（満タン・MAX で確変の突入抽選）。確変を切っていればためない
@@ -1454,7 +1469,12 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         .pop();
     if (!best) playMiss();
     else if (best.find.kind === "specimen") playGain("specimen", best.find.isNew);
-    else playGain(best.find.tier, best.find.isNew);
+    else if (best.find.fakeAmount !== undefined) {
+      // 逆転：まず普通の「ころん」、止まりかけたところで「!?」、跳ね上がる瞬間に本当の音
+      playGain("small");
+      playReversal(REVERSAL_TEASE_MS / 1000);
+      playGain(best.find.tier, best.find.isNew, REVERSAL_REVEAL_MS / 1000);
+    } else playGain(best.find.tier, best.find.isNew);
     setMineLog((prev) =>
       [...prev.filter((log) => log.setId === setId), ...results.map((r) => ({ setId, ...r }))]
         // 区切り無しで流れ続けるので、手元に残すのは直近ぶんだけ

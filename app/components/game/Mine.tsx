@@ -964,27 +964,30 @@ function LatestFind({ find }: { find: Find }) {
 /** 0 から目標の数まで、短く数え上げる（数の大きさを目で追わせる） */
 function CountUp({
   value,
+  from = 0,
   durationMs = 450,
   power = 3,
 }: {
   value: number;
+  /** 数え始める数（逆転では、止まりかけた2桁から跳ね上がる） */
+  from?: number;
   durationMs?: number;
   /** 減速の強さ。大きいほど終わり際でゆっくり止まる */
   power?: number;
 }) {
-  const [shown, setShown] = useState(0);
+  const [shown, setShown] = useState(from);
   useEffect(() => {
     let frame = 0;
     const start = performance.now();
     const tick = (now: number) => {
       const t = Math.min(1, (now - start) / durationMs);
       // 終わりに向けて減速する（最後の桁がゆっくり決まる）
-      setShown(Math.round(value * (1 - (1 - t) ** power)));
+      setShown(Math.round(from + (value - from) * (1 - (1 - t) ** power)));
       if (t < 1) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [value, durationMs, power]);
+  }, [value, from, durationMs, power]);
   return <>{shown}</>;
 }
 
@@ -1060,9 +1063,39 @@ function tierLabel(tier: PayoutTierId): string {
   return PAYOUT_TIERS.find((t) => t.id === tier)?.label ?? "";
 }
 
-function TierCountUp({ value, tier }: { value: number; tier: PayoutTierId }) {
+function TierCountUp({ value, tier, from = 0 }: { value: number; tier: PayoutTierId; from?: number }) {
   const { durationMs, power } = TIER_COUNT[tier];
-  return <CountUp value={value} durationMs={durationMs} power={power} />;
+  return <CountUp value={value} from={from} durationMs={durationMs} power={power} />;
+}
+
+/**
+ * 逆転（後半昇格）の演出の時間割（採点が返ってからのミリ秒）。
+ * 0〜：普通の2桁として数え上げて止まりかける → TEASE：「!?」 → REVEAL：本当の段へ跳ね上がる。
+ * 石板の金色の光・告知・当たりの音もこの REVEAL まで遅らせる（先に光ると逆転にならない）。
+ * 入力は止めない（押すものも待ちも無い。次の設問を打っている間に石板の中で起きる）。
+ */
+export const REVERSAL_TEASE_MS = 700;
+export const REVERSAL_REVEAL_MS = 1200;
+
+type ReversalPhase = "fake" | "tease" | "real";
+
+function useReversalPhase(reversal: boolean): ReversalPhase {
+  const [phase, setPhase] = useState<ReversalPhase>(reversal ? "fake" : "real");
+  useEffect(() => {
+    if (!reversal) return;
+    const tease = window.setTimeout(() => setPhase("tease"), REVERSAL_TEASE_MS);
+    const reveal = window.setTimeout(() => setPhase("real"), REVERSAL_REVEAL_MS);
+    return () => {
+      window.clearTimeout(tease);
+      window.clearTimeout(reveal);
+    };
+  }, [reversal]);
+  return phase;
+}
+
+/** 逆転で見せる石板か（石板の光・告知を REVERSAL_REVEAL_MS まで遅らせる） */
+export function slotReversal(dig: SlotDig | undefined): boolean {
+  return !!dig && !dig.missed && dig.find.kind === "resource" && dig.find.fakeAmount !== undefined;
 }
 
 /**
@@ -1075,6 +1108,8 @@ function TierCountUp({ value, tier }: { value: number; tier: PayoutTierId }) {
 export function SlotFind({ dig }: { dig: SlotDig }) {
   const { find, missed } = dig;
   const amount = find.kind === "resource" ? find.amount : 1;
+  const fakeAmount = find.kind === "resource" && !missed ? find.fakeAmount : undefined;
+  const phase = useReversalPhase(fakeAmount !== undefined);
 
   if (missed) {
     return (
@@ -1102,9 +1137,11 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
     );
   }
 
-  // 配当の段で見せ方を変える。普通（2桁）は控えめにして、大当たり以上との差を大きくする
-  const tier = find.kind === "resource" ? find.tier : null;
-  const hit = slotHit(dig);
+  // 配当の段で見せ方を変える。普通（2桁）は控えめにして、大当たり以上との差を大きくする。
+  // 逆転は跳ね上がるまで普通の段として見せる
+  const revealed = phase === "real";
+  const tier = find.kind === "resource" ? (revealed ? find.tier : "small") : null;
+  const hit = revealed ? slotHit(dig) : null;
   // 中当たり（100〜299）：大当たりほど派手にせず、数がポンと跳ねてかけらが少し散る
   const mid = tier === "mid";
   const style = hit ? HIT_STYLE[hit] : null;
@@ -1117,14 +1154,27 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
   // （石板が伸びて下の回答中の欄が動くのを防ぐ）
   const number =
     find.kind === "resource" ? (
-      <motion.span
-        className={`inline-block origin-left tabular-nums leading-none ${numberClass}`}
-        initial={{ scale: 1 }}
-        animate={{ scale: hit ? HIT_SCALE[hit] : mid ? [1, 1.4, 1.15] : 1 }}
-        transition={{ duration: mid ? 0.45 : 0.4, ease: "easeOut", delay: hit ? 0.1 : 0 }}
-      >
-        +<TierCountUp value={amount} tier={find.tier} />
-      </motion.span>
+      revealed ? (
+        <motion.span
+          key="real"
+          className={`inline-block origin-left tabular-nums leading-none ${numberClass}`}
+          initial={{ scale: 1 }}
+          animate={{ scale: hit ? HIT_SCALE[hit] : mid ? [1, 1.4, 1.15] : 1 }}
+          transition={{ duration: mid ? 0.45 : 0.4, ease: "easeOut", delay: hit ? 0.1 : 0 }}
+        >
+          +<TierCountUp value={amount} tier={find.tier} from={fakeAmount ?? 0} />
+        </motion.span>
+      ) : (
+        // 逆転の前半：普通の2桁として数え上げて止まりかけ、「!?」で小刻みに震える
+        <motion.span
+          key="fake"
+          className={`inline-block origin-left tabular-nums leading-none ${numberClass}`}
+          animate={phase === "tease" ? { x: [0, -2, 2, -2, 2, 0] } : { x: 0 }}
+          transition={{ duration: 0.35, ease: "easeInOut" }}
+        >
+          +<CountUp value={fakeAmount ?? 0} durationMs={450} power={3} />
+        </motion.span>
+      )
     ) : null;
 
   return (
@@ -1152,6 +1202,17 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
           }`}
         >
           {style.label}
+        </motion.span>
+      )}
+      {phase === "tease" && (
+        <motion.span
+          initial={{ opacity: 0, scale: 2.2, rotate: 12 }}
+          animate={{ opacity: 1, scale: 1, rotate: 4 }}
+          transition={{ duration: 0.22, ease: "easeOut" }}
+          className="rounded bg-accent px-1.5 text-xs tracking-wider text-accent-ink"
+          aria-label="逆転"
+        >
+          !?
         </motion.span>
       )}
       {find.isNew ? (

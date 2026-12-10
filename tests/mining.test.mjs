@@ -16,6 +16,9 @@ import {
   normalizeMiningState,
   resolveSpecimen,
   unlockedStrata,
+  REVERSAL_CHANCE,
+  reversalAt,
+  payoutOf,
 } from "../lib/mining.js";
 
 // 採掘は「抽選（坑道の中身）」と「射出（正解でツルハシの振りを積む）」を
@@ -328,4 +331,60 @@ test("確変：突入抽選は 1/3 前後、確変中の10問は下限 +300、�
     }
   }
   assert.ok(Math.abs(continued / N - 0.65) < 0.03, `継続率 ${continued / N}`);
+});
+
+// 逆転（後半昇格）：数え上げが2桁で止まりかけて「!?」のあと本当の段へ跳ね上がる。
+// 中身（数）は変えず、見せ方だけを割り当ての時点で決めておく。
+
+const PAYOUT_ROLL_BIG = 0.74 + 0.2 + 0.0001; // 大当たりの段のいちばん下
+
+test("逆転はシードと深さで決まり、止まりかける数は普通の段（2桁）に収まる", () => {
+  for (let depth = 0; depth < 300; depth += 1) {
+    for (const tier of ["mid", "big", "huge", "max"]) {
+      const a = reversalAt(7, depth, tier, 0);
+      assert.equal(a, reversalAt(7, depth, tier, 0), "同じシード・深さなら同じ");
+      if (a !== null) assert.ok(a >= 1 && a <= 99, `2桁以内: ${a}`);
+    }
+    assert.equal(reversalAt(7, depth, "small", 0), null, "普通の段は逆転しない");
+  }
+});
+
+test("逆転の止まりかける数は、下限を上げても本当の数より小さい", () => {
+  for (const floor of [0, 300, 900]) {
+    for (let depth = 0; depth < 300; depth += 1) {
+      const fake = reversalAt(3, depth, "big", floor);
+      if (fake === null) continue;
+      assert.ok(fake >= floor, "下限より下は見せない");
+      assert.ok(fake < rollAmount(PAYOUT_ROLL_BIG, floor), "跳ね上がる先より小さい");
+    }
+  }
+});
+
+test("逆転の割合はおおむね REVERSAL_CHANCE に合う", () => {
+  const n = 20000;
+  let hits = 0;
+  for (let depth = 0; depth < n; depth += 1) {
+    if (reversalAt(11, depth, "big", 0) !== null) hits += 1;
+  }
+  assert.ok(Math.abs(hits / n - REVERSAL_CHANCE.big) < 0.02, `${hits / n}`);
+  assert.equal(payoutOf(PAYOUT_ROLL_BIG).tier.id, "big");
+});
+
+test("peekAt と digAt は同じ逆転を返し、数そのものは変えない", () => {
+  const state = createMiningState(5);
+  let seen = 0;
+  for (let depth = 0; depth < 2000; depth += 1) {
+    const peek = peekAt(state, depth, 0);
+    const dug = digAt(state, depth, 0).find;
+    assert.deepEqual(peek, dug);
+    if (peek.kind !== "resource") continue;
+    const block = blockAt(state.seed, depth, false, false, {}, state.pickaxe);
+    assert.equal(peek.amount, rollAmount(block.amountRoll, state.amountFloor));
+    if (peek.fakeAmount !== undefined) {
+      seen += 1;
+      assert.notEqual(peek.tier, "small");
+      assert.ok(peek.fakeAmount < peek.amount);
+    }
+  }
+  assert.ok(seen > 0, "逆転が1度は出る");
 });

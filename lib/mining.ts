@@ -354,6 +354,11 @@ export type Find =
       amount: number;
       tier: PayoutTierId;
       isNew: boolean;
+      /**
+       * 逆転（後半昇格）の演出で、いったん止まりかけて見せる2桁の数。無ければ逆転しない。
+       * 数え上げがこの数で止まりかけ、「!?」のあと本当の数（amount）へ跳ね上がる。
+       */
+      fakeAmount?: number;
     }
   | { kind: "specimen"; specimen: Specimen; isNew: boolean };
 
@@ -589,6 +594,36 @@ export function omenAt(
   return pickOmen(roll, tier.id === "big" || tier.id === "huge" ? OMEN_ON_HIT : OMEN_ON_MISS);
 }
 
+/**
+ * 逆転（後半昇格）の演出に回す割合。段ごと。数え上げが2桁でいったん止まりかけて、
+ * 「!?」のあと本当の段へ跳ね上がる。「ふつうだと思った」ところから当たるので、
+ * 予告どおりに当たるより驚きが大きい（予測と結果のずれを作る）。
+ * 普通（2桁）は跳ね上がる先が無いので逆転しない。中身はそのままで、見せ方だけが変わる。
+ */
+export const REVERSAL_CHANCE: Record<PayoutTierId, number> = {
+  small: 0,
+  mid: 0.15,
+  big: 0.35,
+  huge: 0.35,
+  max: 0.35,
+};
+
+/**
+ * そのブロックを逆転で見せるときの、止まりかける2桁の数（下限込み）。逆転しないなら null。
+ * シードと深さだけで決まる（問題が出た瞬間の抽選で済んでいて、答え方では変わらない）。
+ */
+export function reversalAt(
+  seed: number,
+  depth: number,
+  tier: PayoutTierId,
+  amountFloor: number,
+): number | null {
+  if (hash01(seed, depth, 17) >= REVERSAL_CHANCE[tier]) return null;
+  // 普通の段（2桁）の数を、同じ下限の縮め方で作る（ふだんの2桁と見分けが付かないように）
+  const fakeRoll = hash01(seed, depth, 19) * PAYOUT_TIERS[0].chance;
+  return rollAmount(fakeRoll, amountFloor);
+}
+
 /** 定着語数で岩盤が割れている地層の数（1〜STRATA.length） */
 export function unlockedStrata(retained: number): number {
   let n = 0;
@@ -757,12 +792,16 @@ export function peekAt(
 ): Find {
   const block = blockAt(state.seed, depth, weak, revenge, bonus, state.pickaxe);
   if (block.kind === "resource") {
+    const floor = floorFor(state, bonus);
+    const tier = payoutOf(block.amountRoll).tier.id;
+    const fakeAmount = reversalAt(state.seed, depth, tier, floor);
     return {
       kind: "resource",
       ore: block.ore,
-      amount: rollAmount(block.amountRoll, floorFor(state, bonus)),
-      tier: payoutOf(block.amountRoll).tier.id,
+      amount: rollAmount(block.amountRoll, floor),
+      tier,
       isNew: !state.discovered.includes(block.ore.id),
+      ...(fakeAmount === null ? {} : { fakeAmount }),
     };
   }
   const specimen = resolveSpecimen(block.roll, retained, state.specimens);
