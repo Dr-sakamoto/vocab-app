@@ -310,6 +310,59 @@ test("予告：虹色は確定、金色・光る・ヒビの信頼度は 90%・6
   assert.ok(counts.crack[1] > 0 && counts.glow[1] > 0, "ガセがある");
 });
 
+test("ステップアップ予告：決定的で、最後の段は omenAt と一致し、下から順に上がる", async () => {
+  const { omenAt, omenSteps, omenStepsAt, OMEN_STEP_MS, OMEN_RAINBOW_MS } = await import(
+    "../lib/mining.js"
+  );
+  const rank = { crack: 1, glow: 2, gold: 3, rainbow: 4 };
+  const seen = { crack: 0, glow: 0, gold: 0, rainbow: 0, none: 0 };
+  let climbed = 0;
+  for (let d = 0; d < 60000; d += 1) {
+    const final = omenAt(9, d);
+    const steps = omenStepsAt(9, d);
+    assert.deepEqual(steps, omenStepsAt(9, d), "シードと深さだけで決まる");
+    assert.deepEqual(steps, omenSteps(9, d, final));
+    seen[final] += 1;
+    if (final === "none") {
+      assert.equal(steps.length, 0, "予告なしなら何も出さない");
+      continue;
+    }
+    assert.equal(steps.at(-1).omen, final, "止まる段は omenAt の結果");
+    assert.equal(steps[0].atMs, 0, "最初の段は問題が出た瞬間");
+    for (let i = 1; i < steps.length; i += 1) {
+      assert.ok(rank[steps[i].omen] > rank[steps[i - 1].omen], "段は上がるだけ");
+      const gap = steps[i].atMs - steps[i - 1].atMs;
+      const span = steps[i].omen === "rainbow" ? OMEN_RAINBOW_MS : OMEN_STEP_MS;
+      assert.ok(gap >= span.min && gap <= span.min + span.spread, `間 ${gap}`);
+    }
+    if (final === "rainbow") {
+      assert.ok(steps.length >= 2, "虹色はいきなり出さない");
+      assert.notEqual(steps.at(-2).omen, "gold", "虹色は金色を飛ばして跳ぶ");
+    } else {
+      // 途中の段は飛ばさない
+      for (let i = 1; i < steps.length; i += 1) {
+        assert.equal(rank[steps[i].omen], rank[steps[i - 1].omen] + 1);
+      }
+    }
+    if (steps.length > 1) climbed += 1;
+  }
+  assert.ok(seen.gold > 0 && seen.rainbow > 0, "金色・虹色も出る");
+  assert.ok(climbed > 0, "上がっていく予告がある");
+});
+
+test("ステップアップ予告：深さが違えば始まりや間がばらける", async () => {
+  const { omenSteps } = await import("../lib/mining.js");
+  const starts = new Set();
+  const gaps = new Set();
+  for (let d = 0; d < 500; d += 1) {
+    const steps = omenSteps(4, d, "gold");
+    starts.add(steps[0].omen);
+    if (steps.length > 1) gaps.add(steps[1].atMs);
+  }
+  assert.deepEqual([...starts].sort(), ["crack", "glow", "gold"].sort());
+  assert.ok(gaps.size > 50, "間は深さごとに変わる");
+});
+
 test("熱ゲージ：正解で1たまり減らない。満タンで突入抽選に入り、0から次の周へ", async () => {
   const { gainHeat, HEAT_MAX } = await import("../lib/mining.js");
   const small = { kind: "resource", ore: { id: "coal" }, amount: 10, tier: "small", isNew: false };
@@ -329,7 +382,7 @@ test("熱ゲージ：正解で1たまり減らない。満タンで突入抽選�
   assert.notEqual(gainHeat(createMiningState(3), 1, max).feverEvent, null);
 });
 
-test("確変：突入抽選は 1/3 前後、確変中の10問は下限 +300、終わるたびに 65% 前後で継続", async () => {
+test("確変：突入抽選は 1/3 前後、確変中の10問は下限 +66,000、終わるたびに 65% 前後で継続", async () => {
   const {
     gainHeat,
     HEAT_MAX,

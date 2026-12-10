@@ -637,6 +637,60 @@ export function omenAt(
 }
 
 /**
+ * ステップアップ予告の1段。問題が出てから atMs ミリ秒後に、予告が omen に上がる。
+ */
+export type OmenStep = { omen: Exclude<Omen, "none">; atMs: number };
+
+/** ステップアップで上がっていく段（虹色は別扱い：最後に1段飛ばしで出る） */
+const OMEN_LADDER = ["crack", "glow", "gold"] as const;
+/** 1段上がるまでの間（ミリ秒）。打っている間に2〜3段ぶん見える長さにする */
+export const OMEN_STEP_MS = { min: 1100, spread: 700 } as const;
+/** 虹色へ飛ぶ前のため（ミリ秒）。ふつうの段より少し長く間を置く */
+export const OMEN_RAINBOW_MS = { min: 1600, spread: 800 } as const;
+
+/**
+ * ステップアップ予告：答えている間に予告が時間とともに段階的に上がっていく
+ * （なし → ヒビ → 光る → 金色）。止まる段（最後の要素）は final（omenAt の結果）そのもので、
+ * 信頼度（OMEN_RELIABILITY）は変わらない。何段目から始まり何秒ごとに上がるかは
+ * シードと深さだけで決まる（答え方では変わらない）。
+ *   - 始まり：ヒビから 60%・光るから 30%・止まる段から 10%（止まる段より上からは始めない）
+ *   - 間：1段ごとに 1.1〜1.8 秒
+ *   - 虹色（確定）：ヒビか光るまで上がったあと、金色を飛ばして虹色へ跳ぶ
+ * 予告なし（none）なら空。最初の段は問題が出た瞬間（atMs = 0）に出る。
+ */
+export function omenSteps(seed: number, depth: number, final: Omen): OmenStep[] {
+  if (final === "none") return [];
+  const ladderTop = final === "rainbow" ? 2 : OMEN_LADDER.indexOf(final) + 1;
+  const h = hash01(seed, depth, 23);
+  const start = h < 0.6 ? 1 : h < 0.9 ? Math.min(2, ladderTop) : ladderTop;
+  const steps: OmenStep[] = [];
+  let at = 0;
+  for (let stage = start; stage <= ladderTop; stage += 1) {
+    if (steps.length > 0) {
+      at += OMEN_STEP_MS.min + Math.round(hash01(seed, depth, 29 + stage) * OMEN_STEP_MS.spread);
+    }
+    steps.push({ omen: OMEN_LADDER[stage - 1], atMs: at });
+  }
+  if (final === "rainbow") {
+    at += OMEN_RAINBOW_MS.min + Math.round(hash01(seed, depth, 37) * OMEN_RAINBOW_MS.spread);
+    steps.push({ omen: "rainbow", atMs: at });
+  }
+  return steps;
+}
+
+/** そのブロックのステップアップ予告（omenAt の結果で止まる） */
+export function omenStepsAt(
+  seed: number,
+  depth: number,
+  weak = false,
+  revenge = false,
+  bonus: BlockBonus = {},
+  pickaxe: number = PICKAXE_MAX,
+): OmenStep[] {
+  return omenSteps(seed, depth, omenAt(seed, depth, weak, revenge, bonus, pickaxe));
+}
+
+/**
  * 逆転（後半昇格）の演出に回す割合。段ごと。数え上げが3桁でいったん止まりかけて、
  * 「!?」のあと本当の段へ跳ね上がる。「ふつうだと思った」ところから当たるので、
  * 予告どおりに当たるより驚きが大きい（予測と結果のずれを作る）。
@@ -887,6 +941,17 @@ export function omenFor(
   bonus: BlockBonus = {},
 ): Omen {
   return omenAt(state.seed, depth, weak, revenge, bonus, state.pickaxe);
+}
+
+/** ツルハシを通したステップアップ予告（omenFor の結果で止まる） */
+export function omenStepsFor(
+  state: MiningState,
+  depth: number,
+  weak = false,
+  revenge = false,
+  bonus: BlockBonus = {},
+): OmenStep[] {
+  return omenSteps(state.seed, depth, omenFor(state, depth, weak, revenge, bonus));
 }
 
 /** 図鑑の完成度（持っている種の数） */

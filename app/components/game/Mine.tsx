@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   isCanaryEnabled,
   playCanary,
+  playOmenStep,
   startBgm,
   stopBgm,
   unlockMineAudio,
@@ -22,7 +23,7 @@ import { formatAmount } from "@/lib/amountFormat";
 import {
   FeverEvent,
   Find,
-  Omen,
+  OmenStep,
   PAYOUT_TIERS,
   PayoutTierId,
   RESOURCE_ORES,
@@ -63,8 +64,11 @@ export interface MineView {
   feverChain: number;
   /** 確変の出来事（突入・継続・終了）。key が変わるたびに一言出す */
   feverNotice: { event: FeverEvent; key: number } | null;
-  /** いま答えている設問の予告。炭鉱夫の足元の、これから掘る鉱石の色で見せる */
-  omen: Omen;
+  /**
+   * いま答えている設問のステップアップ予告（lib/mining.ts の omenSteps）。炭鉱夫の足元の、
+   * これから掘る鉱石の色で見せ、答えている間に時間とともに段が上がる。空なら何も出さない
+   */
+  omenSteps: OmenStep[];
   /** 設問ごとに変わる値。変わるたびに次の鉱石が下から上がってくる */
   omenKey: number;
   /** 連続正解数（lib/combo.ts）。3連から炭鉱夫の頭の上に「N連」の札を出す。省略は0 */
@@ -669,6 +673,30 @@ function OmenOre({ omen }: { omen: "crack" | "glow" | "gold" | "rainbow" }) {
 }
 
 /**
+ * ステップアップ予告のいまの段（omenSteps の添字）。問題が出た瞬間は 0 で、
+ * 各段の atMs が来るたびに1つ上がり、そのたびに小さな音を鳴らす。予告なしなら -1。
+ * 設問が替わる（key・steps が変わる）と最初から数え直す。
+ */
+function useOmenStage(steps: OmenStep[], key: number): number {
+  const [reached, setReached] = useState<{ steps: OmenStep[]; key: number; stage: number }>({
+    steps,
+    key,
+    stage: 0,
+  });
+  useEffect(() => {
+    const timers = steps.slice(1).map((step, i) =>
+      window.setTimeout(() => {
+        setReached({ steps, key, stage: i + 1 });
+        playOmenStep(step.omen);
+      }, step.atMs),
+    );
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, [steps, key]);
+  if (steps.length === 0) return -1;
+  return reached.steps === steps && reached.key === key ? reached.stage : 0;
+}
+
+/**
  * 石板の列の右に立てる、縦長の坑道の断面。上が地上で、下へ縦穴が続く。
  * 石板は最初から地面の中（地表はいちばん上の石板の上端）に埋まっていて、
  * 炭鉱夫はいつも回答中の石板の横（回答欄の高さ）に立つ。1振りごとに1ブロック
@@ -725,6 +753,8 @@ export function MineColumn({ mine }: { mine: MineView }) {
   const darkness = Math.min(0.45, mine.depth / 1500);
   const move = "top 0.45s cubic-bezier(0.22,1,0.36,1), height 0.45s cubic-bezier(0.22,1,0.36,1), background-position 0.45s cubic-bezier(0.22,1,0.36,1)";
   const holeTop = Math.max(0, groundTop + 8);
+  const omenStage = useOmenStage(mine.omenSteps, mine.omenKey);
+  const omen = omenStage >= 0 ? mine.omenSteps[omenStage].omen : null;
 
   // 地表の位置を出題画面（.quiz-shell）に書き込む。画面全体の空と地層（MineWorld）は
   // これで切り替わる。掘り進むと地表が上へ抜け、画面全体が地層になる
@@ -793,13 +823,14 @@ export function MineColumn({ mine }: { mine: MineView }) {
         <span className="tabular-nums text-ink-2">{mine.depth}m</span>
         {mine.depth > 0 && <span className="whitespace-nowrap">{layer.name}</span>}
       </div>
-      {/* 予告：炭鉱夫が進む先の地面に埋まった鉱石が、問題をこなすごとに下から上がってくる。外れの予告（ガセ）も同じ */}
+      {/* 予告：炭鉱夫が進む先の地面に埋まった鉱石が、問題をこなすごとに下から上がってくる。外れの予告（ガセ）も同じ。
+          答えている間に段が上がり（ヒビ → 光る → 金色、虹色は1段飛ばし）、上がるたびに小さく跳ねる */}
       <AnimatePresence>
-        {mine.omen !== "none" && (
+        {omen && (
           <motion.div
             key={mine.omenKey}
             className="mine-omen-ore"
-            data-omen={mine.omen}
+            data-omen={omen}
             style={{ top: minerFeet + 1 }}
             initial={{ y: 40, opacity: 0, scale: 0.8 }}
             animate={{ y: 0, opacity: 1, scale: 1 }}
@@ -807,7 +838,14 @@ export function MineColumn({ mine }: { mine: MineView }) {
             transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
             aria-hidden
           >
-            <OmenOre omen={mine.omen} />
+            <motion.div
+              key={omenStage}
+              initial={omenStage === 0 ? false : { scale: 1, y: 0 }}
+              animate={omenStage === 0 ? undefined : { scale: [1, 1.14, 1], y: [0, -3, 0] }}
+              transition={{ duration: 0.28, ease: "easeOut" }}
+            >
+              <OmenOre omen={omen} />
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
