@@ -10,7 +10,7 @@
  *     中身が出る。消化し切らずに次のセットへ進めば、残りは保留に持ち越す。
  *
  * 出てくるものは2系統：
- *   - 資源鉱石（石炭・鉄・銅・銀・金）：1振りで1種類、数は 0〜1000 の広い幅で
+ *   - 資源鉱石（石炭・鉄・銅・銀・金）：1振りで1種類、数は 0〜999,999 の広い幅で
  *     振れる（下限は強化で上がる）。数が積み上がる。
  *     使い道（経済）は保留中で、いまは貯めるだけ。
  *   - 標本鉱物（実在の鉱物 50 種）：図鑑のコンプリート用。
@@ -28,7 +28,7 @@ export interface ResourceOre {
   /** レア度（星の数 1〜5） */
   rarity: number;
   /**
-   * 1個あたりの価値の倍率。数の振れ幅は全種類同じ（0〜1000）なので、
+   * 1個あたりの価値の倍率。数の振れ幅は全種類同じ（0〜999,999）なので、
    * 珍しさの差はここ（と使い道）で付ける
    */
   value: number;
@@ -80,7 +80,7 @@ export function resourceValue(resources: Record<ResourceId, number>): number {
 }
 
 /** 1振りで出る資源の数の上限。幅は最初から最後まで変わらない */
-export const AMOUNT_MAX = 1000;
+export const AMOUNT_MAX = 999_999;
 
 export type PayoutTierId = "small" | "mid" | "big" | "huge" | "max";
 
@@ -96,21 +96,52 @@ export interface PayoutTier {
 }
 
 /**
- * 配当表。数は 0〜1000 の幅のまま、ふだんは2桁に抑えて、まれに3桁へ跳ねる。
- * 普通（〜99）と大当たり（500〜）の間を空けて、当たったときの差を桁で見せる。
+ * 配当表。数は 0〜999,999 の幅で、ふだんは3桁に抑えて、まれに4桁、もっとまれに6桁へ跳ねる。
+ * 中（〜9,999）と大当たり（100,000〜）の間（5桁）を空けて、当たったときの差を桁で見せる
+ * （予測と結果のずれを大きくする）。
  * 大当たり以上は合わせて 6% 弱（20問に1回くらい）に絞り、出るたびに特別にする。
- * 1000 ちょうどは MAX として別枠にする。
+ * 999,999 ちょうどは MAX として別枠にする。
  */
 export const PAYOUT_TIERS: PayoutTier[] = [
-  { id: "small", label: "", chance: 0.74, min: 1, max: 99 },
-  { id: "mid", label: "", chance: 0.2, min: 100, max: 299 },
-  { id: "big", label: "大当たり", chance: 0.045, min: 500, max: 899 },
-  { id: "huge", label: "特大", chance: 0.012, min: 900, max: 999 },
+  { id: "small", label: "", chance: 0.74, min: 10, max: 999 },
+  { id: "mid", label: "", chance: 0.2, min: 1_000, max: 9_999 },
+  { id: "big", label: "大当たり", chance: 0.045, min: 100_000, max: 499_999 },
+  { id: "huge", label: "特大", chance: 0.012, min: 500_000, max: 999_998 },
   { id: "max", label: "MAX", chance: 0.003, min: AMOUNT_MAX, max: AMOUNT_MAX },
 ];
 
 /**
- * 「取り返せ」の語は普通（2桁）を外し、3桁以上が確定する。抽選値をこの位置から上へ寄せる
+ * 以前の配当表（幅 0〜1000）。確率は同じ。経済の費用と既存の在庫を掛け直す倍率
+ * （AMOUNT_SCALE）を、新旧の期待値の比から出すためだけに残す。
+ */
+export const LEGACY_PAYOUT_TIERS: PayoutTier[] = [
+  { id: "small", label: "", chance: 0.74, min: 1, max: 99 },
+  { id: "mid", label: "", chance: 0.2, min: 100, max: 299 },
+  { id: "big", label: "大当たり", chance: 0.045, min: 500, max: 899 },
+  { id: "huge", label: "特大", chance: 0.012, min: 900, max: 999 },
+  { id: "max", label: "MAX", chance: 0.003, min: 1000, max: 1000 },
+];
+
+/** 配当表の1振りの期待値（下限 0・苦手や取り返せの上乗せなし） */
+export function expectedPayout(tiers: PayoutTier[] = PAYOUT_TIERS): number {
+  return tiers.reduce((sum, t) => sum + (t.chance * (t.min + t.max)) / 2, 0);
+}
+
+/**
+ * 1振りの期待値の新旧の比（expectedPayout(PAYOUT_TIERS) / expectedPayout(LEGACY_PAYOUT_TIERS)
+ * ≒ 26,973 / 122.8 ≒ 219.7）を丸めた倍率。経済の費用・産出・下限の上げ幅と、
+ * 既存の在庫の移行（normalizeMiningState）に同じ倍率を掛けて、学習量に対する進み方を保つ。
+ */
+export const AMOUNT_SCALE = 220;
+
+/**
+ * 資源の数の単位の版。1：幅 0〜1000 のころ、2：幅 0〜999,999（AMOUNT_SCALE 倍）。
+ * 古い版の保存値は、読み込むときに1回だけ AMOUNT_SCALE 倍に掛け直す。
+ */
+export const AMOUNT_VERSION = 2;
+
+/**
+ * 「取り返せ」の語は普通（3桁）を外し、4桁以上が確定する。抽選値をこの位置から上へ寄せる
  * （大当たり以上は 1/4 ほどに上がる）。
  */
 export const REVENGE_MIN_ROLL = PAYOUT_TIERS[0].chance;
@@ -131,7 +162,7 @@ export function payoutOf(roll: number): { tier: PayoutTier; base: number } {
 }
 
 /**
- * 1振りで出る数。配当表で 0〜1000 の数を決め、amountFloor（強化で上がる下限）から
+ * 1振りで出る数。配当表で 0〜999,999 の数を決め、amountFloor（強化で上がる下限）から
  * AMOUNT_MAX までの幅へ縮める。下限が上がっても段の確率と順序は変わらず、上限も変わらない。
  * roll は坑道に先に埋まっている値（blockAt）。
  */
@@ -266,7 +297,7 @@ export const CEILING_SWINGS = 60;
 export interface BlockBonus {
   /** 天井に届いたブロック。標本が確定する */
   ceiling?: boolean;
-  /** 確変中に割り当てたブロック。下限 +300・標本の当たり率 ×3 */
+  /** 確変中に割り当てたブロック。下限 +66,000・標本の当たり率 ×3 */
   fever?: boolean;
 }
 
@@ -278,8 +309,8 @@ export const FEVER_ENTRY_CHANCE = 1 / 3;
 export const FEVER_LENGTH = 10;
 /** 確変の10問が終わるたびの継続率 */
 export const FEVER_CONTINUE_CHANCE = 0.65;
-/** 確変中の下限の上乗せ */
-export const FEVER_FLOOR_BONUS = 300;
+/** 確変中の下限の上乗せ（以前の +300 の AMOUNT_SCALE 倍） */
+export const FEVER_FLOOR_BONUS = 300 * AMOUNT_SCALE;
 /** 確変中の標本の当たり率の倍率 */
 export const FEVER_SPECIMEN_MULTIPLIER = 3;
 
@@ -297,6 +328,11 @@ export type FeverEvent = "enter" | "miss" | "continue" | "end";
 export const WEAK_SPECIMEN_MULTIPLIER = 2;
 
 export interface MiningState {
+  /**
+   * 資源の数の単位の版（AMOUNT_VERSION）。無い・古い保存値は、読み込むときに在庫と
+   * 下限を AMOUNT_SCALE 倍に掛け直してから今の版を付ける（二重には掛からない）
+   */
+  amountVersion: number;
   /** ユーザーごとの坑道のシード。中身の抽選はここで先に決まっている */
   seed: number;
   /** 掘り進めたブロック数（＝深さ） */
@@ -355,7 +391,7 @@ export type Find =
       tier: PayoutTierId;
       isNew: boolean;
       /**
-       * 逆転（後半昇格）の演出で、いったん止まりかけて見せる2桁の数。無ければ逆転しない。
+       * 逆転（後半昇格）の演出で、いったん止まりかけて見せる3桁の数。無ければ逆転しない。
        * 数え上げがこの数で止まりかけ、「!?」のあと本当の数（amount）へ跳ね上がる。
        */
       fakeAmount?: number;
@@ -377,6 +413,7 @@ export function emptyResources(): Record<ResourceId, number> {
 
 export function createMiningState(seed: number = randomSeed()): MiningState {
   return {
+    amountVersion: AMOUNT_VERSION,
     seed,
     depth: 0,
     pendingSwings: 0,
@@ -414,9 +451,13 @@ export function normalizeMiningState(raw: unknown): MiningState {
   const r = raw as Partial<MiningState>;
   const seed = Number(r.seed);
   if (!Number.isFinite(seed)) return createMiningState();
+  // 古い版（幅 0〜1000 のころ）の在庫と下限は AMOUNT_SCALE 倍に掛け直す。
+  // 戻り値には今の版を付けるので、もう一度読み込んでも二重には掛からない
+  const scale = nonNegInt(r.amountVersion) < AMOUNT_VERSION ? AMOUNT_SCALE : 1;
   const resources = emptyResources();
   for (const ore of RESOURCE_ORES) {
-    resources[ore.id] = nonNegInt((r.resources as Record<string, unknown> | undefined)?.[ore.id]);
+    resources[ore.id] =
+      nonNegInt((r.resources as Record<string, unknown> | undefined)?.[ore.id]) * scale;
   }
   const specimens: Record<string, number> = {};
   for (const sp of SPECIMENS) {
@@ -424,6 +465,7 @@ export function normalizeMiningState(raw: unknown): MiningState {
     if (count > 0) specimens[sp.id] = count;
   }
   return {
+    amountVersion: Math.max(AMOUNT_VERSION, nonNegInt(r.amountVersion)),
     seed: Math.floor(seed),
     depth: nonNegInt(r.depth),
     pendingSwings: nonNegInt(r.pendingSwings),
@@ -431,7 +473,7 @@ export function normalizeMiningState(raw: unknown): MiningState {
     heat: Math.min(HEAT_MAX - 1, nonNegInt(r.heat)),
     feverLeft: nonNegInt(r.feverLeft),
     feverChain: nonNegInt(r.feverChain),
-    amountFloor: clampFloor(nonNegInt(r.amountFloor)),
+    amountFloor: clampFloor(nonNegInt(r.amountFloor) * scale),
     pickaxe: Math.min(PICKAXE_MAX, nonNegInt(r.pickaxe)),
     facilities: FACILITY_IDS.filter(
       (id) => Array.isArray(r.facilities) && (r.facilities as unknown[]).includes(id),
@@ -595,10 +637,10 @@ export function omenAt(
 }
 
 /**
- * 逆転（後半昇格）の演出に回す割合。段ごと。数え上げが2桁でいったん止まりかけて、
+ * 逆転（後半昇格）の演出に回す割合。段ごと。数え上げが3桁でいったん止まりかけて、
  * 「!?」のあと本当の段へ跳ね上がる。「ふつうだと思った」ところから当たるので、
  * 予告どおりに当たるより驚きが大きい（予測と結果のずれを作る）。
- * 普通（2桁）は跳ね上がる先が無いので逆転しない。中身はそのままで、見せ方だけが変わる。
+ * 普通（3桁）は跳ね上がる先が無いので逆転しない。中身はそのままで、見せ方だけが変わる。
  */
 export const REVERSAL_CHANCE: Record<PayoutTierId, number> = {
   small: 0,
@@ -609,7 +651,7 @@ export const REVERSAL_CHANCE: Record<PayoutTierId, number> = {
 };
 
 /**
- * そのブロックを逆転で見せるときの、止まりかける2桁の数（下限込み）。逆転しないなら null。
+ * そのブロックを逆転で見せるときの、止まりかける3桁の数（下限込み）。逆転しないなら null。
  * シードと深さだけで決まる（問題が出た瞬間の抽選で済んでいて、答え方では変わらない）。
  */
 export function reversalAt(
@@ -619,7 +661,7 @@ export function reversalAt(
   amountFloor: number,
 ): number | null {
   if (hash01(seed, depth, 17) >= REVERSAL_CHANCE[tier]) return null;
-  // 普通の段（2桁）の数を、同じ下限の縮め方で作る（ふだんの2桁と見分けが付かないように）
+  // 普通の段（3桁）の数を、同じ下限の縮め方で作る（ふだんの3桁と見分けが付かないように）
   const fakeRoll = hash01(seed, depth, 19) * PAYOUT_TIERS[0].chance;
   return rollAmount(fakeRoll, amountFloor);
 }

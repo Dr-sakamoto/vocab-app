@@ -88,6 +88,7 @@ test("保存値の復元は壊れた値を捨てる", () => {
     pendingSwings: "x",
     resources: { iron: 4, bogus: 9 },
     specimens: { quartz: 2, nope: 1 },
+    amountVersion: 2,
   });
   assert.equal(restored.seed, 5);
   assert.equal(restored.depth, 0);
@@ -102,7 +103,7 @@ test("標本の id は重複しない", () => {
   assert.equal(new Set(ids).size, ids.length);
 });
 
-test("資源は1振りで1種類、数は 0〜1000 の幅で振れ、初めての1回だけ isNew", () => {
+test("資源は1振りで1種類、数は 0〜999,999 の幅で振れ、初めての1回だけ isNew", () => {
   let state = addSwings(createMiningState(321), 400);
   const seen = new Set();
   const amounts = [];
@@ -118,16 +119,16 @@ test("資源は1振りで1種類、数は 0〜1000 の幅で振れ、初めて�
   }
   // 中央値の付近に寄らず、両端まで出る
   assert.ok(Math.min(...amounts) < 100, `最小 ${Math.min(...amounts)}`);
-  assert.ok(Math.max(...amounts) > 900, `最大 ${Math.max(...amounts)}`);
+  assert.ok(Math.max(...amounts) > 500_000, `最大 ${Math.max(...amounts)}`);
 });
 
 test("強化で下限が上がると、同じ抽選値でも数が下限以上になる（上限は変わらない）", () => {
-  assert.equal(rollAmount(0, 0), 1);
+  assert.equal(rollAmount(0, 0), 10);
   assert.equal(rollAmount(0.9999, 0), AMOUNT_MAX);
-  assert.ok(rollAmount(0, 300) >= 300 && rollAmount(0, 300) < 310);
-  assert.equal(rollAmount(0.9999, 300), AMOUNT_MAX);
+  assert.ok(rollAmount(0, 66_000) >= 66_000 && rollAmount(0, 66_000) < 66_010);
+  assert.equal(rollAmount(0.9999, 66_000), AMOUNT_MAX);
   for (let r = 0; r < 1; r += 0.01) {
-    assert.ok(rollAmount(r, 300) >= rollAmount(r, 0));
+    assert.ok(rollAmount(r, 66_000) >= rollAmount(r, 0));
   }
 });
 
@@ -166,7 +167,7 @@ test("苦手な語は数が上に寄る（幅は同じ）", () => {
   assert.ok(weak > normal, `苦手 ${weak} / 通常 ${normal}`);
 });
 
-test("配当表：段ごとの確率どおりに出て、MAX は 1000 ちょうど", async () => {
+test("配当表：段ごとの確率どおりに出て、MAX は 999,999 ちょうど", async () => {
   const { PAYOUT_TIERS, payoutOf } = await import("../lib/mining.js");
   const total = PAYOUT_TIERS.reduce((s, t) => s + t.chance, 0);
   assert.ok(Math.abs(total - 1) < 1e-9);
@@ -181,10 +182,48 @@ test("配当表：段ごとの確率どおりに出て、MAX は 1000 ちょう�
     assert.ok(Math.abs(counts[tier.id] / N - tier.chance) < 0.001, tier.id);
   }
   assert.equal(payoutOf(0.9999).base, AMOUNT_MAX);
-  assert.equal(payoutOf(0).base, 1);
+  assert.equal(AMOUNT_MAX, 999_999);
+  assert.equal(payoutOf(0).base, 10);
 });
 
-test("取り返せ：間違えた語を覚え、次に正解すれば3桁以上が確定する", async () => {
+test("配当表：普通は3桁・中は4桁・大当たり以上は6桁で、5桁は空けておく", async () => {
+  const { PAYOUT_TIERS } = await import("../lib/mining.js");
+  const byId = Object.fromEntries(PAYOUT_TIERS.map((t) => [t.id, t]));
+  assert.deepEqual([byId.small.min, byId.small.max], [10, 999]);
+  assert.deepEqual([byId.mid.min, byId.mid.max], [1_000, 9_999]);
+  assert.deepEqual([byId.big.min, byId.big.max], [100_000, 499_999]);
+  assert.deepEqual([byId.huge.min, byId.huge.max], [500_000, 999_998]);
+  assert.deepEqual([byId.max.min, byId.max.max], [999_999, 999_999]);
+  for (const t of PAYOUT_TIERS) {
+    assert.ok(t.max < 10_000 || t.min >= 100_000, `${t.id} は5桁に掛からない`);
+  }
+  // 確率は以前と同じ
+  assert.deepEqual(
+    PAYOUT_TIERS.map((t) => t.chance),
+    [0.74, 0.2, 0.045, 0.012, 0.003],
+  );
+});
+
+test("AMOUNT_SCALE は新旧の1振りの期待値の比を丸めたもの", async () => {
+  const { AMOUNT_SCALE, LEGACY_PAYOUT_TIERS, PAYOUT_TIERS, expectedPayout } = await import(
+    "../lib/mining.js"
+  );
+  const ratio = expectedPayout(PAYOUT_TIERS) / expectedPayout(LEGACY_PAYOUT_TIERS);
+  assert.ok(Math.abs(ratio / AMOUNT_SCALE - 1) < 0.01, `比 ${ratio}`);
+  // 実際に掘った平均も期待値に近い
+  const state = createMiningState(4242);
+  let sum = 0;
+  let n = 0;
+  for (let d = 0; d < 40000; d += 1) {
+    const f = peekAt(state, d, 0);
+    if (f.kind !== "resource") continue;
+    sum += f.amount;
+    n += 1;
+  }
+  assert.ok(Math.abs(sum / n / expectedPayout() - 1) < 0.15, `平均 ${sum / n}`);
+});
+
+test("取り返せ：間違えた語を覚え、次に正解すれば4桁以上が確定する", async () => {
   const { markRevenge, clearRevenge, REVENGE_LIMIT } = await import("../lib/mining.js");
   let state = createMiningState(77);
   state = markRevenge(state, "apple");
@@ -194,7 +233,7 @@ test("取り返せ：間違えた語を覚え、次に正解すれば3桁以上�
     const f = peekAt(state, d, 0, false, true);
     if (f.kind === "resource") {
       assert.ok(f.tier !== "small", f.tier);
-      assert.ok(f.amount >= 100);
+      assert.ok(f.amount >= 1_000);
     }
   }
   assert.deepEqual(clearRevenge(state, "apple").revenge, []);
@@ -286,7 +325,7 @@ test("熱ゲージ：正解で1たまり減らない。満タンで突入抽選�
   assert.equal(full.state.heat, 0);
 
   // MAX を引いたときも突入抽選に入る
-  const max = { ...small, tier: "max", amount: 1000 };
+  const max = { ...small, tier: "max", amount: 999_999 };
   assert.notEqual(gainHeat(createMiningState(3), 1, max).feverEvent, null);
 });
 
@@ -306,7 +345,7 @@ test("確変：突入抽選は 1/3 前後、確変中の10問は下限 +300、�
   }
   assert.ok(Math.abs(entered / N - 1 / 3) < 0.03, `突入率 ${entered / N}`);
 
-  // 突入した状態から10問はすべて確変のブロック（下限 +300）
+  // 突入した状態から10問はすべて確変のブロック（下限 +66,000）
   let state = { ...createMiningState(17), feverLeft: FEVER_LENGTH, feverChain: 1 };
   for (let i = 0; i < FEVER_LENGTH; i += 1) {
     const r = reserveDepth(state);
@@ -333,24 +372,24 @@ test("確変：突入抽選は 1/3 前後、確変中の10問は下限 +300、�
   assert.ok(Math.abs(continued / N - 0.65) < 0.03, `継続率 ${continued / N}`);
 });
 
-// 逆転（後半昇格）：数え上げが2桁で止まりかけて「!?」のあと本当の段へ跳ね上がる。
+// 逆転（後半昇格）：数え上げが3桁で止まりかけて「!?」のあと本当の段へ跳ね上がる。
 // 中身（数）は変えず、見せ方だけを割り当ての時点で決めておく。
 
 const PAYOUT_ROLL_BIG = 0.74 + 0.2 + 0.0001; // 大当たりの段のいちばん下
 
-test("逆転はシードと深さで決まり、止まりかける数は普通の段（2桁）に収まる", () => {
+test("逆転はシードと深さで決まり、止まりかける数は普通の段（3桁）に収まる", () => {
   for (let depth = 0; depth < 300; depth += 1) {
     for (const tier of ["mid", "big", "huge", "max"]) {
       const a = reversalAt(7, depth, tier, 0);
       assert.equal(a, reversalAt(7, depth, tier, 0), "同じシード・深さなら同じ");
-      if (a !== null) assert.ok(a >= 1 && a <= 99, `2桁以内: ${a}`);
+      if (a !== null) assert.ok(a >= 10 && a <= 999, `3桁以内: ${a}`);
     }
     assert.equal(reversalAt(7, depth, "small", 0), null, "普通の段は逆転しない");
   }
 });
 
 test("逆転の止まりかける数は、下限を上げても本当の数より小さい", () => {
-  for (const floor of [0, 300, 900]) {
+  for (const floor of [0, 66_000, 110_000]) {
     for (let depth = 0; depth < 300; depth += 1) {
       const fake = reversalAt(3, depth, "big", floor);
       if (fake === null) continue;
@@ -387,4 +426,66 @@ test("peekAt と digAt は同じ逆転を返し、数そのものは変えない
     }
   }
   assert.ok(seen > 0, "逆転が1度は出る");
+});
+
+// 数の幅を 0〜1000 から 0〜999,999 に広げたときの移行。古い版の在庫と下限を
+// AMOUNT_SCALE 倍に1回だけ掛け直す（何度読み込んでも二重に掛からない）。
+
+test("移行：版の印が無い保存値は、在庫と下限を AMOUNT_SCALE 倍に掛け直す", async () => {
+  const { AMOUNT_SCALE, AMOUNT_VERSION } = await import("../lib/mining.js");
+  const legacy = {
+    seed: 9,
+    depth: 120,
+    amountFloor: 30,
+    refinery: 3,
+    resources: { coal: 1234, iron: 500, copper: 0, silver: 7, gold: 1 },
+    specimens: { quartz: 2 },
+    sinceSpecimen: 12,
+  };
+  const migrated = normalizeMiningState(legacy);
+  assert.equal(migrated.amountVersion, AMOUNT_VERSION);
+  assert.deepEqual(migrated.resources, {
+    coal: 1234 * AMOUNT_SCALE,
+    iron: 500 * AMOUNT_SCALE,
+    copper: 0,
+    silver: 7 * AMOUNT_SCALE,
+    gold: 1 * AMOUNT_SCALE,
+  });
+  assert.equal(migrated.amountFloor, 30 * AMOUNT_SCALE);
+  // 数ではないものはそのまま
+  assert.equal(migrated.refinery, 3);
+  assert.equal(migrated.depth, 120);
+  assert.deepEqual(migrated.specimens, { quartz: 2 });
+  assert.equal(migrated.sinceSpecimen, 12);
+  // 版 1 と明示されていても同じ
+  assert.deepEqual(normalizeMiningState({ ...legacy, amountVersion: 1 }), migrated);
+});
+
+test("移行：何度読み込んでも（保存→読み込みを繰り返しても）二重に掛からない", () => {
+  const legacy = { seed: 9, amountFloor: 30, resources: { coal: 1234 } };
+  const once = normalizeMiningState(legacy);
+  const twice = normalizeMiningState(JSON.parse(JSON.stringify(once)));
+  const thrice = normalizeMiningState(normalizeMiningState(twice));
+  assert.deepEqual(twice, once);
+  assert.deepEqual(thrice, once);
+});
+
+test("移行：新しい坑道と今の版の保存値は掛け直さない", async () => {
+  const { AMOUNT_VERSION } = await import("../lib/mining.js");
+  assert.equal(createMiningState(1).amountVersion, AMOUNT_VERSION);
+  const current = normalizeMiningState({ seed: 1, amountVersion: AMOUNT_VERSION, resources: { coal: 5 }, amountFloor: 2200 });
+  assert.equal(current.resources.coal, 5);
+  assert.equal(current.amountFloor, 2200);
+  // 先の版（将来の版）を古い版として掛け直さない
+  const future = normalizeMiningState({ seed: 1, amountVersion: AMOUNT_VERSION + 1, resources: { coal: 5 } });
+  assert.equal(future.resources.coal, 5);
+});
+
+test("移行：増産所の段と下限の対応（段 × 上げ幅）は移行の前後で崩れない", async () => {
+  const { REFINERY_FLOOR_STEP, REFINERY_FLOOR_MAX } = await import("../lib/mineEconomy.js");
+  for (const refinery of [0, 1, 7, 50]) {
+    const oldFloor = Math.min(500, refinery * 10);
+    const migrated = normalizeMiningState({ seed: 1, refinery, amountFloor: oldFloor });
+    assert.equal(migrated.amountFloor, Math.min(REFINERY_FLOOR_MAX, refinery * REFINERY_FLOOR_STEP));
+  }
 });

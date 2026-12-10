@@ -15,6 +15,7 @@ import {
 import { FacilityId } from "@/lib/mining";
 import { DRILL_LEVEL_MAX, DRILL_MAX_HOURS, DRILL_STEPS } from "@/lib/drills";
 import { REFINERY_FLOOR_STEP } from "@/lib/mineEconomy";
+import { formatCompact } from "@/lib/amountFormat";
 
 /**
  * 地上の集落（`/village`）。掘った資源鉱石を払って、ツルハシを強くし、施設を建てる
@@ -122,9 +123,8 @@ function Stock({ resources }: { resources: VillageProps["resources"] }) {
   );
 }
 
-function compact(n: number): string {
-  return n >= 10000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 : 1)}k` : n.toLocaleString();
-}
+/** 在庫・費用・回収は大きな数になるので短く出す（9,999 / 12.3k / 1.2M。切り捨て） */
+const compact = formatCompact;
 
 interface Spot {
   kind: BuildingKind;
@@ -557,8 +557,8 @@ function BuildingDetail({ village, kind }: { village: VillageProps; kind: Buildi
             <FeatureIcon kind={kind} className="h-3.5 w-3.5" />
             {isRefinery ? (
               <span className="tabular-nums">
-                1振りの最低 {village.refinery.amountFloor}
-                {cost && <> → {village.refinery.amountFloor + REFINERY_FLOOR_STEP}</>}
+                1振りの最低 {formatCompact(village.refinery.amountFloor)}
+                {cost && <> → {formatCompact(village.refinery.amountFloor + REFINERY_FLOOR_STEP)}</>}
               </span>
             ) : (
               facility?.feature
