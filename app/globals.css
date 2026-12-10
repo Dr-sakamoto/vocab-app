@@ -500,6 +500,27 @@ a {
   100% { box-shadow: 0 0 0 0 rgba(255, 190, 30, 0), 0 0 0 0 rgba(255, 220, 80, 0); }
 }
 
+/* レアリティ（lib/rarity.ts）：★4 SSR は紫、★5 UR は金で石板の縁を光らせる。
+   ガチャのように「何が出たか」を色で見せる。大当たり以上（data-hit）の金色の光が優先 */
+.mine-shaft ol > li[data-rarity="4"]:not([data-hit]) {
+  border-color: #b06cff;
+  animation: mine-rarity-ssr 0.8s ease-out 2;
+}
+.mine-shaft ol > li[data-rarity="5"]:not([data-hit]) {
+  border-color: #f5bd2c;
+  animation: mine-rarity-ur 0.7s ease-out 4;
+}
+@keyframes mine-rarity-ssr {
+  0% { box-shadow: 0 0 0 0 rgba(176, 108, 255, 0.9); }
+  55% { box-shadow: 0 0 0 4px rgba(176, 108, 255, 0.6), 0 0 26px 6px rgba(176, 108, 255, 0.45); }
+  100% { box-shadow: 0 0 0 0 rgba(176, 108, 255, 0); }
+}
+@keyframes mine-rarity-ur {
+  0% { box-shadow: 0 0 0 0 rgba(245, 189, 44, 1); }
+  50% { box-shadow: 0 0 0 5px rgba(245, 189, 44, 0.7), 0 0 36px 10px rgba(255, 120, 200, 0.35); }
+  100% { box-shadow: 0 0 0 0 rgba(245, 189, 44, 0); }
+}
+
 /* 連続正解 10連〜の札：金色で脈打つ（20連〜は虹色の札 .mine-rainbow-bg） */
 .mine-combo-gold {
   background: linear-gradient(180deg, #ffe27a, #e8b923);
@@ -619,6 +640,7 @@ a {
 
 @media (prefers-reduced-motion: reduce) {
   .mine-shaft ol > li[data-hit],
+  .mine-shaft ol > li[data-rarity],
   .mine-omen-ore[data-omen] svg,
   .mine-surface[data-fever]::after,
   .mine-shaft[data-fever],

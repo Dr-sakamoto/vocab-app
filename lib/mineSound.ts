@@ -12,6 +12,7 @@
 import type { PayoutTierId } from "./mining";
 import { mixWithOtherAudio } from "./audioSession";
 import { getSoundVolume } from "./clickSound";
+import { starDelaySec } from "./rarity";
 import storage from "./storage";
 
 const BGM_KEY = "vocab-bgm-enabled";
@@ -297,6 +298,29 @@ export function playGain(tier: PayoutTierId | "specimen", isNew = false, delaySe
     bell(c, out, N.E6, at, 0.35, 0.07 * v, 0.8);
     bell(c, out, N.B6, at + 0.07, 0.5, 0.07 * v, 0.8);
   }
+}
+
+/**
+ * レアリティの音（ガチャの「★が1つずつ点く」音。lib/rarity.ts）。
+ * SR（★3）以上で、星が点くのに合わせて上がっていく粒を星の数だけ鳴らす。
+ * SSR（★4）は最後にきらめきを、UR（★5）はさらに明るい和音を足す。
+ * N・R は毎問のように出るので鳴らさない（掘り当てた音だけ）。
+ * 掘り当てた音（playGain）とは別の軸で、種類のレア度だけで決まる。
+ */
+export function playRarity(rank: number, delaySec = 0): void {
+  if (rank < 3) return;
+  const r = ready();
+  if (!r) return;
+  const { c, out, volume } = r;
+  const t = c.currentTime + Math.max(0, delaySec);
+  const v = volume;
+  const steps = [N.D6, N.E6, N.Fs6, N.A6, N.Cs7];
+  for (let i = 0; i < Math.min(rank, steps.length); i += 1) {
+    bell(c, out, steps[i], t + starDelaySec(i), 0.3, (0.05 + i * 0.008) * v, 0.8);
+  }
+  const end = t + starDelaySec(rank - 1);
+  if (rank >= 4) sparkle(c, out, end + 0.08, rank >= 5 ? 8 : 4, 0.045, 0.04 * v);
+  if (rank >= 5) pad(c, out, [N.D5, N.A5, N.Cs6, N.E6], end + 0.1, 1.4, 0.045 * v);
 }
 
 /**

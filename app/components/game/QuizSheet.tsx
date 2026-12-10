@@ -16,6 +16,7 @@ import {
   SlotFind,
   slotFlash,
   slotHit,
+  slotRarity,
   slotReversal,
 } from "./Mine";
 
@@ -112,6 +113,8 @@ export default function QuizSheet({
             <motion.li
               key={`${entry.item.id}-${slot}`}
               data-hit={hit ?? undefined}
+              // レア度（★4 SSR・★5 UR）の色で石板の縁を光らせる（大当たりの金色が優先。globals.css）
+              data-rarity={slotRarity(slotFinds?.[slot]) ?? undefined}
               data-flash={flashOnHit && slotFlash(slotFinds?.[slot]) ? "" : undefined}
               // 逆転：石板の金色の光・告知を、数が跳ね上がる瞬間まで遅らせる（globals.css）
               data-reversal={slotReversal(slotFinds?.[slot]) ? "" : undefined}

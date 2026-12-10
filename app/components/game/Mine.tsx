@@ -19,6 +19,7 @@ import {
 } from "@/lib/canaryTimer";
 import { PickaxeArt } from "../village/VillageArt";
 import { formatAmount } from "@/lib/amountFormat";
+import { findDisplayRank, rarityLook, starDelaySec, type RarityRank } from "@/lib/rarity";
 
 import {
   FeverEvent,
@@ -936,25 +937,145 @@ export function OreIcon({
   );
 }
 
-/** レア度の星。数がそのままレア度 */
+/**
+ * レア度の星。数がそのままレア度。rank を渡すとその格の色で塗り、
+ * pop なら採点が返ったあと1つずつ点く（ガチャの「★が増えていく」間。lib/rarity.ts）
+ */
 function Stars({
   count,
+  rank,
+  pop = false,
   optional = false,
   folded = false,
 }: {
   count: number;
+  rank?: RarityRank;
+  pop?: boolean;
   /** 狭い石板で畳んでよい（大当たり以上の数に幅を回す） */
   optional?: boolean;
   folded?: boolean;
 }) {
+  const look = rank ? rarityLook(rank) : null;
   return (
     <span
       data-optional={optional ? "" : undefined}
-      className={`shrink-0 tracking-[0.1em] text-accent ${folded ? "max-w-0 overflow-hidden" : ""}`}
+      className={`shrink-0 tracking-[0.1em] ${look ? (look.rainbow ? "mine-rainbow" : "") : "text-accent"} ${
+        folded ? "max-w-0 overflow-hidden" : ""
+      }`}
+      style={look && !look.rainbow ? { color: look.color } : undefined}
       aria-label={`レア度 ${count}`}
     >
-      {"★".repeat(count)}
+      {pop
+        ? Array.from({ length: count }, (_, i) => (
+            <motion.span
+              key={i}
+              className="inline-block"
+              initial={{ opacity: 0, scale: 0 }}
+              animate={{ opacity: 1, scale: [0, 1.7, 1] }}
+              transition={{ duration: 0.28, ease: "easeOut", delay: starDelaySec(i) }}
+              style={
+                look && look.pillar && i === count - 1
+                  ? { filter: `drop-shadow(0 0 4px ${look.color})` }
+                  : undefined
+              }
+            >
+              ★
+            </motion.span>
+          ))
+        : "★".repeat(count)}
     </span>
+  );
+}
+
+/**
+ * レアリティの演出（ガチャのように、何が出たかを色と格で見せる。lib/rarity.ts）。
+ * 行の左の余白に格（N〜UR）、行の後ろに格の色の帯、★3 以上は鉱石から光の柱、
+ * ★4 以上は帯に光が走る。どれも絶対配置で、行の幅（useFitScale の測り）にも
+ * 石板の高さにも効かない。押せず（pointer-events-none）、入力を止めない。
+ */
+function RarityFx({ rank, missed = false }: { rank: RarityRank; missed?: boolean }) {
+  const look = rarityLook(rank);
+  if (missed) {
+    // 逃したときは格だけ灰色で残す（SR 以上を逃した悔しさを見せる）
+    return rank >= 3 ? (
+      <span
+        className="pointer-events-none absolute left-0 top-1/2 w-7 -translate-y-1/2 text-center text-[10px] leading-none text-ink-3 line-through opacity-70"
+        aria-hidden
+      >
+        {look.label}
+      </span>
+    ) : null;
+  }
+  const lastStar = starDelaySec(Math.max(0, rank - 1));
+  return (
+    <>
+      {/* 格の色の帯（左から伸びる）。行の中の文字の後ろに敷く（行は isolate） */}
+      <motion.span
+        className="pointer-events-none absolute inset-y-0 left-0 right-0 -z-10 origin-left rounded"
+        style={{
+          background: `linear-gradient(90deg, ${look.color}${rank >= 3 ? "80" : "40"}, ${look.color}26 55%, transparent)`,
+        }}
+        initial={{ scaleX: 0, opacity: 0 }}
+        animate={{ scaleX: 1, opacity: 1 }}
+        transition={{ duration: 0.3, ease: "easeOut" }}
+        aria-hidden
+      />
+      {/* 格（N / R / SR / SSR / UR）。行の左の余白に判のように押す */}
+      <motion.span
+        // SR 以上は格の色を塗った札にして目立たせる（N・R は文字だけ）
+        className={`pointer-events-none absolute left-0.5 top-1/2 -mt-[7px] min-w-6 rounded-sm px-px text-center text-[10px] leading-[14px] tracking-tighter ${
+          look.rainbow ? "mine-rainbow-bg text-white" : rank >= 3 ? "text-white" : ""
+        }`}
+        style={{
+          backgroundColor: !look.rainbow && rank >= 3 ? look.color : undefined,
+          color: rank >= 3 ? undefined : look.color,
+          textShadow: rank >= 3 ? "0 1px 1px rgba(0,0,0,0.6)" : undefined,
+          boxShadow: rank >= 3 ? "0 0 0 1.5px var(--mine-outline)" : undefined,
+        }}
+        initial={{ opacity: 0, scale: 2.6 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: 0.26, ease: "easeOut", delay: lastStar }}
+        aria-label={`レアリティ ${look.label}`}
+      >
+        {look.label}
+      </motion.span>
+      {look.pillar && (
+        // 光の柱：鉱石から上へ立ちのぼり、消える（色で格が分かる）
+        <motion.span
+          className={`pointer-events-none absolute bottom-1/2 left-[38px] -ml-3 block w-6 origin-bottom rounded-t-full ${
+            look.rainbow ? "mine-rainbow-bg" : ""
+          }`}
+          style={{
+            height: rank >= 5 ? 168 : rank >= 4 ? 128 : 88,
+            background: look.rainbow ? undefined : `linear-gradient(0deg, ${look.color}, ${look.color}00)`,
+            maskImage: look.rainbow ? "linear-gradient(0deg, #000, transparent)" : undefined,
+            WebkitMaskImage: look.rainbow ? "linear-gradient(0deg, #000, transparent)" : undefined,
+            filter: `blur(${rank >= 4 ? 2 : 1}px)`,
+          }}
+          initial={{ scaleY: 0, scaleX: 0.4, opacity: 0 }}
+          animate={{ scaleY: [0, 1, 1], scaleX: [0.4, 1, 1.6], opacity: [0, 0.95, 0] }}
+          transition={{ duration: rank >= 5 ? 1.6 : rank >= 4 ? 1.25 : 0.9, ease: "easeOut", times: [0, 0.3, 1] }}
+          aria-hidden
+        />
+      )}
+      {look.shine && (
+        // 帯に光が走る（★4 で1回、★5 で2回）
+        <span className="pointer-events-none absolute inset-0 overflow-hidden rounded" aria-hidden>
+          <motion.span
+            className="absolute inset-y-0 -left-1/3 block w-1/4 -skew-x-12 bg-white/70 blur-[2px]"
+            initial={{ x: "0%" }}
+            animate={{ x: "700%" }}
+            transition={{
+              duration: 0.6,
+              ease: "easeInOut",
+              delay: lastStar + 0.1,
+              repeat: look.rainbow ? 1 : 0,
+              repeatDelay: 0.35,
+            }}
+          />
+        </span>
+      )}
+    </>
   );
 }
 
@@ -968,6 +1089,21 @@ function findColor(f: Find): string {
 
 function findRarity(f: Find): number {
   return f.kind === "resource" ? f.ore.rarity : specimenRarity(f.specimen);
+}
+
+/** 見せる格（標本は SR 以上に引き上げる。lib/rarity.ts） */
+function findRank(f: Find): RarityRank {
+  return findDisplayRank(f);
+}
+
+/**
+ * 石板の縁をレア度の色で光らせる格（★4 以上の正解だけ）。それ以外は null。
+ * 大当たり以上の金色の光（data-hit）があればそちらを優先する（globals.css）
+ */
+export function slotRarity(dig: SlotDig | undefined): 4 | 5 | null {
+  if (!dig || dig.missed) return null;
+  const rank = findRank(dig.find);
+  return rank >= 5 ? 5 : rank >= 4 ? 4 : null;
 }
 
 /**
@@ -989,7 +1125,7 @@ function LatestFind({ find }: { find: Find }) {
         <div className="min-w-0">
           <div className="text-base text-ink-1">{findName(find)}を手に入れた！</div>
           <div className="flex items-center gap-2 text-xs text-ink-3">
-            <Stars count={findRarity(find)} />
+            <Stars count={findRarity(find)} rank={findRank(find)} />
             {find.kind === "resource" && <span className="tabular-nums">+{formatAmount(find.amount)}</span>}
           </div>
         </div>
@@ -1005,7 +1141,7 @@ function LatestFind({ find }: { find: Find }) {
       className="flex items-center justify-center gap-2 py-2"
     >
       <OreIcon color={findColor(find)} specimen={find.kind === "specimen"} className="h-6 w-6" />
-      <Stars count={findRarity(find)} />
+      <Stars count={findRarity(find)} rank={findRank(find)} />
       <span className="tabular-nums text-xl text-ink-1">
         +{find.kind === "resource" ? formatAmount(find.amount) : 1}
       </span>
@@ -1242,9 +1378,10 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.2, ease: "easeOut" }}
-        className="mt-1.5 flex h-7 min-w-0 items-center gap-1.5 whitespace-nowrap pl-7 text-ink-3"
+        className="relative mt-1.5 flex h-7 min-w-0 items-center gap-1.5 whitespace-nowrap pl-7 text-ink-3"
         aria-live="polite"
       >
+        <RarityFx rank={findRank(find)} missed />
         <span className="shrink-0 tabular-nums text-base">+0</span>
         <span className="shrink-0 text-xs">逃した…</span>
         <span className="shrink-0 opacity-50">
@@ -1267,6 +1404,8 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
   // 逆転は跳ね上がるまで普通の段として見せる
   const tier = find.kind === "resource" ? (revealed ? find.tier : "small") : null;
   const hit = revealed ? slotHit(dig) : null;
+  // レア度（鉱石の種類で決まる。数の段とは別の軸）。逆転の前から見せてよい
+  const rank = findRank(find);
   // 中当たり（1,000〜9,999）：大当たりほど派手にせず、数がポンと跳ねてかけらが少し散る
   const mid = tier === "mid";
   const style = hit ? HIT_STYLE[hit] : null;
@@ -1274,7 +1413,8 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
     ? style.number
     : tier === "mid"
       ? "text-lg text-ink-1"
-      : "text-sm text-ink-2";
+      : // 普通（3桁）の数は控えめにして、レア度（色・格・星）を主役にする
+        "text-xs text-ink-3";
   // 拡大は石板の幅に収まる倍率まで（6桁の数・「〇〇を手に入れた！」でもはみ出さない）
   const cap = fit?.cap ?? 1;
   const hitScale = hit ? Math.min(HIT_SCALE[hit], cap) : 1;
@@ -1328,16 +1468,25 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
       initial={{ opacity: 0 }}
       animate={hit ? { opacity: 1, x: [0, -5, 5, -4, 4, -2, 0] } : { opacity: 1 }}
       transition={{ duration: hit ? 0.55 : 0.2, ease: "easeOut" }}
-      className="relative mt-1.5 flex h-7 min-w-0 items-center gap-1.5 whitespace-nowrap pl-7"
+      className="relative isolate mt-1.5 flex h-7 min-w-0 items-center gap-1.5 whitespace-nowrap pl-7"
       aria-live="polite"
     >
+      <RarityFx rank={rank} />
       {style && <Burst color={findColor(find)} count={style.burst} reach={style.reach} />}
       {mid && <Burst color={findColor(find)} count={6} reach={34} />}
-      <OreIcon
-        color={findColor(find)}
-        specimen={find.kind === "specimen"}
-        className={`shrink-0 ${hit ? "h-6 w-6" : tier === "mid" ? "h-5 w-5" : "h-4 w-4"}`}
-      />
+      <motion.span
+        className="shrink-0"
+        initial={{ scale: 0.4 }}
+        animate={{ scale: [0.4, rank >= 3 ? 1.35 : 1.1, 1] }}
+        transition={{ duration: 0.35, ease: "easeOut" }}
+        style={rank >= 3 ? { filter: `drop-shadow(0 0 ${rank >= 4 ? 6 : 4}px ${rarityLook(rank).color})` } : undefined}
+      >
+        <OreIcon
+          color={findColor(find)}
+          specimen={find.kind === "specimen"}
+          className={`${hit || rank >= 4 ? "h-6 w-6" : tier === "mid" || rank >= 3 ? "h-5 w-5" : "h-4 w-4"}`}
+        />
+      </motion.span>
       {style && (
         <motion.span
           initial={{ opacity: 0, scale: 2.4, rotate: -14 }}
@@ -1367,17 +1516,20 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
           <span data-shrink className="min-w-0 truncate text-sm text-ink-1">
             {findName(find)}を手に入れた！
           </span>
-          <Stars count={findRarity(find)} optional={hit !== null} folded={foldStars} />
+          <Stars count={findRarity(find)} rank={rank} pop optional={hit !== null} folded={foldStars} />
         </>
       ) : (
         <>
           {/* 2個目以降の大当たり以上は名前を省き（アイコンの色・星・札で分かる）、6桁の数に幅を回す */}
           {!hit && (
-            <span data-shrink className="min-w-0 truncate text-xs text-ink-3">
+            <span
+              data-shrink
+              className={`min-w-0 truncate ${rank >= 3 ? "text-sm text-ink-1" : "text-xs text-ink-2"}`}
+            >
               {findName(find)}
             </span>
           )}
-          <Stars count={findRarity(find)} optional={hit !== null} folded={foldStars} />
+          <Stars count={findRarity(find)} rank={rank} pop optional={hit !== null} folded={foldStars} />
         </>
       )}
       {number}
