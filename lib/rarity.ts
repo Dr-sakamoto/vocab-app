@@ -20,6 +20,10 @@ export interface RarityLook {
   label: string;
   /** 星・帯・光の柱の色 */
   color: string;
+  /** 格の札の地の色（石板の灰色の上で読めるよう、color より濃く塗る） */
+  chip: string;
+  /** 格の札の文字の色 */
+  chipInk: string;
   /** 光の柱を立てるか（★3 以上） */
   pillar: boolean;
   /** 石板の縁を光らせ、帯に光を走らせるか（★4 以上） */
@@ -29,11 +33,11 @@ export interface RarityLook {
 }
 
 export const RARITY_LOOKS: Record<RarityRank, RarityLook> = {
-  1: { label: "N", color: "#9aa1a9", pillar: false, shine: false, rainbow: false },
-  2: { label: "R", color: "#46b37a", pillar: false, shine: false, rainbow: false },
-  3: { label: "SR", color: "#3d8bfd", pillar: true, shine: false, rainbow: false },
-  4: { label: "SSR", color: "#b06cff", pillar: true, shine: true, rainbow: false },
-  5: { label: "UR", color: "#f5bd2c", pillar: true, shine: true, rainbow: true },
+  1: { label: "N", color: "#9aa1a9", chip: "#5c636b", chipInk: "#ffffff", pillar: false, shine: false, rainbow: false },
+  2: { label: "R", color: "#46b37a", chip: "#1f8a52", chipInk: "#ffffff", pillar: false, shine: false, rainbow: false },
+  3: { label: "SR", color: "#3d8bfd", chip: "#1d5fd6", chipInk: "#ffffff", pillar: true, shine: false, rainbow: false },
+  4: { label: "SSR", color: "#b06cff", chip: "#7a2fd6", chipInk: "#ffffff", pillar: true, shine: true, rainbow: false },
+  5: { label: "UR", color: "#f5bd2c", chip: "#f5bd2c", chipInk: "#12141a", pillar: true, shine: true, rainbow: true },
 };
 
 /** 標本鉱物を見せるときの最低の格（図鑑の収集物は資源鉱石より格上に見せる） */
