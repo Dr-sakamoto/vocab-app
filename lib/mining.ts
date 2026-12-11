@@ -100,13 +100,14 @@ export interface PayoutTier {
  * 中（〜9,999）と大当たり（100,000〜）の間（5桁）を空けて、当たったときの差を桁で見せる
  * （予測と結果のずれを大きくする）。
  * 大当たり以上は合わせて 6% 弱（20問に1回くらい）に絞り、出るたびに特別にする。
+ * 特大は 500,000 ちょうど（500,001〜999,998 は出さない。数字が膨らみすぎないよう、上は MAX だけ）。
  * 999,999 ちょうどは MAX として別枠にする。
  */
 export const PAYOUT_TIERS: PayoutTier[] = [
   { id: "small", label: "", chance: 0.74, min: 10, max: 999 },
   { id: "mid", label: "", chance: 0.2, min: 1_000, max: 9_999 },
   { id: "big", label: "大当たり", chance: 0.045, min: 100_000, max: 499_999 },
-  { id: "huge", label: "特大", chance: 0.012, min: 500_000, max: 999_998 },
+  { id: "huge", label: "特大", chance: 0.012, min: 500_000, max: 500_000 },
   { id: "max", label: "MAX", chance: 0.003, min: AMOUNT_MAX, max: AMOUNT_MAX },
 ];
 
@@ -131,6 +132,7 @@ export function expectedPayout(tiers: PayoutTier[] = PAYOUT_TIERS): number {
  * 1振りの期待値の新旧の比（expectedPayout(PAYOUT_TIERS) / expectedPayout(LEGACY_PAYOUT_TIERS)
  * ≒ 26,973 / 122.8 ≒ 219.7）を丸めた倍率。経済の費用・産出・下限の上げ幅と、
  * 既存の在庫の移行（normalizeMiningState）に同じ倍率を掛けて、学習量に対する進み方を保つ。
+ * （特大を 500,000 ちょうどに絞ったあとの比は ≒ 195。費用は据え置いたので進みは1割強遅い）
  */
 export const AMOUNT_SCALE = 220;
 
