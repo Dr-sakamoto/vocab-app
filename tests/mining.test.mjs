@@ -542,3 +542,11 @@ test("移行：増産所の段と下限の対応（段 × 上げ幅）は移行�
     assert.equal(migrated.amountFloor, Math.min(REFINERY_FLOOR_MAX, refinery * REFINERY_FLOOR_STEP));
   }
 });
+
+test("4択の正解で標本を掘れるかは深さだけで決まり、おおむね半分", async () => {
+  const { choiceDigsSpecimen, CHOICE_SPECIMEN_CHANCE } = await import("../lib/mining.js");
+  assert.equal(choiceDigsSpecimen(12345, 7), choiceDigsSpecimen(12345, 7));
+  let hits = 0;
+  for (let d = 0; d < 2000; d++) if (choiceDigsSpecimen(12345, d)) hits++;
+  assert.ok(Math.abs(hits / 2000 - CHOICE_SPECIMEN_CHANCE) < 0.05);
+});

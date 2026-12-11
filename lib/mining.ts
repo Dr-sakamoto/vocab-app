@@ -285,6 +285,17 @@ export const SPECIMENS: Specimen[] = [
 export const SPECIMEN_RATE = 0.06;
 
 /**
+ * 4択の正解で標本のブロックを掘れる確率。記述式は必ず掘れるので、4択はやや薄くする。
+ * 掘れるかは深さだけで決まる（答え直しても変わらない）。
+ */
+export const CHOICE_SPECIMEN_CHANCE = 0.5;
+
+/** 4択の正解で、そのブロックの標本を掘れるか */
+export function choiceDigsSpecimen(seed: number, depth: number): boolean {
+  return hash01(seed, depth, 29) < CHOICE_SPECIMEN_CHANCE;
+}
+
+/**
  * 天井。標本鉱物を手に入れないまま、この振り数に届いたブロックは標本が確定する。
  * 届いたブロックを外しても（不正解）数え直さず、手に入れるまで確定が続く。
  */
