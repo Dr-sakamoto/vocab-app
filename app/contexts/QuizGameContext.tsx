@@ -141,6 +141,7 @@ import {
   OmenStep,
   peekAt,
   digAt,
+  choiceDigsSpecimen,
   gainHeat,
   inFever,
   HEAT_MAX,
@@ -1445,17 +1446,22 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       const revenge = entry.revenge === true;
       const wordKey = entry.item.id;
       if (entry.outcome.correct && entry.byChoice) {
-        // 4択の正解は報酬を控えめにする（CLAUDE.md「4択モード」）。苦手・取り返せの
-        // 上乗せも熱ゲージも付けず、「取り返せ」も外さない（記述式で取り返す）。
-        // 標本のブロックは掘れずに逃す（図鑑は記述式でだけ埋まる）
+        // 4択の正解も掘れる（標本・熱ゲージ・連続正解も付く）。ただし苦手・取り返せの
+        // 上乗せは付けず、「取り返せ」も外さない（記述式で取り返す）。
+        // 図鑑の岩盤は定着語数で割れるので、4択で標本が出ても完成度は記述式の定着に縛られたまま
+        // 標本のブロックは半分だけ掘れ、残りは「逃した…」（記述式より少し薄くする）
         const preview = peekAt(current, depth, retainedAll, false, false, bonus);
-        if (preview.kind === "specimen") {
+        if (preview.kind === "specimen" && !choiceDigsSpecimen(current.seed, depth)) {
           results.push({ slot, find: preview, missed: true, retained });
           return;
         }
         const dug = digAt(current, depth, retainedAll, false, false, bonus);
-        updateMining(dug.state);
-        // 逆転の演出も記述式だけに付ける
+        const heated = pachinkoRef.current.fever
+          ? gainHeat(dug.state, depth, dug.find)
+          : { state: dug.state, feverEvent: null };
+        if (heated.feverEvent) announceFever(heated.feverEvent);
+        updateMining(heated.state);
+        // 逆転の演出は記述式だけに付ける
         const find =
           dug.find.kind === "resource" ? { ...dug.find, fakeAmount: undefined } : dug.find;
         results.push({ slot, find, missed: false, retained });
