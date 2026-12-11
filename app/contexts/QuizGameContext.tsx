@@ -46,6 +46,7 @@ import {
 import { pickReaskIndices } from "@/lib/reask";
 import { composeSet } from "@/lib/setComposer";
 import { evaluateUnlockGate } from "@/lib/unlockGate";
+import { PoolMap, buildPoolMap } from "@/lib/poolMap";
 import {
   LapState,
   createLapState,
@@ -286,6 +287,8 @@ export interface ProgressProps {
   exam: (ExamPlan & { examDate: string }) | null;
   /** 直近8週の学習カレンダー（月曜始まり、古い週が先頭） */
   calendar: CalendarDay[][];
+  /** 収録語全体を解放の段階ごとの地層に分けた図（今どこまで解放したか） */
+  poolMap: PoolMap;
   /** 鉱物図鑑と資源の在庫 */
   mine: {
     specimens: { specimen: Specimen; count: number; unlocked: boolean }[];
@@ -1603,6 +1606,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       totalWords: VOCAB_ITEMS.length,
       dailyGains,
       calendar: getActivityCalendar(dailyProgress, todayKey, 8),
+      poolMap: buildPoolMap(DIFFICULTY_ORDERED_INDICES, unlockedPoolSize, stats),
       mine: {
         specimens: SPECIMENS.map((specimen) => ({
           specimen,
@@ -1633,7 +1637,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           }
         : null,
     };
-  }, [allIndices, stats, dailyProgress, examDate, mining]);
+  }, [allIndices, stats, dailyProgress, examDate, mining, unlockedPoolSize]);
   /**
    * 週次目標の進み具合。プレイ日の記録（playedDates）を足す前の分は、
    * 連続日数と日次の定着記録（セットを解き終えた日）から埋める。
