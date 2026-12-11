@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   isCanaryEnabled,
@@ -389,7 +389,7 @@ function FeverBanner({ notice }: { notice: MineView["feverNotice"] }) {
  * 石板の列の上の帯（出題欄の上の余白）に並べる札。細い坑道には収まらない
  * 進み具合（天井まで・熱ゲージ／確変）と確変の一言をここに出す。押すものは無い。
  */
-function MineHud({ mine }: { mine: MineView }) {
+function MineHud({ mine, end }: { mine: MineView; end?: ReactNode }) {
   return (
     <div
       className="pointer-events-none absolute left-3 top-1.5 flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-3"
@@ -425,6 +425,8 @@ function MineHud({ mine }: { mine: MineView }) {
         </span>
       )}
       <FeverBanner notice={mine.feverNotice} />
+      {/* 右端に寄せる札（学習の進み具合など。呼び出し側が渡す） */}
+      {end && <div className="ml-auto min-w-0">{end}</div>}
     </div>
   );
 }
@@ -707,7 +709,7 @@ function useOmenStage(steps: OmenStep[], key: number): number {
  *
  * 親（石板の列を包む枠）は position: relative にしておくこと。
  */
-export function MineColumn({ mine }: { mine: MineView }) {
+export function MineColumn({ mine, hudEnd }: { mine: MineView; hudEnd?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [layout, setLayout] = useState<ColumnLayout | null>(null);
 
@@ -776,7 +778,7 @@ export function MineColumn({ mine }: { mine: MineView }) {
   return (
     <>
       {/* 石板の列の上（地上の帯）に、坑道の進み具合の札を並べる */}
-      <MineHud mine={mine} />
+      <MineHud mine={mine} end={hudEnd} />
     <div
       ref={ref}
       className="mine-surface absolute inset-y-0 right-0 overflow-hidden"
