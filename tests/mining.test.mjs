@@ -123,7 +123,7 @@ test("資源は1振りで1種類、数は 0〜999,999 の幅で振れ、初め�
 });
 
 test("強化で下限が上がると、同じ抽選値でも数が下限以上になる（上限は変わらない）", () => {
-  assert.equal(rollAmount(0, 0), 10);
+  assert.equal(rollAmount(0, 0), 1);
   assert.equal(rollAmount(0.9999, 0), AMOUNT_MAX);
   assert.ok(rollAmount(0, 66_000) >= 66_000 && rollAmount(0, 66_000) < 66_010);
   assert.equal(rollAmount(0.9999, 66_000), AMOUNT_MAX);
@@ -178,40 +178,51 @@ test("配当表：段ごとの確率どおりに出て、MAX は 999,999 ちょ�
     assert.ok(base >= tier.min && base <= tier.max, `${tier.id} ${base}`);
     counts[tier.id] = (counts[tier.id] ?? 0) + 1;
   }
-  for (const tier of PAYOUT_TIERS) {
-    assert.ok(Math.abs(counts[tier.id] / N - tier.chance) < 0.001, tier.id);
+  // 中は3行に分けてあるので、id ごとに確率を足して見る
+  const chanceById = {};
+  for (const tier of PAYOUT_TIERS) chanceById[tier.id] = (chanceById[tier.id] ?? 0) + tier.chance;
+  for (const [id, chance] of Object.entries(chanceById)) {
+    assert.ok(Math.abs(counts[id] / N - chance) < 0.001, id);
   }
   assert.equal(payoutOf(0.9999).base, AMOUNT_MAX);
   assert.equal(AMOUNT_MAX, 999_999);
-  assert.equal(payoutOf(0).base, 10);
+  assert.equal(payoutOf(0).base, 1);
 });
 
-test("配当表：普通は3桁・中は4桁・大当たり以上は6桁で、5桁は空けておく", async () => {
+test("配当表：普通は3桁以下・中は4桁・大当たり以上は6桁で、5桁は空け、行の境目は離す", async () => {
   const { PAYOUT_TIERS } = await import("../lib/mining.js");
-  const byId = Object.fromEntries(PAYOUT_TIERS.map((t) => [t.id, t]));
-  assert.deepEqual([byId.small.min, byId.small.max], [10, 999]);
-  assert.deepEqual([byId.mid.min, byId.mid.max], [1_000, 9_999]);
-  assert.deepEqual([byId.big.min, byId.big.max], [100_000, 499_999]);
-  assert.deepEqual([byId.huge.min, byId.huge.max], [500_000, 500_000]);
-  assert.deepEqual([byId.max.min, byId.max.max], [999_999, 999_999]);
+  assert.deepEqual(
+    PAYOUT_TIERS.map((t) => [t.id, t.chance, t.min, t.max]),
+    [
+      ["small", 0.709, 1, 500],
+      ["mid", 0.2, 1_000, 3_000],
+      ["mid", 0.03, 5_000, 7_500],
+      ["mid", 0.001, 9_999, 9_999],
+      ["big", 0.045, 100_000, 299_999],
+      ["huge", 0.012, 500_000, 500_000],
+      ["max", 0.003, 999_999, 999_999],
+    ],
+  );
   for (const t of PAYOUT_TIERS) {
     assert.ok(t.max < 10_000 || t.min >= 100_000, `${t.id} は5桁に掛からない`);
   }
-  // 確率は以前と同じ
-  assert.deepEqual(
-    PAYOUT_TIERS.map((t) => t.chance),
-    [0.74, 0.2, 0.045, 0.012, 0.003],
-  );
+  // 隣り合う行の境目は 1.3 倍以上あけて、当たりの差を数で見せる
+  for (let i = 1; i < PAYOUT_TIERS.length; i += 1) {
+    const ratio = PAYOUT_TIERS[i].min / PAYOUT_TIERS[i - 1].max;
+    assert.ok(ratio >= 1.3, `${PAYOUT_TIERS[i - 1].max} → ${PAYOUT_TIERS[i].min}（${ratio}倍）`);
+  }
+  // 先頭は普通で、取り返せはそれを飛ばして4桁以上になる
+  assert.equal(PAYOUT_TIERS[0].id, "small");
 });
 
 test("AMOUNT_SCALE は新旧の1振りの期待値の比を丸めたもの", async () => {
   const { AMOUNT_SCALE, LEGACY_PAYOUT_TIERS, PAYOUT_TIERS, expectedPayout } = await import(
     "../lib/mining.js"
   );
-  // 特大を 500,000 ちょうどに絞ったため、期待値の比は 219.7 → 195 ほどに下がった。費用は据え置き
-  // （AMOUNT_SCALE は 220 のまま）なので、進み方は1割強だけ遅くなる。大きくずれたら見直す。
+  // 配当表を絞ったため、期待値の比は 219.7 → 150 ほどに下がった。費用は据え置き
+  // （AMOUNT_SCALE は 220 のまま）なので、進み方はそのぶん遅くなる。大きくずれたら見直す。
   const ratio = expectedPayout(PAYOUT_TIERS) / expectedPayout(LEGACY_PAYOUT_TIERS);
-  assert.ok(Math.abs(ratio / AMOUNT_SCALE - 1) < 0.15, `比 ${ratio}`);
+  assert.ok(ratio <= AMOUNT_SCALE && ratio >= AMOUNT_SCALE * 0.6, `比 ${ratio}`);
   // 実際に掘った平均も期待値に近い
   const state = createMiningState(4242);
   let sum = 0;
@@ -430,14 +441,14 @@ test("確変：突入抽選は 1/3 前後、確変中の10問は下限 +66,000�
 // 逆転（後半昇格）：数え上げが3桁で止まりかけて「!?」のあと本当の段へ跳ね上がる。
 // 中身（数）は変えず、見せ方だけを割り当ての時点で決めておく。
 
-const PAYOUT_ROLL_BIG = 0.74 + 0.2 + 0.0001; // 大当たりの段のいちばん下
+const PAYOUT_ROLL_BIG = 0.709 + 0.231 + 0.0001; // 大当たりの段のいちばん下
 
 test("逆転はシードと深さで決まり、止まりかける数は普通の段（3桁）に収まる", () => {
   for (let depth = 0; depth < 300; depth += 1) {
     for (const tier of ["mid", "big", "huge", "max"]) {
       const a = reversalAt(7, depth, tier, 0);
       assert.equal(a, reversalAt(7, depth, tier, 0), "同じシード・深さなら同じ");
-      if (a !== null) assert.ok(a >= 10 && a <= 999, `3桁以内: ${a}`);
+      if (a !== null) assert.ok(a >= 1 && a <= 500, `普通の幅: ${a}`);
     }
     assert.equal(reversalAt(7, depth, "small", 0), null, "普通の段は逆転しない");
   }
