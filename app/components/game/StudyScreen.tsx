@@ -6,10 +6,10 @@ import InlineResult, { RetentionSummary } from "../InlineResult";
 import ModeTabs, { LockedModes, StudyMode } from "../ModeTabs";
 import QuizSheet, { QuizSheetProps } from "./QuizSheet";
 import WeeklyGoalBadge from "../WeeklyGoalBadge";
+import LearningBadge from "./LearningBadge";
 import { MinePanel, MineAudio, MineColumn, MineView, MineWorld, MINE_COLUMN_PX, layerVars } from "./Mine";
 import { PlayEvaluation, PoolTier } from "@/lib/types";
 import { WeeklyGoalStatus } from "@/lib/weeklyGoal";
-import { schemeColor } from "@/lib/schemeColor";
 import type { AnswerStyle } from "@/lib/answerStyle";
 
 export interface StudyScreenProps {
@@ -241,20 +241,6 @@ export default function StudyScreen({
               <DailyGoalDots done={status.todaySets} goal={status.dailyGoal} />
               <WeeklyGoalBadge status={status.weeklyGoal} />
             </div>
-            <div
-              /* 狭い画面では出さない（数字の札と並ぶと2行目に折れ、回答中に空いた行として残る） */
-              className={`flex items-center gap-3 whitespace-nowrap rounded-md bg-surface-1 px-2 py-1 max-sm:hidden ${chromeClass}`}
-              aria-hidden={focused}
-            >
-              {/* 到達段階だけは色で示す。順序尺度なので明度が単調に上がる
-                  連続スケールにしてある（lib/poolTier.ts）。 */}
-              <span className="tabular-nums" style={{ color: schemeColor(status.tier) }}>
-                {status.tier.label}
-              </span>
-              <span className="tabular-nums">
-                {status.unlockedWordCount} / {status.totalWords} 語
-              </span>
-            </div>
           </div>
 
           <div
@@ -321,7 +307,18 @@ export default function StudyScreen({
                   data-fever={mine.fever ? "" : undefined}
                 >
                   <QuizSheet {...sheet} />
-                  <MineColumn mine={mine} />
+                  <MineColumn
+                    mine={mine}
+                    hudEnd={
+                      <LearningBadge
+                        retained={result.retention.retained}
+                        levelCounts={result.retention.levelCounts}
+                        poolSize={result.retention.poolSize}
+                        totalWords={result.retention.totalWords}
+                        tier={status.tier}
+                      />
+                    }
+                  />
 
                   {/* 全問打ち終えたのに採点が返っていないときだけ出る。
                       押すものが無いので割り込みにはならない（待ちの説明）。 */}
