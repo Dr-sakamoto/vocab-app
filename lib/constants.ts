@@ -96,19 +96,6 @@ export const SOUND = {
   MAX_VOLUME: 1,
 } as const;
 
-export const FLASH = {
-  DEFAULT_SPEED_SEC: 1.0,
-  MIN_SPEED_SEC: 0.8,
-  MAX_SPEED_SEC: 2.0,
-  /**
-   * 苦手フラッシュ：wrong数がこの値以上で、かつまだ定着し直していない語を
-   * 出題範囲に含める（スライダーで調節）。定着の判定は hasRecoveredFromMistakes。
-   */
-  MISTAKE_THRESHOLD_MIN: 1,
-  MISTAKE_THRESHOLD_MAX: 5,
-  MISTAKE_THRESHOLD_DEFAULT: 2,
-} as const;
-
 export const XP = {
   BASE_PER_CORRECT: 20,
   WEAKNESS_PER_WRONG: 30,
@@ -124,8 +111,6 @@ export const STORAGE_KEYS = {
   SOUND_VOLUME: "vocab-sound-volume",
   PRONUNCIATION_ENABLED: "vocab-pronunciation-enabled",
   PRONUNCIATION_VOLUME: "vocab-pronunciation-volume",
-  FLASH_SPEED: "vocab-flash-speed",
-  MISTAKE_THRESHOLD: "vocab-mistake-threshold",
   FLASH_PROGRESS: "vocab-flash-progress",
   SYNC_BASE: "vocab-sync-base",
   DAILY_PROGRESS: "vocab-daily-progress",

@@ -7,9 +7,9 @@ import { SessionAnswer, WordStat } from "./types";
  *
  * 1回の正解はまぐれと区別できない。この 2 という値は新しく決めたものではなく、
  * すでに出題側で使われている閾値をそのまま借りている：
- * getQuestionWeight は `wrong === 0 && correct >= 2` で出現を 0.45 まで落とし、
- * getFlashWeight も同じ条件で 0.3 に落とす。つまり出題ロジックは以前から
- * 「正解2回で定着」とみなして振る舞っており、リングはそれを可視化するだけ。
+ * getQuestionWeight は `wrong === 0 && correct >= 2` で出現を 0.45 まで落とす。
+ * つまり出題ロジックは以前から「正解2回で定着」とみなして振る舞っており、
+ * リングはそれを可視化するだけ。
  */
 const RETAINED_MIN_CORRECT = 2;
 
@@ -36,8 +36,8 @@ export function isKnownOnFirstSight(stat: WordStat | undefined): boolean {
  *   1. 正解を RETAINED_MIN_CORRECT 回以上積んでいる（まぐれ除け）
  *   2. 誤答に対して正解が十分多い（hasRecoveredFromMistakes、誤答1回につき正解2回）
  *
- * 2 を独自に定義せず苦手フラッシュの卒業ラインを共有しているので、
- * 「苦手フラッシュを卒業した語」と「リングで定着に数える語」がズレない。
+ * 2 は苦手の卒業ライン（hasRecoveredFromMistakes）をそのまま使うので、
+ * 「まだ苦手な語」と「リングで定着に数える語」がズレない。
  */
 export function isRetained(stat: WordStat | undefined): boolean {
   if (isKnownOnFirstSight(stat)) return true;

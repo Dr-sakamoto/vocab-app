@@ -23,14 +23,12 @@ test("回答欄から離れたら隠した操作群が戻る（区切りの無�
   assert.match(studyScreen, /closest\("\[data-quiz-viewport\]"\)/);
 });
 
-test("集中中はモード切替と右側の操作群を隠す（レイアウトは動かさない）", () => {
+test("集中中は操作群を隠す（レイアウトは動かさない）", () => {
   assert.match(studyScreen, /focused \? "pointer-events-none invisible opacity-0"/);
   const header = studyScreen.slice(
     studyScreen.indexOf("<header"),
     studyScreen.indexOf("</header>"),
   );
-  const tabsAt = header.indexOf("<ModeTabs");
   const settingsAt = header.indexOf("設定を開く");
-  assert.ok(header.lastIndexOf("chromeClass", tabsAt) !== -1, "ModeTabs が隠れない");
-  assert.ok(header.lastIndexOf("chromeClass", settingsAt) > tabsAt, "設定ボタンが隠れない");
+  assert.ok(header.lastIndexOf("chromeClass", settingsAt) !== -1, "設定ボタンが隠れない");
 });
