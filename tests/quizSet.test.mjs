@@ -142,3 +142,32 @@ test("想起に時間がかかった正解は連続正解を伸ばさない", ()
   assert.equal(next[1].correctStreak, 2, "迷った語は据え置き");
   assert.equal(next[1].correct, 3);
 });
+
+// ── 小テスト（lib/miniTest.ts）の区切りの石板と、ループの出し直し ───────────
+const flavor = () => ({
+  poolIndex: -1,
+  item: { id: "flavor:1", target: "", partOfSpeech: "", answers: [] },
+  input: "",
+  committed: true,
+  outcome: null,
+  flavor: { title: "第1セット クリア", note: "確認テスト" },
+});
+
+test("フレーバーテキストの石板は集計にも統計にも数えない", () => {
+  const entries = [entry({ poolIndex: 0, id: "a", committed: true, correct: true }), flavor()];
+  const summary = summarizeSet(entries, []);
+  assert.equal(summary.answers.length, 1);
+  assert.equal(summary.score, 1);
+  const next = applySetToStats(entries, [undefined]);
+  assert.equal(next.length, 1);
+  assert.equal(next[0].correct, 1);
+});
+
+test("小テストのループで出し直した設問は統計に数えない（最初の回答だけを数える）", () => {
+  const first = entry({ poolIndex: 0, id: "a", committed: true, correct: false });
+  const again = { ...entry({ poolIndex: 0, id: "a", committed: true, correct: true }), retry: true };
+  const next = applySetToStats([first, again], [undefined]);
+  assert.equal(next[0].correct, 0);
+  assert.equal(next[0].wrong, 1);
+  assert.equal(summarizeSet([first, again], []).answers.length, 1);
+});

@@ -199,3 +199,12 @@ test("縦が詰まった画面でも、回答中の欄は表示枠の下に隠�
   assert.match(row, /closest<HTMLElement>\("\[data-quiz-viewport\]"\)/);
   assert.match(row, /keepInView\(e\.currentTarget\);/);
 });
+
+test("小テストのフレーバーテキストの石板は、答え合わせ済みとして窓の送りを止めない", () => {
+  const flavor = { ...entry({ committed: true }), flavor: { title: "確認テスト", note: "" } };
+  // 上がフレーバー・下2問を確定済みなら進める
+  assert.equal(
+    canAdvanceWindow([flavor, entry({ committed: true }), entry({ committed: true }), entry()], 0),
+    true,
+  );
+});
