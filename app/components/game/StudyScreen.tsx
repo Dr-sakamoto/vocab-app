@@ -65,6 +65,29 @@ export interface StudyScreenProps {
   onOpenSettings: () => void;
   /** 施設・経済がオフのときは集落への入口を隠す */
   economyEnabled: boolean;
+  /**
+   * 集落の入口に点を付ける合図（lib/villageGoal.ts）。建てられる物があるか（buildable）と、
+   * ドリルの回収分が上限までたまる時刻（drillsFullAt。過ぎたら点を付ける）
+   */
+  villageNews: { buildable: boolean; drillsFullAt: number | null };
+}
+
+/**
+ * 時刻 at を過ぎたら true になる。at までタイマーを1本だけ置く（毎分の見回りはしない）。
+ * 過ぎた at を覚えておき、at が変われば（回収して数え直した）また false に戻る
+ */
+function usePassed(at: number | null): boolean {
+  const [firedFor, setFiredFor] = useState<number | null>(null);
+  useEffect(() => {
+    if (at === null) return;
+    // setTimeout の上限（約24.8日）で丸める。早く起きたら何もしない（at が変われば作り直される）
+    const wait = Math.max(0, Math.min(at - Date.now(), 2 ** 31 - 1));
+    const id = setTimeout(() => {
+      if (Date.now() >= at) setFiredFor(at);
+    }, wait);
+    return () => clearTimeout(id);
+  }, [at]);
+  return at !== null && firedFor === at;
 }
 
 /**
@@ -93,7 +116,10 @@ export default function StudyScreen({
   result,
   onOpenSettings,
   economyEnabled,
+  villageNews,
 }: StudyScreenProps) {
+  const drillsFull = usePassed(villageNews.drillsFullAt);
+  const villageDot = villageNews.buildable || drillsFull;
   /**
    * 1問目を確定してから、回答欄に入力しているあいだは、押せるもの（モード切替・集落・進捗・設定）と
    * 出題に関係しない数字（段階・語数）を隠す。視界に押せるものがあると
@@ -152,9 +178,16 @@ export default function StudyScreen({
                 {economyEnabled && (
                 <Link
                   href="/village"
-                  aria-label="集落を開く"
-                  className="flex h-7 w-7 items-center justify-center rounded-md text-ink-3 transition hover:bg-surface-1 hover:text-ink-2"
+                  aria-label={villageDot ? "集落を開く（建てられる物・回収できる鉱石がある）" : "集落を開く"}
+                  className="relative flex h-7 w-7 items-center justify-center rounded-md text-ink-3 transition hover:bg-surface-1 hover:text-ink-2"
                 >
+                  {/* 建てられる物・回収できる鉱石があるときの点（押すものは増やさない） */}
+                  {villageDot && (
+                    <span
+                      aria-hidden
+                      className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-accent ring-2 ring-surface-1"
+                    />
+                  )}
                   <svg
                     viewBox="0 0 24 24"
                     className="h-4 w-4"

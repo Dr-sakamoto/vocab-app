@@ -194,6 +194,7 @@ import {
   upgradePickaxe,
   upgradeRefinery,
 } from "@/lib/mineEconomy";
+import { drillsFullAt, nextVillageGoal, villageHasNews } from "@/lib/villageGoal";
 
 /** 手元に残す採掘の記録の数。区切り無しで流れ続けるので直近ぶんだけ */
 const MINE_LOG_LIMIT = 60;
@@ -1783,22 +1784,26 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       omenSteps: pachinko.omen ? activeOmen.steps : NO_OMEN,
       omenKey: activeOmen.key,
       combo,
-      nextPickaxe: (() => {
-        const upcoming = nextPickaxe(state);
-        return upcoming
-          ? {
-              name: upcoming.name,
-              level: state.pickaxe + 1,
-              progress: costProgress(state.resources, upcoming.cost),
-            }
-          : null;
-      })(),
+      // 施設・経済がオフなら集落の話は出さない（入口も隠れている）
+      villageGoal: economy.enabled ? nextVillageGoal(state) : null,
       stratumName: STRATA[open - 1].name,
       nextStratum: next
         ? { name: next.name, retainedRequired: next.retainedRequired, retained: retainedAll }
         : null,
     };
-  }, [mining, swingCount, mineFinds, retainedAll, feverNotice, activeOmen, pachinko, combo]);
+  }, [mining, swingCount, mineFinds, retainedAll, feverNotice, activeOmen, pachinko, combo, economy.enabled]);
+
+  /**
+   * 集落の入口に付ける点（lib/villageGoal.ts）。建てられる物があるか（いまの値）と、
+   * ドリルの回収分が上限までたまる時刻（その時刻を過ぎたら点を付ける。StudyScreen が数える）
+   */
+  const villageNews = useMemo(
+    () =>
+      mining && economy.enabled
+        ? { buildable: villageHasNews(mining, retainedAll), drillsFullAt: drillsFullAt(mining) }
+        : { buildable: false, drillsFullAt: null },
+    [mining, economy.enabled, retainedAll],
+  );
   const setSize = entries.length || GAME.PLAY_LIMIT;
 
   /**
@@ -1922,6 +1927,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         },
         onOpenSettings,
         economyEnabled: economy.enabled,
+        villageNews,
       },
       settings: {
         isOpen: isSettingsOpen,
@@ -1997,6 +2003,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       pachinko,
       handlePachinkoChange,
       economy.enabled,
+      villageNews,
       handleEconomyChange,
       resultEvaluation,
       lastUnlockCount,
