@@ -62,6 +62,15 @@
   --mine-stone: #c4c6c2; /* 粘板岩（スレート）の灰色 */
   --mine-ink-3: #474c55; /* 石板の上の補助文字。--ink-3 では灰色に沈むので一段濃くする（5.0:1） */
   --mine-outline: #1d2027;
+
+  /* ── ステッカー（上のバーの札・ボタン・切替） ──
+     太い黒の縁取りと、ずらした影だけで貼り紙のように浮かせる。貼り紙なのでライト/ダークで色を変えない。
+     角丸はこの1つで決める。0 にすると、アプリ全体のドット絵の四角い角にそろう。 */
+  --sticker-ink: #111111;
+  --sticker-paper: #ffffff;
+  --sticker-yellow: #ffd23f;
+  --sticker-yellow-ink: #5c4700; /* 黄色の上の選ばれていない文字（4.5:1 以上） */
+  --sticker-radius: 10px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -370,6 +379,43 @@ a {
 }
 
 /* 進捗ゲージ */
+/* ── ステッカー ──────────────────────────────────────────────────────────
+   出題画面の上のバー（回答数・答え方の切替・操作ボタン）と、1日の最初のバナー。
+   色は --sticker-* トークンで決める（直書きしない）。 */
+.sticker {
+  background: var(--sticker-paper);
+  color: var(--sticker-ink);
+  border: 3px solid var(--sticker-ink);
+  border-radius: var(--sticker-radius);
+  box-shadow: 3px 3px 0 var(--sticker-ink);
+  font-weight: 700;
+}
+.sticker-btn {
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.sticker-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--sticker-ink);
+}
+/* 答え方の切替（記述｜4択）。黄色の台に、選ばれたほうだけ黒く沈める */
+.sticker-seg {
+  background: var(--sticker-yellow);
+  color: var(--sticker-yellow-ink);
+  border: 3px solid var(--sticker-ink);
+  border-radius: calc(var(--sticker-radius) + 4px);
+  box-shadow: 3px 3px 0 var(--sticker-ink);
+  padding: 2px;
+  font-weight: 700;
+}
+.sticker-seg > button {
+  border-radius: var(--sticker-radius);
+  color: var(--sticker-yellow-ink);
+}
+.sticker-seg > button[aria-pressed="true"] {
+  background: var(--sticker-ink);
+  color: var(--sticker-paper);
+}
+
 .gauge-track {
   background-color: var(--line);
 }

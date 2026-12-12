@@ -170,20 +170,20 @@ export default function StudyScreen({
               className={`flex min-h-0 items-center justify-between gap-2 ${focused ? "overflow-hidden" : ""}`}
             >
               <nav
-                className={`ml-auto flex shrink-0 items-center gap-1 rounded-md bg-surface-1 px-1 py-0.5 ${chromeClass}`}
+                className={`ml-auto flex shrink-0 items-center gap-2 ${chromeClass}`}
                 aria-hidden={focused}
               >
                 {economyEnabled && (
                 <Link
                   href="/village"
                   aria-label={villageDot ? "集落を開く（建てられる物・回収できる鉱石がある）" : "集落を開く"}
-                  className="relative flex h-7 w-7 items-center justify-center rounded-md text-ink-3 transition hover:bg-surface-1 hover:text-ink-2"
+                  className="sticker sticker-btn relative flex h-9 w-9 items-center justify-center"
                 >
                   {/* 建てられる物・回収できる鉱石があるときの点（押すものは増やさない） */}
                   {villageDot && (
                     <span
                       aria-hidden
-                      className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-accent ring-2 ring-surface-1"
+                      className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-white"
                     />
                   )}
                   <svg
@@ -205,7 +205,7 @@ export default function StudyScreen({
                 <Link
                   href="/progress"
                   aria-label="進捗を見る"
-                  className="flex h-7 w-7 items-center justify-center rounded-md text-ink-3 transition hover:bg-surface-1 hover:text-ink-2"
+                  className="sticker sticker-btn flex h-9 w-9 items-center justify-center"
                 >
                   <svg
                     viewBox="0 0 24 24"
@@ -226,7 +226,7 @@ export default function StudyScreen({
                   type="button"
                   onClick={onOpenSettings}
                   aria-label="設定を開く"
-                  className="flex h-7 w-7 items-center justify-center rounded-md text-ink-3 transition hover:bg-surface-1 hover:text-ink-2"
+                  className="sticker sticker-btn flex h-9 w-9 items-center justify-center"
                 >
                   <svg
                     viewBox="0 0 24 24"
@@ -249,20 +249,20 @@ export default function StudyScreen({
               2行目へ送る。操作ボタンを上の行へ移したので、スマホの幅でもふつうは1行に収まる。
               1行に収まっていれば、回答中に右のまとまりを隠しても空いた行が残らない */}
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-ink-3">
-            <div className="flex items-center gap-3 whitespace-nowrap rounded-md bg-surface-1 px-2 py-1">
+            <div className="flex items-center gap-3 whitespace-nowrap">
               {/* 出題中に正解数を出すと、そこで正誤が漏れて小テストにならない。
                   集中中に残す数字はこれだけなので、一段大きく濃くする */}
-              <span className="tabular-nums text-sm text-ink-2">
+              <span className="sticker tabular-nums px-3 py-0.5 text-base">
                 {phase === "result" ? (
                   <>
-                    <span className="text-ink-1">{status.score}</span>
+                    <span>{status.score}</span>
                     {" / "}
                     {status.setSize} 正解
                   </>
                 ) : (
                   /* 区切り無しで流れ続けるので、分母（10問）は出さない */
                   <>
-                    <span className="text-ink-1">{status.answered}</span> 問
+                    <span>{status.answered}</span> 問
                   </>
                 )}
               </span>
@@ -382,7 +382,7 @@ function AnswerStyleToggle({
     <div
       role="group"
       aria-label="答え方"
-      className="flex items-center rounded-md bg-surface-1 p-0.5 text-[11px]"
+      className="sticker-seg flex items-center text-sm"
     >
       {options.map((option) => {
         const selected = value === option.id;
@@ -394,9 +394,7 @@ function AnswerStyleToggle({
             onClick={() => {
               if (!selected) onChange(option.id);
             }}
-            className={`rounded px-2 py-0.5 transition-colors ${
-              selected ? "bg-surface-2 text-ink-1" : "text-ink-3 hover:text-ink-2"
-            }`}
+            className="px-3 py-1 transition-colors"
           >
             {option.label}
           </button>
