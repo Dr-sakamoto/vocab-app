@@ -185,6 +185,7 @@ import {
   resumeDrills,
   upgradeDrill,
 } from "@/lib/drills";
+import type { DrillKind } from "@/lib/drills";
 import {
   FACILITIES,
   PICKAXES,
@@ -327,6 +328,8 @@ export interface VillageProps {
     slots: number;
     /** 枠ごとのLv（長さ10。0：未建設） */
     levels: number[];
+    /** 枠ごとに置いたドリルの種類（長さ10。空き枠は意味を持たない） */
+    kinds: DrillKind[];
     totalLevel: number;
     /** 次に進める段（1〜100）。最後なら null */
     nextStep: number | null;
@@ -344,7 +347,8 @@ export interface VillageProps {
     /** 時刻を渡すと、いま回収したときの中身を返す */
     report: (now: number) => DrillReport;
     onOpen: () => void;
-    onUpgrade: (slot: number) => void;
+    /** 1段進める。空いた枠では kind のドリルを置く */
+    onUpgrade: (slot: number, kind: DrillKind) => void;
     onCollect: () => void;
   };
   onUpgradePickaxe: () => void;
@@ -1617,6 +1621,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       drills: {
         slots: state.drillSlots,
         levels: state.drills,
+        kinds: state.drillKinds,
         totalLevel: drillTotalLevel(state),
         nextStep: nextDrillStep(state),
         retained: retainedAll,
@@ -1628,7 +1633,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         coal: state.resources.coal,
         report: (now) => drillReport(state, now),
         onOpen: () => spendMining(openDrillSlot),
-        onUpgrade: (slot) => spendMining((current) => upgradeDrill(current, slot, retainedAll, Date.now())),
+        onUpgrade: (slot, kind) =>
+          spendMining((current) => upgradeDrill(current, slot, retainedAll, Date.now(), kind)),
         onCollect: () => spendMining((current) => collectDrills(current, Date.now())),
       },
       onUpgradePickaxe: () => spendMining(upgradePickaxe),
