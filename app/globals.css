@@ -129,6 +129,16 @@
   --mine-cloud: #3a4566;
 }
 
+/* 集落の家の窓（app/(quiz)/village/page.tsx の House）。昼は暗いガラス、夕方・晩は灯りがつく */
+.village-window {
+  fill: #4a5563;
+}
+:root[data-time-of-day="evening"] .village-window,
+:root[data-time-of-day="night"] .village-window {
+  fill: #ffd36b;
+  filter: drop-shadow(0 0 2px #ffd36b);
+}
+
 @theme inline {
   --color-surface-0: var(--surface-0);
   --color-surface-1: var(--surface-1);

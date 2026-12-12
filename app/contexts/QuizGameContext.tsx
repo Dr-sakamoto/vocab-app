@@ -194,6 +194,7 @@ import {
   upgradePickaxe,
   upgradeRefinery,
 } from "@/lib/mineEconomy";
+import { houseCount } from "@/lib/villageGrowth";
 
 /** 手元に残す採掘の記録の数。区切り無しで流れ続けるので直近ぶんだけ */
 const MINE_LOG_LIMIT = 60;
@@ -374,6 +375,8 @@ export interface VillageProps {
     onUpgrade: (slot: number) => void;
     onCollect: () => void;
   };
+  /** 集落の奥に建っている家の数（lib/villageGrowth.ts。工業が進むほど増える。見た目だけ） */
+  houses: number;
   onUpgradePickaxe: () => void;
   onBuild: (id: FacilityId) => void;
   onUpgradeRefinery: () => void;
@@ -1728,6 +1731,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         onUpgrade: (slot) => spendMining((current) => upgradeDrill(current, slot, retainedAll, Date.now())),
         onCollect: () => spendMining((current) => collectDrills(current, Date.now())),
       },
+      houses: houseCount(state),
       onUpgradePickaxe: () => spendMining(upgradePickaxe),
       onBuild: (id) => spendMining((current) => buildFacility(current, id)),
       onUpgradeRefinery: () => spendMining(upgradeRefinery),
