@@ -189,6 +189,29 @@ const TREE_TILES: [number, number][] = [
   [4, 1],
 ];
 const PATH_ROW = 1;
+/**
+ * 家並みのマス。集落の地面の外側の、空いている野原（左奥・手前の左右）に交互に建っていく
+ * （lib/villageGrowth.ts の houseCount の数だけ）。奥の右側は施設の真後ろで隠れるので使わない
+ */
+const HOUSE_TILES: [number, number][] = [
+  [-1, 1],
+  [-1, 2],
+  [5, 1],
+  [1, 4],
+  [5, 2],
+  [2, 4],
+  [-1, 0],
+];
+/** 家の色（壁・屋根）。家ごとに順に使う */
+const HOUSE_COLORS: [string, string][] = [
+  ["#e8d9b5", "#b5523b"],
+  ["#d7b48a", "#4f6d8f"],
+  ["#e3e0d8", "#7a5a3a"],
+  ["#cdb08a", "#3f7f5a"],
+  ["#e8d9b5", "#8a4f7a"],
+  ["#d9c7a6", "#b5523b"],
+  ["#e3e0d8", "#4f6d8f"],
+];
 
 /** ドリルの枠は手前2列×5（枠 0〜9 を左上から右へ、奥の列→手前の列の順） */
 const DRILL_SLOTS_VIEW = 10;
@@ -225,6 +248,59 @@ function Tree({ cx, cy }: { cx: number; cy: number }) {
       <circle cx={cx} cy={cy - 17} r="11" fill="#2f8f3f" />
       <circle cx={cx - 5} cy={cy - 12} r="8" fill="#3aa84c" />
       <circle cx={cx + 6} cy={cy - 13} r="7" fill="#2f8f3f" />
+    </g>
+  );
+}
+
+/**
+ * 集落の家（アイソメの小さな箱と寄棟の屋根）。窓は時間帯で灯る（夕方・晩。globals.css の .village-window）
+ */
+function House({ cx, cy, n }: { cx: number; cy: number; n: number }) {
+  const [wall, roof] = HOUSE_COLORS[n % HOUSE_COLORS.length];
+  const hw = 15;
+  const hh = 7.5;
+  const H = 13;
+  const top = cy - H;
+  return (
+    <g stroke="var(--mine-outline)" strokeWidth="1" strokeLinejoin="round" aria-hidden>
+      <ellipse cx={cx} cy={cy + 2} rx="18" ry="6" fill="#000" opacity="0.14" stroke="none" />
+      {/* 左の壁・右の壁 */}
+      <polygon points={`${cx - hw},${cy} ${cx},${cy + hh} ${cx},${top + hh} ${cx - hw},${top}`} fill={wall} />
+      <polygon points={`${cx + hw},${cy} ${cx},${cy + hh} ${cx},${top + hh} ${cx + hw},${top}`} fill={wall} />
+      <polygon points={`${cx + hw},${cy} ${cx},${cy + hh} ${cx},${top + hh} ${cx + hw},${top}`} fill="#000" opacity="0.14" stroke="none" />
+      {/* 窓（左の壁）と戸口（右の壁） */}
+      <polygon
+        className="village-window"
+        points={`${cx - 10},${top + 4} ${cx - 5},${top + 6.5} ${cx - 5},${top + 11.5} ${cx - 10},${top + 9}`}
+      />
+      <polygon points={`${cx + 4},${top + 9.5} ${cx + 8},${top + 7.5} ${cx + 8},${cy + 3.5} ${cx + 4},${cy + 5.5}`} fill="#6b4a33" />
+      {/* 屋根（寄棟。見える2面） */}
+      <polygon points={`${cx - hw - 2},${top} ${cx},${top + hh + 1} ${cx},${top - 13}`} fill={roof} />
+      <polygon points={`${cx + hw + 2},${top} ${cx},${top + hh + 1} ${cx},${top - 13}`} fill={roof} />
+      <polygon points={`${cx + hw + 2},${top} ${cx},${top + hh + 1} ${cx},${top - 13}`} fill="#000" opacity="0.18" stroke="none" />
+    </g>
+  );
+}
+
+/** 次に家が建つ場所の目印（杭と縄）。工業を進めると、ここに家が建つ */
+function HousePlot({ cx, cy }: { cx: number; cy: number }) {
+  return (
+    <g aria-hidden opacity="0.55">
+      <polygon
+        points={`${cx},${cy - 8} ${cx + 16},${cy} ${cx},${cy + 8} ${cx - 16},${cy}`}
+        fill="none"
+        stroke="#fff"
+        strokeWidth="1"
+        strokeDasharray="3 2.5"
+      />
+      {[
+        [cx, cy - 8],
+        [cx + 16, cy],
+        [cx, cy + 8],
+        [cx - 16, cy],
+      ].map(([x, y]) => (
+        <rect key={`${x},${y}`} x={x - 1} y={y - 5} width="2" height="5" fill="#8a5b3b" />
+      ))}
     </g>
   );
 }
@@ -288,6 +364,19 @@ function DrillRig({
       >
         <polygon points={`${cx - 3},${cy - 22} ${cx + 3},${cy - 22} ${cx},${cy - 29}`} fill="#cfd6dd" />
       </motion.g>
+      {/* 動いている間は、やぐらの上から煙が上がる */}
+      {running &&
+        [0, 1].map((k) => (
+          <motion.circle
+            key={k}
+            r="2.6"
+            fill="var(--mine-cloud)"
+            stroke="none"
+            initial={{ cx: cx - 2, cy: cy - 30, opacity: 0.75 }}
+            animate={{ cx: [cx - 2, cx - 9], cy: [cy - 30, cy - 44], opacity: [0.75, 0] }}
+            transition={{ duration: 2, repeat: Infinity, delay: k * 1 }}
+          />
+        ))}
       <rect x={cx + 6} y={cy - 22} width="20" height="11" rx="3" fill="var(--surface-1)" opacity="0.92" stroke="none" />
       <text x={cx + 16} y={cy - 13.5} textAnchor="middle" fontSize="8.5" fill="var(--ink-2)" stroke="none" style={{ fontVariantNumeric: "tabular-nums" }}>
         Lv{level}
@@ -322,9 +411,11 @@ function Scene({
   const top: [number, number] = [ox, oy];
 
   // 奥から手前へ描く（手前の建物が奥の建物を隠す）
+  const houses = Math.min(village.houses, HOUSE_TILES.length);
   const items = [
     ...spots.map((spot) => ({ type: "building" as const, spot, pos: FACILITY_TILES[spot.kind] })),
     ...TREE_TILES.map((pos) => ({ type: "tree" as const, pos })),
+    ...HOUSE_TILES.slice(0, houses).map((pos, n) => ({ type: "house" as const, pos, n })),
   ].sort((p, q) => p.pos[0] + p.pos[1] - (q.pos[0] + q.pos[1]) || p.pos[0] - q.pos[0]);
 
   return (
@@ -346,6 +437,8 @@ function Scene({
             <polygon key={n} points={tilePoints(i, j)} fill="#fff" opacity="0.07" />
           ) : null;
         })}
+        {/* 次に家が建つ場所 */}
+        {houses < HOUSE_TILES.length && <HousePlot cx={tileCenter(...HOUSE_TILES[houses])[0]} cy={tileCenter(...HOUSE_TILES[houses])[1]} />}
         {/* 選んでいる建物のマス */}
         {spots.map((spot) =>
           spot.kind === selected ? (
@@ -391,6 +484,7 @@ function Scene({
         {items.map((item) => {
           const [cx, cy] = tileCenter(...item.pos);
           if (item.type === "tree") return <Tree key={`tree-${item.pos}`} cx={cx} cy={cy} />;
+          if (item.type === "house") return <House key={`house-${item.pos}`} cx={cx} cy={cy} n={item.n} />;
           const { spot } = item;
           const ratio = spot.built && spot.kind !== "refinery" ? 1 : spot.progress;
           return (
