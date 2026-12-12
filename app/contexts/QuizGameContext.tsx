@@ -1835,22 +1835,6 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         : windowSlots(windowStart, entries.length),
     [phase, entries, windowStart],
   );
-  /**
-   * ヘッダーのゲージ。区切り無しで流れ続けるので、10問ごとに満ちて空になる
-   * ゲージは出さない（空に戻る瞬間がやめどきになる）。今日の目標への進みを見せる。
-   */
-  const progressPct =
-    phase === "result"
-      ? 100
-      : Math.max(
-          0,
-          Math.min(
-            100,
-            ((todaySets * GAME.PLAY_LIMIT + (answeredCount % GAME.PLAY_LIMIT)) /
-              (Math.max(1, dailyGoal) * GAME.PLAY_LIMIT)) *
-              100,
-          ),
-        );
 
   const handleInputChange = useCallback(
     (slot: number, value: string) => {
@@ -1897,7 +1881,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           answered: answeredCount,
           setSize,
           score: setScore,
-          progressPct,
+          ready: isLoaded,
           weeklyGoal,
           todaySets,
           dailyGoal,
@@ -1995,7 +1979,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       answeredCount,
       setSize,
       setScore,
-      progressPct,
+      isLoaded,
       entries,
       visibleSlots,
       isComposing,
