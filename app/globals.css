@@ -144,11 +144,12 @@
   --color-negative: var(--negative);
   --color-negative-surface: var(--negative-surface);
 
-  /* 出題語以外のすべて（日本語・英数字とも）を受け持つ細めのゴシック */
-  --font-ui: var(--font-ui);
-  /* 出題語専用のセリフ体。UIはすべてサンセリフなので、書体系統の違いが
-     そのまま「コンテンツ／インターフェース」の区別になる。 */
-  --font-word: var(--font-word);
+  /* 字はすべてドット書体。英数字は自作の VocabMine Pixel（--font-pixel）、
+     日本語は DotGothic16（--font-dot）。ASCII 以外は 1 字ずつ和文側へ回る。 */
+  --font-ui: var(--font-pixel), var(--font-dot), sans-serif;
+  /* 出題語。UI と同じドット書体で、区別はサイズと文字色（--ink-1）で付ける。
+     自作書体は i / l / I / 1 に別々の足を付けてあり、知らない綴りも読み違えにくい。 */
+  --font-word: var(--font-pixel), var(--font-dot), monospace;
 
   /* ドット絵のUI：角丸は使わず四角にそろえる（rounded-full の丸だけは残す） */
   --radius-xs: 0;
@@ -172,18 +173,18 @@ html {
 body {
   background: var(--surface-0);
   color: var(--ink-2);
-  /* 和文・欧文を1ファミリーで持つ書体を先頭に置く。system-ui を先頭にすると
-     ラテン文字だけOSのUI書体、日本語だけ和文書体という二重書体になり、
-     「0 / 10 正解」のような混在行で字面と太さが揃わない。
-     フォールバックも和欧文を1書体で持つものだけを並べる。 */
+  /* 英数字は自作のドット書体、日本語は DotGothic16。どちらもドット絵の字面で、
+     坑道・スプライトと同じ格子に乗る。フォールバックは読み込み前の一瞬だけ。 */
   font-family:
-    var(--font-ui),
+    var(--font-pixel),
+    var(--font-dot),
     "Hiragino Kaku Gothic ProN", /* macOS/iOS */
     "Yu Gothic",                 /* Windows */
     sans-serif;
-  /* UI全体を細ゴシック1ウェイトで通す。強弱は太さではなく
-     文字色（--ink-1/2/3）とサイズで付ける。 */
-  font-weight: 300;
+  /* ドット書体は 1 ウェイト（400）だけ。強弱は太さではなく文字色（--ink-1/2/3）と
+     サイズで付ける。太字の指定が残っていても、ブラウザが太らせてドットを潰さないようにする */
+  font-weight: 400;
+  font-synthesis-weight: none;
   /* iOS Safari で 100vh 問題を回避 */
   height: 100dvh;
   height: 100svh;

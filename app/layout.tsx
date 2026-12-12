@@ -1,35 +1,31 @@
 import type { Metadata, Viewport } from "next";
-import { Newsreader, Noto_Sans_JP } from "next/font/google";
+import { DotGothic16 } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import RegisterServiceWorker from "./components/RegisterServiceWorker";
 import TimeOfDaySky from "./components/TimeOfDaySky";
 import { TIME_OF_DAY_INIT_SCRIPT } from "@/lib/timeOfDay";
 
-// 出題語以外のすべて（日本語・英数字とも）を受け持つ細めのゴシック。
-//
-// これまでは system-ui を先頭に置いていたため、同じ一行の中でも
-// ラテン文字だけOSのUI書体（SF Pro / Segoe UI）、日本語だけ Hiragino /
-// Yu Gothic という二重書体になっていた。和文と欧文を1ファミリーで持つ
-// Noto Sans JP に寄せることで、字面・太さ・字幅が全文字種で揃う。
-//
-// ウェイトは 300 ひとつだけ。強弱は太さではなく文字色（--ink-1/2/3）と
-// サイズで付ける方針なので、太字は元々不要だった。1ウェイトに絞ることで
-// 見た目が完全に揃い、CJKのサブセット取得量も半分になる
-// （初回表示 251KB → 161KB、10問プレイ後 455KB → 302KB で実測）。
-const notoSansJp = Noto_Sans_JP({
-  subsets: ["latin"],
-  weight: ["300"],
-  variable: "--font-ui",
+// 英字・数字・記号は自作のドット書体（scripts/gen-pixel-font.py で 1 ドットずつ描いて生成）。
+// 坑道・スプライトと同じ格子に乗る字で、出題語・採掘の数字・UI の英数字をすべて受け持つ。
+// ASCII の 95 字しか持たないので、日本語は下の DotGothic16 へ 1 字ずつ回る。
+// 1em＝10 ドットの格子なので、10px の倍数（20px・30px）で組むとドットが画素にちょうど乗る。
+const vocabMinePixel = localFont({
+  src: "./fonts/vocabmine-pixel.woff2",
+  weight: "400",
+  variable: "--font-pixel",
   display: "swap",
+  // ドット書体の字幅に合わせて代替書体を伸縮させると、読み込み前後でかえって字面がずれる
+  adjustFontFallback: false,
 });
 
-// 出題語だけに当てるセリフ体。UIはすべてサンセリフなので、
-// 「セリフ体で組まれているもの＝読んで答えるべき語」が書体だけで分かる。
-// セリフは字形の差が出やすく、未知語の綴りを読み取る場面でも有利。
-// 使うのは出題語ただ一つに限定する（スコアやXPはUI側なのでサンセリフのまま）。
-const newsreader = Newsreader({
+// 日本語のドット書体。自作の英数字と同じドット絵の字面で和文をそろえる。
+// 1 ウェイト（400）だけ。強弱は太さではなく文字色（--ink-1/2/3）とサイズで付ける方針のまま。
+// preload は latin だけ。和文は unicode-range で分かれた分だけ、使う字の分を取りに行く。
+const dotGothic = DotGothic16({
   subsets: ["latin"],
-  variable: "--font-word",
+  weight: "400",
+  variable: "--font-dot",
   display: "swap",
 });
 
@@ -65,7 +61,7 @@ export default function RootLayout({
   return (
     <html
       lang="ja"
-      className={`h-full antialiased ${notoSansJp.variable} ${newsreader.variable}`}
+      className={`h-full antialiased ${vocabMinePixel.variable} ${dotGothic.variable}`}
       // 時間帯（data-time-of-day）は描画前のインライン script が載せるので、サーバーの HTML とずれてよい
       suppressHydrationWarning
     >
