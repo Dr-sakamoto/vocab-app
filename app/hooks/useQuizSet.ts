@@ -21,6 +21,8 @@ export interface PickedQuestion {
   audioOnly?: boolean;
   /** 苦手な語か（採掘の配当が上がり、「苦手」のバッジを出す） */
   weak?: boolean;
+  /** 出した瞬間の定着レベル（0＝新しい語〜5）。石板のゲージとNEWの札に使う */
+  level?: 0 | 1 | 2 | 3 | 4 | 5;
   /** 前に間違えた語か（「取り返せ」。正解すれば採掘の大当たり以上が確定） */
   revenge?: boolean;
   /** 4択の選択肢。4択で答えるときに使う */
@@ -32,6 +34,7 @@ function toEntry({
   item,
   audioOnly,
   weak,
+  level,
   revenge,
   choices,
 }: PickedQuestion): QuizEntry {
@@ -43,6 +46,7 @@ function toEntry({
     outcome: null,
     ...(audioOnly ? { audioOnly: true } : {}),
     ...(weak ? { weak: true } : {}),
+    ...(level !== undefined ? { level } : {}),
     ...(revenge ? { revenge: true } : {}),
     ...(choices ? { choices } : {}),
   };

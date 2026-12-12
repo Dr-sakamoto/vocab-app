@@ -752,6 +752,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           audioOnly: audioOnly[slot],
           // 苦手な語（採掘の配当が上がる）。出した瞬間の定着レベルで決めて固定する
           weak: isWeakForMining(stats[poolIndex]),
+          // 定着度（0＝新しい語〜5）。石板のゲージとNEWの札に使う。出した瞬間に固定する
+          level: getRetentionLevel(stats[poolIndex]),
           // 前に間違えた語（「取り返せ」）。これも出した瞬間に決めて固定する
           revenge: miningRef.current?.revenge.includes(VOCAB_ITEMS[poolIndex].id) === true,
           // 4択の選択肢。記述式で答えるときは使わないが、途中で切り替えても
@@ -952,7 +954,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
    */
   const appendNextSet = useCallback(() => {
     const recent = entries.slice(-GAME.PLAY_LIMIT * 2);
-    const graded = entries.filter((entry) => entry.outcome !== null).slice(-GAME.PLAY_LIMIT);
+    // 正答率は直近20問で見る（10問だと1〜2問の誤答で新語の枠が大きく揺れる）
+    const graded = entries.filter((entry) => entry.outcome !== null).slice(-GAME.PLAY_LIMIT * 2);
     const accuracy =
       graded.length > 0
         ? graded.filter((entry) => entry.outcome?.correct).length / graded.length

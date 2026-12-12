@@ -11,6 +11,7 @@ import {
   isRetentionMoment,
   newerStat,
   statAfterAnswer,
+  isKnownOnFirstSight,
 } from "../lib/retention.js";
 import { hasRecoveredFromMistakes } from "../lib/flashWeight.js";
 
@@ -27,8 +28,8 @@ test("誤答があっても、誤答の2倍以上正解していれば定着", (
   assert.equal(isRetained({ correct: 4, wrong: 2 }), true);
 });
 
-test("定着ラインは苦手フラッシュの卒業ラインと食い違わない", () => {
-  // 苦手フラッシュを卒業していない語が定着に数えられると、
+test("定着ラインは苦手の卒業ラインと食い違わない", () => {
+  // 苦手を卒業していない語が定着に数えられると、
   // 「苦手なのに定着済み」という矛盾した表示になる。
   for (const stat of [
     { correct: 0, wrong: 3 },
@@ -225,4 +226,24 @@ test("締めの前に同じ語を2回答えても、定着の瞬間は1回だけ
     moments.push(isRetentionMoment(before, correct));
   }
   assert.deepEqual(moments, [true, false]);
+});
+
+test("初見で即答した既知の語（正解1回・誤答なし・連続3）は、正解1回でも定着に数える", () => {
+  const known = { correct: 1, wrong: 0, correctStreak: 3 };
+  assert.equal(isKnownOnFirstSight(known), true);
+  assert.equal(isRetained(known), true);
+  // Lv.3（正解2〜3回ぶん）から始める。苦手（Lv.1〜2）には数えない
+  assert.equal(getRetentionLevel(known), 3);
+});
+
+test("既知の語でも、あとで間違えれば通常の基準に戻る／ふつうの1回正解は定着にしない", () => {
+  assert.equal(isKnownOnFirstSight({ correct: 1, wrong: 0, correctStreak: 1 }), false);
+  assert.equal(isRetained({ correct: 1, wrong: 0, correctStreak: 1 }), false);
+  assert.equal(isKnownOnFirstSight({ correct: 1, wrong: 1, correctStreak: 3 }), false);
+  assert.equal(isRetained({ correct: 1, wrong: 1, correctStreak: 0 }), false);
+  assert.equal(isKnownOnFirstSight(undefined), false);
+});
+
+test("「定着！」の札は既知の語では出さない（初見即答のたびに出て埋もれるため）", () => {
+  assert.equal(isRetentionMoment(undefined, true), false);
 });

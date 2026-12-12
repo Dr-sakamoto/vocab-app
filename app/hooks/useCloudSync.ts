@@ -133,10 +133,9 @@ export function useCloudSync({
     setStatus("syncing");
     setMessage("");
     try {
-      // フラッシュ進捗だけは React state ではなく localStorage が置き場所
-      // （FlashScreen が自前で持つ）。同期の直前に読み、結果は書き戻す。
-      // FlashScreen はマウント時にしか読まないので、再生中に書き換えても
-      // 表示は飛ばない＝フローを止めない。
+      // 旧フラッシュの進行位置。フラッシュは廃止したが、クラウドの
+      // user_meta.flash_progress を消さないよう、localStorage の値を
+      // そのまま同期に通して書き戻す（もう読む画面は無い）。
       const flashProgress = storage.get<StoredFlashProgress | null>(
         STORAGE_KEYS.FLASH_PROGRESS,
         null,
