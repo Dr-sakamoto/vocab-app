@@ -35,12 +35,16 @@ const range = (from, to) => Array.from({ length: to - from }, (_, k) => from + k
 const learning = (lastAnswered) => ({ correct: 0, wrong: 1, lastAnswered, correctStreak: 0 });
 const stable = { correct: 3, wrong: 0, lastAnswered: NOW - 30 * DAY, correctStreak: 3 };
 
-test("新しい語の数：正答率が高いほど多く、7割を切ったら足さない", () => {
+test("新しい語の数：正答率が高いほど多く、6割を切ったら足さない", () => {
   assert.equal(newWordQuota(1), 4);
   assert.equal(newWordQuota(0.9), 4);
-  assert.equal(newWordQuota(0.85), 2);
-  assert.equal(newWordQuota(0.7), 1);
-  assert.equal(newWordQuota(0.6), 0);
+  assert.equal(newWordQuota(0.85), 3);
+  assert.equal(newWordQuota(0.8), 3);
+  assert.equal(newWordQuota(0.75), 2);
+  assert.equal(newWordQuota(0.7), 2);
+  assert.equal(newWordQuota(0.65), 1);
+  assert.equal(newWordQuota(0.6), 1);
+  assert.equal(newWordQuota(0.59), 0);
 });
 
 test("学習中：連続2回正解するまで。連続正解数の無い古いデータは定着済みかで見る", () => {
@@ -63,7 +67,8 @@ test("復習が足りていれば、新しい語は正答率で決まる数だ�
   for (const i of range(50, 80)) stats[i] = stable;
   const pool = [...range(0, 20), ...range(50, 80)];
   assert.deepEqual(compose({ pool, stats, accuracy: 1 }).intake, [0, 1, 2, 3]);
-  assert.deepEqual(compose({ pool, stats, accuracy: 0.8 }).intake, [0, 1]);
+  assert.deepEqual(compose({ pool, stats, accuracy: 0.8 }).intake, [0, 1, 2]);
+  assert.deepEqual(compose({ pool, stats, accuracy: 0.7 }).intake, [0, 1]);
   assert.deepEqual(compose({ pool, stats, accuracy: 0.5 }).intake, []);
   assert.equal(compose({ pool, stats, accuracy: 0.5 }).indices.length, 10);
 });

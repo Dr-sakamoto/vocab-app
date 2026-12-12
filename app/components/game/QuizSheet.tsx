@@ -137,6 +137,7 @@ export default function QuizSheet({
                 answered={entry.committed}
                 weak={entry.weak === true}
                 revenge={entry.revenge === true}
+                level={entry.level}
                 audioOnly={entry.audioOnly === true && entry.outcome === null}
               />
               <div className="mt-1.5">
