@@ -11,7 +11,6 @@ import {
 } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { flushSync } from "react-dom";
-import { LockedModes, StudyMode } from "../components/ModeTabs";
 import { useQuizSet } from "../hooks/useQuizSet";
 import { useVocabPool } from "../hooks/useVocabPool";
 import { useClickSound } from "../hooks/useClickSound";
@@ -77,7 +76,7 @@ import {
   newerStat,
   statAfterAnswer,
 } from "@/lib/retention";
-import { GAME, STORAGE_KEYS, FLASH, SOUND } from "@/lib/constants";
+import { GAME, STORAGE_KEYS, SOUND } from "@/lib/constants";
 import {
   EMPTY_STREAK,
   StreakState,
@@ -110,7 +109,7 @@ import {
   normalizeDailySets,
   recordSetCompleted,
 } from "@/lib/dailyGoal";
-import { collectPlayedDates, getWeeklyGoalStatus, WeeklyGoalStatus } from "@/lib/weeklyGoal";
+import { collectPlayedDates, getWeeklyGoalStatus } from "@/lib/weeklyGoal";
 import { WordStat, PlayEvaluation, SessionAnswer, QuizEntry } from "@/lib/types";
 import storage from "@/lib/storage";
 import { StudyScreenProps } from "../components/game/StudyScreen";
@@ -222,34 +221,6 @@ function isWeakForMining(stat: WordStat | undefined): boolean {
 }
 const REJECTED_ANSWERS_KEY = "vocab-rejected-answers";
 
-/**
- * 施設を建てるまで使えないモードか（新規フラッシュ＝新語の発掘場、苦手フラッシュ＝苦手特訓場）。
- * 採掘の状態の復元前（null）も使えない扱い
- */
-function isModeLocked(mining: MiningState | null, mode: StudyMode): boolean {
-  if (mode === "flash") return !hasFacility(mining, "prospect");
-  if (mode === "mistakeFlash") return !hasFacility(mining, "dressing");
-  return false;
-}
-
-interface FlashProps {
-  vocabItems: typeof VOCAB_ITEMS;
-  stats: WordStat[];
-  unlockedIndices: number[];
-  totalWords: number;
-  tier: ReturnType<typeof getPoolTier>;
-  weeklyGoal: WeeklyGoalStatus;
-  speedSeconds: number;
-  mode: StudyMode;
-  mistakeOnly: boolean;
-  mistakeThreshold: number;
-  /** 結果発表から「落とした語をフラッシュで流す」を選んだときの対象 */
-  focusIndices: number[] | null;
-  onModeChange: (mode: StudyMode) => void;
-  lockedModes: LockedModes;
-  onOpenSettings: () => void;
-}
-
 interface SettingsProps {
   isOpen: boolean;
   onClose: () => void;
@@ -259,10 +230,6 @@ interface SettingsProps {
   onPronunciationToggle: () => void;
   pronunciationVolume: number;
   onPronunciationVolumeChange: (value: number) => void;
-  flashSpeed: number;
-  onFlashSpeedChange: (value: number) => void;
-  mistakeThreshold: number;
-  onMistakeThresholdChange: (value: number) => void;
   examDate: string | null;
   onExamDateChange: (value: string | null) => void;
   dailyGoal: number;
@@ -389,17 +356,11 @@ export interface VillageProps {
 export interface UnlockedFeatures {
   /** 記録所：進捗ページ */
   progress: boolean;
-  /** 新語の発掘場：新規フラッシュ */
-  flash: boolean;
-  /** 苦手特訓場：苦手フラッシュ */
-  mistakeFlash: boolean;
 }
 
 interface QuizGameContextValue {
   phase: "quiz" | "result";
-  mode: StudyMode;
   vocabIsEmpty: boolean;
-  flash: FlashProps;
   study: Omit<StudyScreenProps, "phase">;
   settings: SettingsProps;
   progress: ProgressProps;
@@ -450,17 +411,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
   const [soundVolume, setSoundVolumeState] = useState<number>(SOUND.DEFAULT_VOLUME);
   const [pronunciationEnabled, setPronunciationEnabledState] = useState<boolean>(true);
   const [pronunciationVolume, setPronunciationVolumeState] = useState<number>(1);
-  const [mode, setMode] = useState<StudyMode>("test");
-  const [flashSpeed, setFlashSpeedState] = useState<number>(FLASH.DEFAULT_SPEED_SEC);
-  const [mistakeThreshold, setMistakeThresholdState] = useState<number>(
-    FLASH.MISTAKE_THRESHOLD_DEFAULT,
-  );
   const [isComposing, setIsComposing] = useState<boolean>(false);
-  /**
-   * 結果発表から苦手フラッシュへ渡す、直前のセットで落とした語。
-   * タブでモードを選び直したら外す（通常の苦手フラッシュに戻る）。
-   */
-  const [reviewIndices, setReviewIndices] = useState<number[] | null>(null);
   /** 同一セッションで連続プレイした回数。多いほどフロー係数が上がる */
   const [flowPlayCount, setFlowPlayCount] = useState<number>(1);
   /**
@@ -686,12 +637,6 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     setPronunciationVolumeState(clamped);
   }, []);
 
-  const handleFlashSpeedChange = useCallback((value: number) => {
-    const clamped = Math.min(FLASH.MAX_SPEED_SEC, Math.max(FLASH.MIN_SPEED_SEC, value));
-    setFlashSpeedState(clamped);
-    storage.set(STORAGE_KEYS.FLASH_SPEED, clamped);
-  }, []);
-
   const handleExamDateChange = useCallback((value: string | null) => {
     const next = normalizeExamDate(value);
     setExamDate(next);
@@ -703,28 +648,6 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     setDailyGoalState(clamped);
     storage.set(STORAGE_KEYS.DAILY_GOAL, clamped);
   }, []);
-
-  const handleMistakeThresholdChange = useCallback((value: number) => {
-    const clamped = Math.min(
-      FLASH.MISTAKE_THRESHOLD_MAX,
-      Math.max(FLASH.MISTAKE_THRESHOLD_MIN, Math.round(value)),
-    );
-    setMistakeThresholdState(clamped);
-    storage.set(STORAGE_KEYS.MISTAKE_THRESHOLD, clamped);
-  }, []);
-
-  // フラッシュモードもストリーク対象の学習時間として扱う。フラッシュ画面は
-  // `/` にしか無いので、結果発表（`/result`）から選んだときはそこへ戻す。
-  // 施設を建てるまで使えないモードは、押されたら地上の集落へ案内する
-  const handleModeChange = useCallback((next: StudyMode) => {
-    if (isModeLocked(miningRef.current, next)) return router.push("/village");
-    setMode(next);
-    setReviewIndices(null);
-    if (next === "flash" || next === "mistakeFlash") {
-      markDailyPlay();
-      if (pathname !== "/") router.push("/");
-    }
-  }, [markDailyPlay, pathname, router]);
 
   /**
    * 設問へカーソルを送る。呼び出し元は常にいま見えている窓（3問）の
@@ -768,27 +691,6 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         setDailyGoalState(
           clampDailyGoal(storage.get<unknown>(STORAGE_KEYS.DAILY_GOAL, GAME.DAILY_GOAL_DEFAULT)),
         );
-
-        const savedSpeed = Number(
-          storage.get(STORAGE_KEYS.FLASH_SPEED, FLASH.DEFAULT_SPEED_SEC),
-        );
-        if (Number.isFinite(savedSpeed)) {
-          setFlashSpeedState(
-            Math.min(FLASH.MAX_SPEED_SEC, Math.max(FLASH.MIN_SPEED_SEC, savedSpeed)),
-          );
-        }
-
-        const savedThreshold = Number(
-          storage.get(STORAGE_KEYS.MISTAKE_THRESHOLD, FLASH.MISTAKE_THRESHOLD_DEFAULT),
-        );
-        if (Number.isFinite(savedThreshold)) {
-          setMistakeThresholdState(
-            Math.min(
-              FLASH.MISTAKE_THRESHOLD_MAX,
-              Math.max(FLASH.MISTAKE_THRESHOLD_MIN, Math.round(savedThreshold)),
-            ),
-          );
-        }
 
         const savedPool = Number(storage.get(STORAGE_KEYS.POOL_SIZE, null));
         if (Number.isFinite(savedPool) && savedPool > 0) {
@@ -1282,23 +1184,6 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     router,
   ]);
 
-  /**
-   * 結果発表で落とした語だけを、苦手フラッシュで流す。読むだけの復習を
-   * 「自分で次へ押す」より受け身で済ませられるようにする。
-   * テストのタブへ戻ると、同じ結果発表から次のセットへ進める（phase は result のまま）。
-   */
-  const reviewMistakesInFlash = useCallback(() => {
-    const missed = entries
-      .filter((entry) => entry.outcome !== null && !entry.outcome.correct)
-      .map((entry) => entry.poolIndex);
-    if (missed.length === 0) return;
-    if (isModeLocked(miningRef.current, "mistakeFlash")) return;
-    setReviewIndices(missed);
-    setMode("mistakeFlash");
-    markDailyPlay();
-    if (pathname !== "/") router.push("/");
-  }, [entries, markDailyPlay, pathname, router]);
-
   // phase は URL が実際に着いてから確定させる（router.push は非同期）。
   // 自分で仕掛けた遷移（pendingPhaseRef）が URL に反映されたらそこで phase を
   // 追従させ、そうでない `/result` への直接アクセスや再読み込みは結果データを
@@ -1320,7 +1205,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
   // クリックでフォーカスが外れた状態や、リザルト画面（次のセットへ）でも
   // Enterキーが効かないと操作が止まってしまうため、キー入力はウィンドウ全体で拾う。
   useEffect(() => {
-    if (mode !== "test" || isSettingsOpen) return;
+    if (isSettingsOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Enter" || isComposing) return;
       const target = e.target as HTMLElement | null;
@@ -1345,7 +1230,6 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
-    mode,
     isSettingsOpen,
     isComposing,
     phase,
@@ -1754,21 +1638,9 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
   const unlocked = useMemo<UnlockedFeatures>(
     () => ({
       progress: hasFacility(mining, "survey"),
-      flash: hasFacility(mining, "prospect"),
-      mistakeFlash: hasFacility(mining, "dressing"),
     }),
     [mining],
   );
-
-  /** 建てるまで使えないモードと、要る施設の名前（モード切替に鍵を出す） */
-  const lockedModes = useMemo<LockedModes>(() => {
-    const locked: LockedModes = {};
-    if (!unlocked.flash) locked.flash = FACILITIES.find((f) => f.id === "prospect")?.name;
-    if (!unlocked.mistakeFlash) {
-      locked.mistakeFlash = FACILITIES.find((f) => f.id === "dressing")?.name;
-    }
-    return locked;
-  }, [unlocked]);
 
   /** 採掘の表示。正解が返るたびにその場で掘る（押すものも待ちも無い） */
   // いま答えている設問（窓のうち、まだ確定していない最初の1問）の予告。坑道の足元に出す
@@ -1866,28 +1738,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<QuizGameContextValue>(
     () => ({
       phase,
-      mode,
       vocabIsEmpty: VOCAB_ITEMS.length === 0,
-      flash: {
-        vocabItems: VOCAB_ITEMS,
-        stats,
-        unlockedIndices,
-        totalWords: VOCAB_ITEMS.length,
-        tier: currentTier,
-        weeklyGoal,
-        speedSeconds: flashSpeed,
-        mode,
-        mistakeOnly: mode === "mistakeFlash",
-        mistakeThreshold,
-        focusIndices: mode === "mistakeFlash" ? reviewIndices : null,
-        onModeChange: handleModeChange,
-        lockedModes,
-        onOpenSettings,
-      },
       study: {
-        mode,
-        onModeChange: handleModeChange,
-        lockedModes,
         answerStyle,
         onAnswerStyleChange: handleAnswerStyleChange,
         status: {
@@ -1934,7 +1786,6 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           // 結果発表に着いた時点で todaySets はこのセットを数え終えている
           goalJustReached: todaySets === dailyGoal,
           onContinue: continueToNextSet,
-          onReviewMistakes: reviewMistakesInFlash,
         },
         onOpenSettings,
         economyEnabled: economy.enabled,
@@ -1952,10 +1803,6 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         },
         pronunciationVolume,
         onPronunciationVolumeChange: handlePronunciationVolumeChange,
-        flashSpeed,
-        onFlashSpeedChange: handleFlashSpeedChange,
-        mistakeThreshold,
-        onMistakeThresholdChange: handleMistakeThresholdChange,
         examDate,
         onExamDateChange: handleExamDateChange,
         dailyGoal,
@@ -1973,11 +1820,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     [
       village,
       unlocked,
-      lockedModes,
       phase,
-      mode,
-      stats,
-      unlockedIndices,
       displayIndices,
       progress,
       currentTier,
@@ -1985,9 +1828,6 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       todaySets,
       dailyGoal,
       handleDailyGoalChange,
-      flashSpeed,
-      mistakeThreshold,
-      handleModeChange,
       onOpenSettings,
       answeredCount,
       setSize,
@@ -2018,16 +1858,12 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       lastUnlockCount,
       retention,
       continueToNextSet,
-      reviewIndices,
-      reviewMistakesInFlash,
       isSettingsOpen,
       soundVolume,
       handleSoundVolumeChange,
       pronunciationEnabled,
       pronunciationVolume,
       handlePronunciationVolumeChange,
-      handleFlashSpeedChange,
-      handleMistakeThresholdChange,
       examDate,
       handleExamDateChange,
       cloudSync,

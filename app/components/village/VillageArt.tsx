@@ -154,7 +154,7 @@ export function PickaxeArt({ level, className = "h-12 w-12" }: { level: number; 
   );
 }
 
-/** 施設で開く機能のアイコン（進捗＝棒グラフ、フラッシュ＝稲妻、精錬＝下限が上がる矢印） */
+/** 施設で開く機能のアイコン（進捗＝棒グラフ、テスト系＝稲妻、精錬＝下限が上がる矢印） */
 export function FeatureIcon({
   kind,
   className = "h-4 w-4",
