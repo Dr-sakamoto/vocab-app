@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { applySetToStats, summarizeSet } from "../lib/quizSet.js";
+import { applySetToStats, summarizeSet, trimChunkBounds } from "../lib/quizSet.js";
 
 // 10問を一枚の小テストとして扱うときの集計。窓の進行（巡回）は
 // tests/quizPaging.test.mjs のほう。
@@ -170,4 +170,18 @@ test("小テストのループで出し直した設問は統計に数えない�
   assert.equal(next[0].correct, 0);
   assert.equal(next[0].wrong, 1);
   assert.equal(summarizeSet([first, again], []).answers.length, 1);
+});
+
+test("答案を切り詰めたら、締めの範囲も切った位置で閉じる", () => {
+  const bounds = [
+    { start: 0, end: 10 },
+    { start: 10, end: 20 },
+    { start: 20, end: 30 },
+  ];
+  assert.deepEqual(trimChunkBounds(bounds, 13), [
+    { start: 0, end: 10 },
+    { start: 10, end: 13 },
+  ]);
+  assert.deepEqual(trimChunkBounds(bounds, 10), [{ start: 0, end: 10 }]);
+  assert.deepEqual(trimChunkBounds(bounds, 40), bounds);
 });

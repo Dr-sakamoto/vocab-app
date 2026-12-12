@@ -18,6 +18,12 @@ import { WordStat } from "./types";
  * （添字は収録語の追加でずれるが、保存した状態は次に開いたときも使う）。
  */
 
+/**
+ * 出題の流れ。stream＝区切り無しで流し続けるメインの出題、mini＝小テスト。
+ * 小テストは新語の発掘場を建てると使える
+ */
+export type StudyMode = "stream" | "mini";
+
 /** 1セットの新しい語の数 */
 export const MINI_SET_SIZE = 10;
 /** 確認テストの問題数 */
@@ -237,6 +243,8 @@ export interface PickCheckInput {
  *   2. 残りは、これまでの苦手語から苦手の度合いが高い順（同じくらいなら少し散らす）。
  *      直前のセットの語はループで何度も見たばかりなので、ここでは選ばない
  *   3. 苦手語が足りなければ、直前のセットの語で埋める
+ * 並びは、直前のセットの語を後ろへ回す（ループで最後に出し直した語が、確認テストの
+ * 1問目に続けて出ると間が空かない）。
  */
 export function pickCheckWords(input: PickCheckInput): string[] {
   const size = input.size ?? CHECK_SIZE;
@@ -263,7 +271,11 @@ export function pickCheckWords(input: PickCheckInput): string[] {
     [rest[i], rest[j]] = [rest[j], rest[i]];
   }
   for (const id of rest) add(id);
-  return picked;
+  const fromLastSet = new Set(input.lastSetWords);
+  return [
+    ...picked.filter((id) => !fromLastSet.has(id)),
+    ...picked.filter((id) => fromLastSet.has(id)),
+  ];
 }
 
 /** 保存した値を安全に読む。形が崩れていれば null（最初から） */

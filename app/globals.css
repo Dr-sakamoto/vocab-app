@@ -479,6 +479,17 @@ a {
   min-height: 11rem;
 }
 
+/* 小テストの区切りの札（QuizSheet の FlavorPlaque）。ほかの石板と同じ高さのまま、
+   縁を彫り込んだ銘板のように見せる（答えるものではないと一目で分かるように） */
+.mine-shaft ol > li[data-flavor] {
+  border-style: double;
+  border-width: 4px;
+  box-shadow:
+    inset 0 0 0 3px rgba(0, 0, 0, 0.12),
+    inset 0 2px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+}
+
 /* 大当たり以上：石板ごと金色に光らせる（入力は止めない）。段が上がるほど強く・長く */
 .mine-shaft ol > li[data-hit] {
   border-color: #e8b923;

@@ -108,6 +108,22 @@ export default function QuizSheet({
         {visibleSlots.map((slot) => {
           const entry = entries[slot];
           if (!entry) return null;
+          if (entry.flavor) {
+            // 小テストの区切りの札。答えるものは無く、ほかの石板と同じ高さで流れていく
+            return (
+              <motion.li
+                key={`${entry.item.id}-${slot}`}
+                data-flavor=""
+                layout="position"
+                initial={{ y: "calc(100% + 1rem)" }}
+                animate={{ y: 0 }}
+                exit={{ opacity: 0, y: "calc(-100% - 1rem)" }}
+                transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <FlavorPlaque title={entry.flavor.title} note={entry.flavor.note} />
+              </motion.li>
+            );
+          }
           const hit = slotHit(slotFinds?.[slot]);
           return (
             <motion.li
@@ -178,6 +194,22 @@ export default function QuizSheet({
         })}
       </AnimatePresence>
     </ol>
+  );
+}
+
+/**
+ * 小テストの区切りに挟むフレーバーテキストの札（セットの始まり・クリア・確認テスト）。
+ * 石板に彫った銘板のように中央に置く。押すものも待ちも無く、答えていくうちに上へ流れていく
+ */
+function FlavorPlaque({ title, note }: { title: string; note: string }) {
+  return (
+    <div className="flex h-full min-h-[9.5rem] flex-col items-center justify-center gap-2 px-3 text-center">
+      <span aria-hidden className="text-[10px] tracking-[0.4em] text-ink-3">
+        ◆ ◆ ◆
+      </span>
+      <p className="break-keep text-lg tracking-wider text-ink-1 sm:text-xl">{title}</p>
+      {note && <p className="break-keep text-xs text-ink-2">{note}</p>}
+    </div>
   );
 }
 

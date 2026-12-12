@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { normalizeAnswer } from "@/lib/answerNormalization";
 import { gradeAnswer } from "@/lib/gradeAnswer";
 import { isCorrectChoice } from "@/lib/choiceQuestion";
-import { canAdvanceWindow } from "@/lib/quizSet";
+import { canAdvanceWindow, isQuestionEntry, isSettled } from "@/lib/quizSet";
 import { QuizEntry, VocabItem } from "@/lib/types";
 
 interface UseQuizSetProps {
@@ -27,6 +27,30 @@ export interface PickedQuestion {
   revenge?: boolean;
   /** 4択の選択肢。4択で答えるときに使う */
   choices?: string[];
+  /** 小テストのループで出し直した設問か（統計に数えない） */
+  retry?: boolean;
+  /** 小テストで出した設問なら、そのループの通し番号 */
+  miniRound?: number;
+}
+
+/** 小テストの区切りに挟むフレーバーテキストの石板。答える欄を持たない */
+export interface FlavorSlab {
+  flavor: { title: string; note: string };
+}
+
+let flavorSerial = 0;
+
+/** フレーバーテキストの石板を答案の1行にする。最初から確定済み・採点なしで置く */
+function flavorEntry({ flavor }: FlavorSlab): QuizEntry {
+  flavorSerial += 1;
+  return {
+    poolIndex: -1,
+    item: { id: `flavor:${flavorSerial}`, target: "", partOfSpeech: "", answers: [] },
+    input: "",
+    committed: true,
+    outcome: null,
+    flavor,
+  };
 }
 
 function toEntry({
@@ -37,6 +61,8 @@ function toEntry({
   level,
   revenge,
   choices,
+  retry,
+  miniRound,
 }: PickedQuestion): QuizEntry {
   return {
     poolIndex,
@@ -49,7 +75,13 @@ function toEntry({
     ...(level !== undefined ? { level } : {}),
     ...(revenge ? { revenge: true } : {}),
     ...(choices ? { choices } : {}),
+    ...(retry ? { retry: true } : {}),
+    ...(miniRound !== undefined ? { miniRound } : {}),
   };
+}
+
+function toRow(row: PickedQuestion | FlavorSlab): QuizEntry {
+  return "flavor" in row ? flavorEntry(row) : toEntry(row);
 }
 
 /**
@@ -93,10 +125,10 @@ export function useQuizSet({
   }, []);
 
   /** 新しい10問でセットを組み直す */
-  const startSet = useCallback((picked: PickedQuestion[]) => {
+  const startSet = useCallback((picked: (PickedQuestion | FlavorSlab)[]) => {
     // 飛んでいる採点が新しいセットの設問に紛れ込まないよう番号を進める
     requestIdsRef.current = picked.map((_, slot) => (requestIdsRef.current[slot] ?? 0) + 1);
-    const next = picked.map(toEntry);
+    const next = picked.map(toRow);
     entriesRef.current = next;
     setEntries(next);
     setSetId((id) => id + 1);
@@ -106,10 +138,26 @@ export function useQuizSet({
    * いまの答案の後ろに次の10問を継ぎ足す（区切り無しで出題を流し続ける）。
    * 既存の設問・飛んでいる採点には触れない。
    */
-  const appendSet = useCallback((picked: PickedQuestion[]) => {
+  const appendSet = useCallback((picked: (PickedQuestion | FlavorSlab)[]) => {
     if (picked.length === 0) return;
-    const added = picked.map(toEntry);
+    const added = picked.map(toRow);
     apply((prev) => [...prev, ...added]);
+  }, [apply]);
+
+  /**
+   * from 番目から後ろの、まだ確定していない設問を取り除く（出題の流れを切り替えたとき、
+   * 先に継ぎ足してあった分を入れ替えるため）。確定済みの設問が混じっていれば何もしない。
+   * 取り除いたら true
+   */
+  const truncate = useCallback((from: number) => {
+    const prev = entriesRef.current;
+    if (from >= prev.length) return false;
+    if (prev.slice(from).some((entry) => entry.committed && isQuestionEntry(entry))) return false;
+    for (let slot = from; slot < prev.length; slot += 1) {
+      requestIdsRef.current[slot] = (requestIdsRef.current[slot] ?? 0) + 1;
+    }
+    apply((current) => current.slice(0, from));
+    return true;
   }, [apply]);
 
   /** 同じ操作の中で継ぎ足した直後でも、最新の設問数を読む */
@@ -234,19 +282,20 @@ export function useQuizSet({
     [],
   );
 
+  // 小テストの区切りに挟むフレーバーテキストの石板は設問ではないので数えない
   const answeredCount = useMemo(
-    () => entries.filter((e) => e.committed).length,
+    () => entries.filter((e) => e.committed && isQuestionEntry(e)).length,
     [entries],
   );
-  const allCommitted = entries.length > 0 && answeredCount === entries.length;
-  const allGraded =
-    allCommitted && entries.every((e) => e.outcome !== null);
+  const allCommitted = entries.length > 0 && entries.every((e) => e.committed);
+  const allGraded = allCommitted && entries.every(isSettled);
 
   return {
     entries,
     setId,
     startSet,
     appendSet,
+    truncate,
     size,
     markShown,
     setInput,
