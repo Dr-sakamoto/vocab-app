@@ -3,21 +3,16 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import InlineResult, { RetentionSummary } from "../InlineResult";
-import ModeTabs, { LockedModes, StudyMode } from "../ModeTabs";
 import QuizSheet, { QuizSheetProps } from "./QuizSheet";
 import WeeklyGoalBadge from "../WeeklyGoalBadge";
+import LearningBadge from "./LearningBadge";
 import { MinePanel, MineAudio, MineColumn, MineView, MineWorld, MINE_COLUMN_PX, layerVars } from "./Mine";
 import { PlayEvaluation, PoolTier } from "@/lib/types";
 import { WeeklyGoalStatus } from "@/lib/weeklyGoal";
-import { schemeColor } from "@/lib/schemeColor";
 import type { AnswerStyle } from "@/lib/answerStyle";
 
 export interface StudyScreenProps {
   phase: "quiz" | "result";
-  mode: StudyMode;
-  onModeChange: (mode: StudyMode) => void;
-  /** 施設を建てるまで使えないモード */
-  lockedModes: LockedModes;
   /** 回答の形（記述式／4択）。ヘッダーの切り替えからいつでも変えられる */
   answerStyle: AnswerStyle;
   onAnswerStyleChange: (style: AnswerStyle) => void;
@@ -59,8 +54,6 @@ export interface StudyScreenProps {
     /** このセットでちょうど今日の目標に届いた */
     goalJustReached: boolean;
     onContinue: () => void;
-    /** 落とした語だけを苦手フラッシュで流す */
-    onReviewMistakes: () => void;
   };
   onOpenSettings: () => void;
   /** 施設・経済がオフのときは集落への入口を隠す */
@@ -104,9 +97,6 @@ function usePassed(at: number | null): boolean {
  */
 export default function StudyScreen({
   phase,
-  mode,
-  onModeChange,
-  lockedModes,
   answerStyle,
   onAnswerStyleChange,
   status,
@@ -162,17 +152,14 @@ export default function StudyScreen({
         }`}
       >
         <header className="shrink-0">
-          {/* モード切替と操作ボタン（集落・進捗・設定）は同じ1行に置き、回答中はこの行ごと隠す。
+          {/* 操作ボタン（集落・進捗・設定）は同じ1行に置き、回答中はこの行ごと隠す。
               隠す行を1つにまとめ、残す数字の行との間に空いた行（穴）を作らないため */}
           <div className={topRowClass}>
             <div
               className={`flex min-h-0 items-center justify-between gap-2 ${focused ? "overflow-hidden" : ""}`}
             >
-              <div className={`min-w-0 ${chromeClass}`} aria-hidden={focused}>
-                <ModeTabs mode={mode} onChange={onModeChange} locked={lockedModes} />
-              </div>
               <nav
-                className={`flex shrink-0 items-center gap-1 rounded-md bg-surface-1 px-1 py-0.5 ${chromeClass}`}
+                className={`ml-auto flex shrink-0 items-center gap-1 rounded-md bg-surface-1 px-1 py-0.5 ${chromeClass}`}
                 aria-hidden={focused}
               >
                 {economyEnabled && (
@@ -274,20 +261,6 @@ export default function StudyScreen({
               <DailyGoalDots done={status.todaySets} goal={status.dailyGoal} />
               <WeeklyGoalBadge status={status.weeklyGoal} />
             </div>
-            <div
-              /* 狭い画面では出さない（数字の札と並ぶと2行目に折れ、回答中に空いた行として残る） */
-              className={`flex items-center gap-3 whitespace-nowrap rounded-md bg-surface-1 px-2 py-1 max-sm:hidden ${chromeClass}`}
-              aria-hidden={focused}
-            >
-              {/* 到達段階だけは色で示す。順序尺度なので明度が単調に上がる
-                  連続スケールにしてある（lib/poolTier.ts）。 */}
-              <span className="tabular-nums" style={{ color: schemeColor(status.tier) }}>
-                {status.tier.label}
-              </span>
-              <span className="tabular-nums">
-                {status.unlockedWordCount} / {status.totalWords} 語
-              </span>
-            </div>
           </div>
 
           <div
@@ -332,8 +305,6 @@ export default function StudyScreen({
                 />
               }
               onContinue={result.onContinue}
-              mistakeCount={status.setSize - status.score}
-              onReviewMistakes={result.onReviewMistakes}
             />
           ) : (
             /* 上詰め固定・スクロールなし。出題中に見えているのは窓の3問だけで、
@@ -354,7 +325,18 @@ export default function StudyScreen({
                   data-fever={mine.fever ? "" : undefined}
                 >
                   <QuizSheet {...sheet} />
-                  <MineColumn mine={mine} />
+                  <MineColumn
+                    mine={mine}
+                    hudEnd={
+                      <LearningBadge
+                        retained={result.retention.retained}
+                        levelCounts={result.retention.levelCounts}
+                        poolSize={result.retention.poolSize}
+                        totalWords={result.retention.totalWords}
+                        tier={status.tier}
+                      />
+                    }
+                  />
 
                   {/* 全問打ち終えたのに採点が返っていないときだけ出る。
                       押すものが無いので割り込みにはならない（待ちの説明）。 */}

@@ -4,7 +4,7 @@ import { useState } from "react";
 import SyncButton from "./SyncButton";
 import { PickaxeMark } from "./PageHeader";
 import { buildReminderIcs, parseReminderTime } from "@/lib/reminderCalendar";
-import { SOUND, FLASH, GAME } from "@/lib/constants";
+import { SOUND, GAME } from "@/lib/constants";
 import type { CloudSyncController } from "@/app/hooks/useCloudSync";
 import { isAudioOnlyEnabled, setAudioOnlyEnabled } from "@/lib/audioQuestion";
 import {
@@ -134,10 +134,6 @@ export interface SettingsModalProps {
   onPronunciationToggle: () => void;
   pronunciationVolume: number;
   onPronunciationVolumeChange: (value: number) => void;
-  flashSpeed: number;
-  onFlashSpeedChange: (value: number) => void;
-  mistakeThreshold: number;
-  onMistakeThresholdChange: (value: number) => void;
   examDate: string | null;
   onExamDateChange: (value: string | null) => void;
   dailyGoal: number;
@@ -245,10 +241,6 @@ export default function SettingsModal({
   onPronunciationToggle,
   pronunciationVolume,
   onPronunciationVolumeChange,
-  flashSpeed,
-  onFlashSpeedChange,
-  mistakeThreshold,
-  onMistakeThresholdChange,
   examDate,
   onExamDateChange,
   dailyGoal,
@@ -386,48 +378,6 @@ export default function SettingsModal({
             aria-label="発音読み上げの音量"
             className="w-full accent-[var(--accent)] disabled:opacity-40"
           />
-        </div>
-
-        <div className="mb-4 stone-inset px-3 py-2.5">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="text-sm text-ink-1">フラッシュ速度</span>
-            <span className="text-xs tabular-nums text-ink-3">
-              {flashSpeed.toFixed(1)}秒 / 語
-            </span>
-          </div>
-          <input
-            type="range"
-            min={FLASH.MIN_SPEED_SEC}
-            max={FLASH.MAX_SPEED_SEC}
-            step={0.1}
-            value={flashSpeed}
-            onChange={(e) => onFlashSpeedChange(Number(e.target.value))}
-            aria-label="フラッシュ速度（秒/語）"
-            className="w-full accent-[var(--accent)]"
-          />
-        </div>
-
-        <div className="mb-4 stone-inset px-3 py-2.5">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="text-sm text-ink-1">苦手フラッシュの苦手度</span>
-            <span className="text-xs tabular-nums text-ink-3">
-              {mistakeThreshold}回以上
-            </span>
-          </div>
-          <input
-            type="range"
-            min={FLASH.MISTAKE_THRESHOLD_MIN}
-            max={FLASH.MISTAKE_THRESHOLD_MAX}
-            step={1}
-            value={mistakeThreshold}
-            onChange={(e) => onMistakeThresholdChange(Number(e.target.value))}
-            aria-label="苦手フラッシュの苦手度（間違えた回数のしきい値）"
-            className="w-full accent-[var(--accent)]"
-          />
-          <p className="mt-1.5 text-[11px] text-ink-3">
-            下げるほど、少し間違えただけの語も苦手フラッシュの対象に入る。
-            誤答の2倍以上正解できた語は、回数に関わらず卒業して対象から外れる
-          </p>
         </div>
 
         <EconomySection enabled={economyEnabled} onChange={onEconomyChange} />

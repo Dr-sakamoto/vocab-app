@@ -10,6 +10,11 @@ export interface RetentionRingProps {
   levelCounts: number[];
   /** 実際に出題対象となっている語数。リングの分母 */
   poolSize: number;
+  /**
+   * 小さく出す（出題中の札用）。中央の平均Lvは読めない大きさなので省き、
+   * 内訳は aria-label にだけ持たせる
+   */
+  compact?: boolean;
 }
 
 /** 隣り合う段の色が近くても境目がわかるよう、区間の前後に空ける隙間の弧長(px) */
@@ -38,7 +43,11 @@ function arcDash(startRatio: number, lengthRatio: number) {
  * 「どれだけ育っているか」の両方が出る。実数の内訳はこのすぐ下に文字でも出す
  * （色だけに意味を乗せない）。
  */
-export default function RetentionRing({ levelCounts, poolSize }: RetentionRingProps) {
+export default function RetentionRing({
+  levelCounts,
+  poolSize,
+  compact = false,
+}: RetentionRingProps) {
   const safePoolSize = poolSize > 0 ? poolSize : 0;
   const ratios = RETENTION_LEVELS.map((_, i) =>
     safePoolSize > 0 ? (levelCounts[i] ?? 0) / safePoolSize : 0,
@@ -65,11 +74,11 @@ export default function RetentionRing({ levelCounts, poolSize }: RetentionRingPr
   return (
     <svg
       viewBox="0 0 44 44"
-      className="h-[68px] w-[68px] shrink-0"
+      className={compact ? "h-7 w-7 shrink-0" : "h-[68px] w-[68px] shrink-0"}
       role="img"
       aria-label={`出題プール${poolSize}語の定着レベル内訳。${breakdownLabel}。平均レベル${avgLevel.toFixed(1)}`}
     >
-      <g transform="rotate(-90 22 22)" fill="none" strokeWidth={4}>
+      <g transform="rotate(-90 22 22)" fill="none" strokeWidth={compact ? 7 : 4}>
         <circle cx="22" cy="22" r={RADIUS} style={{ stroke: "var(--line)" }} />
         {arcs.map(
           ({ level, color, start, ratio }) =>
@@ -88,6 +97,7 @@ export default function RetentionRing({ levelCounts, poolSize }: RetentionRingPr
           「Lv」を添えて、これが定着レベルの平均であることを数字だけで
           誤解しないようにする（各レベルの実数はこの要素の aria-label と、
           呼び出し側が表示する内訳リストが持つ）。 */}
+      {!compact && (
       <text x="22" textAnchor="middle" className="tabular-nums" style={{ fill: "var(--ink-1)" }}>
         <tspan x="22" y="19" className="text-[6px]" style={{ fill: "var(--ink-3)" }}>
           平均Lv
@@ -96,6 +106,7 @@ export default function RetentionRing({ levelCounts, poolSize }: RetentionRingPr
           {avgLevel.toFixed(1)}
         </tspan>
       </text>
+      )}
     </svg>
   );
 }

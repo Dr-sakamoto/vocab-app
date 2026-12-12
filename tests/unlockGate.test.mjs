@@ -28,7 +28,8 @@ test("未正解が少なくても、平均Lvが届いていなければ解放し
   assert.equal(gate.avgLevel, 2);
   assert.equal(gate.meetsUnlearnedRatio, true);
 
-  const shallow = evaluateUnlockGate(counts({ l1: 10, l2: 90 }));
+  // 未正解は2割で裾の条件は満たすが、残りが Lv.2 止まりで平均が 1.6
+  const shallow = evaluateUnlockGate(counts({ l0: 20, l2: 80 }));
   assert.ok(shallow.avgLevel < GAME.UNLOCK_AVG_LEVEL);
   assert.equal(shallow.meetsAvgLevel, false);
   assert.equal(shallow.step, 0);
@@ -54,8 +55,8 @@ test("中心と裾の両方が条件を満たしたときだけ解放する", ()
 });
 
 test("ちょうど閾値でも解放する（境界を含む）", () => {
-  // 未正解ちょうど 25%、平均Lv ちょうど 2.0
-  const gate = evaluateUnlockGate(counts({ l0: 25, l2: 50, l4: 25 }));
+  // 未正解ちょうど 25%、平均Lv ちょうど 1.75
+  const gate = evaluateUnlockGate(counts({ l0: 25, l2: 50, l3: 25 }));
   assert.equal(gate.unlearnedRatio, GAME.UNLOCK_UNLEARNED_RATIO);
   assert.equal(gate.avgLevel, GAME.UNLOCK_AVG_LEVEL);
   assert.equal(gate.step, GAME.UNLOCK_STEP);

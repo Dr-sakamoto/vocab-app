@@ -20,11 +20,15 @@ export const GAME = {
    * 中心の条件だけだと「4割を Lv.5 まで育て、6割は未出題」でも通ってしまう。
    * 両方そろって初めて「プール全体が底上げされた」と言える。
    *
+   * 平均Lvは 2 から 1.75 へ下げた（ペースが遅いという声から）。未正解が25%以下なら
+   * 残りは Lv.2 以上なので、平均Lvは最低でも 1.5 になる。1.5 まで下げると平均Lvの条件が
+   * 実質なくなり裾の条件だけになるため、1.75（＝Lv.2 の語の一部が2回目の正解へ進む）に留める。
+   *
    * 解放すると未正解の語が増えて条件は必ず一度崩れるので、この2つは
    * 「解放するたびに自分で締まり直す」歯止めとして働く。落ち着く先は
    * ちょうど閾値の上——つまり未正解はプールの1/4までに保たれる。
    */
-  UNLOCK_AVG_LEVEL: 2,
+  UNLOCK_AVG_LEVEL: 1.75,
   UNLOCK_UNLEARNED_RATIO: 0.25,
   /**
    * 1回の解放で増やす語数。
@@ -92,19 +96,6 @@ export const SOUND = {
   MAX_VOLUME: 1,
 } as const;
 
-export const FLASH = {
-  DEFAULT_SPEED_SEC: 1.0,
-  MIN_SPEED_SEC: 0.8,
-  MAX_SPEED_SEC: 2.0,
-  /**
-   * 苦手フラッシュ：wrong数がこの値以上で、かつまだ定着し直していない語を
-   * 出題範囲に含める（スライダーで調節）。定着の判定は hasRecoveredFromMistakes。
-   */
-  MISTAKE_THRESHOLD_MIN: 1,
-  MISTAKE_THRESHOLD_MAX: 5,
-  MISTAKE_THRESHOLD_DEFAULT: 2,
-} as const;
-
 export const XP = {
   BASE_PER_CORRECT: 20,
   WEAKNESS_PER_WRONG: 30,
@@ -120,8 +111,6 @@ export const STORAGE_KEYS = {
   SOUND_VOLUME: "vocab-sound-volume",
   PRONUNCIATION_ENABLED: "vocab-pronunciation-enabled",
   PRONUNCIATION_VOLUME: "vocab-pronunciation-volume",
-  FLASH_SPEED: "vocab-flash-speed",
-  MISTAKE_THRESHOLD: "vocab-mistake-threshold",
   FLASH_PROGRESS: "vocab-flash-progress",
   SYNC_BASE: "vocab-sync-base",
   DAILY_PROGRESS: "vocab-daily-progress",

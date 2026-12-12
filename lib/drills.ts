@@ -10,8 +10,8 @@
  * - 一時停止（施設・経済オフ）の間は時間が進まない。戻すと続きから
  * - 時計はクライアントのもの。巻き戻しは0時間、先送りは MAX_HOURS で頭打ち
  *
- * 費用・産出・燃料は、数の幅を 0〜999,999 に広げたとき以前の値の AMOUNT_SCALE（220）倍に
- * 掛け直した（lib/mining.ts。学習量に対する進み方を保つ）。
+ * 費用・産出・燃料は、以前（数の幅が 0〜1000 のころ）の値の AMOUNT_SCALE（8）倍
+ * （lib/mining.ts。学習量に対する進み方を保つ）。
  * 数字は実際の利用で調整する（docs/MINING_ROADMAP.md）。
  */
 import { Cost, canAfford } from "./mineEconomy";
@@ -47,14 +47,14 @@ export const DRILL_SHARES: { id: ResourceId; share: number }[] = (() => {
 export function drillStepCost(n: number): Cost {
   const factor = 1.03 ** Math.max(0, n - 1);
   return {
-    iron: Math.round((132_000 * factor) / 1000) * 1000,
-    copper: Math.round((52_800 * factor) / 100) * 100,
+    iron: Math.round((600 * AMOUNT_SCALE * factor) / 10) * 10,
+    copper: Math.round((240 * AMOUNT_SCALE * factor) / 10) * 10,
   };
 }
 
 /** k 枠目（1〜10）の土地代（金） */
 export function drillLandCost(k: number): Cost {
-  return { gold: Math.round((88_000 * 1.45 ** Math.max(0, k - 1)) / 1000) * 1000 };
+  return { gold: Math.round((400 * AMOUNT_SCALE * 1.45 ** Math.max(0, k - 1)) / 10) * 10 };
 }
 
 /** n 段目に要る定着語数 */

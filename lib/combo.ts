@@ -8,7 +8,7 @@
 
 interface ComboEntry {
   outcome: { correct: boolean } | null;
-  /** 4択で答えた設問。報酬を控えめにする方針なので、連続には数えない（途切れもさせない） */
+  /** 4択で答えた設問（連続正解は記述式と同じく数える。呼び出し側の互換のため残す） */
   byChoice?: boolean;
 }
 
@@ -24,7 +24,7 @@ export function comboOf(entries: ComboEntry[]): number {
   for (const entry of entries) {
     if (!entry.outcome) continue;
     if (!entry.outcome.correct) run = 0;
-    else if (!entry.byChoice) run += 1;
+    else run += 1;
   }
   return run;
 }

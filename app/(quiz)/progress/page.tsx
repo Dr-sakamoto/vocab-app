@@ -5,6 +5,7 @@ import PageHeader from "../../components/PageHeader";
 import RetentionRing from "../../components/game/RetentionRing";
 import DailyGainChart from "../../components/DailyGainChart";
 import ActivityCalendar from "../../components/ActivityCalendar";
+import PoolStrataMap from "../../components/PoolStrataMap";
 import { RETENTION_LEVELS } from "@/lib/retention";
 import { ProgressProps, useQuizGame } from "../../contexts/QuizGameContext";
 import { STRATA } from "@/lib/mining";
@@ -72,6 +73,9 @@ export default function ProgressPage() {
 
           </>
         )}
+
+        {/* 解放の現在地は記録所を待たずに見せる（図鑑と同じく、どこまで来たかの地図） */}
+        <PoolStrataMap map={progress.poolMap} />
 
         <MineDex mine={progress.mine} />
 
