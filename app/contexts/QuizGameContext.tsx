@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { flushSync } from "react-dom";
-import { useQuizSet } from "../hooks/useQuizSet";
+import { FlavorSlab, PickedQuestion, useQuizSet } from "../hooks/useQuizSet";
 import { useVocabPool } from "../hooks/useVocabPool";
 import { useClickSound } from "../hooks/useClickSound";
 import { getSoundVolume, setSoundVolume } from "@/lib/clickSound";
@@ -36,12 +36,31 @@ import { useCloudSync } from "../hooks/useCloudSync";
 
 import { evaluatePlay } from "@/lib/playEvaluation";
 import {
+  ChunkBound,
   applySetToStats,
+  isQuestionEntry,
+  isSettled,
   resolveResultContinue,
+  trimChunkBounds,
   windowSlots,
   summarizeSet,
   QUIZ_WINDOW_SIZE,
 } from "@/lib/quizSet";
+import {
+  MINI_SET_SIZE,
+  MiniTestState,
+  StudyMode,
+  advanceRound,
+  dropUnknownWords,
+  isRoundClear,
+  missedWords,
+  nextBatch,
+  normalizeMiniTestState,
+  pickCheckWords,
+  recordAnswer,
+  startFlavor,
+  startLearnSet,
+} from "@/lib/miniTest";
 import { pickReaskIndices } from "@/lib/reask";
 import { composeSet } from "@/lib/setComposer";
 import { evaluateUnlockGate } from "@/lib/unlockGate";
@@ -60,6 +79,12 @@ import { DIFFICULTY_ORDERED_INDICES, VOCAB_ITEMS, getConfusable } from "@/lib/vo
 const DIFFICULTY_RANK = new Map<number, number>(
   DIFFICULTY_ORDERED_INDICES.map((index, rank) => [index, rank]),
 );
+/** 語の安定ID → VOCAB_ITEMS の添字。小テストの状態は ID で保存している */
+const ID_TO_INDEX = new Map<string, number>(VOCAB_ITEMS.map((item, index) => [item.id, index]));
+
+function isAttemptedStat(stat: WordStat | undefined): boolean {
+  return (stat?.correct ?? 0) + (stat?.wrong ?? 0) > 0;
+}
 import { getPromptPhrase } from "@/lib/vocab/phrase";
 import {
   buildStatsMapFromStoredProgress,
@@ -364,6 +389,10 @@ export interface VillageProps {
 export interface UnlockedFeatures {
   /** 記録所：進捗ページ */
   progress: boolean;
+  /** 新語の発掘場：小テスト */
+  miniTest: boolean;
+  /** 苦手特訓場：小テストのセットの間に確認テストを挟む */
+  checkTest: boolean;
 }
 
 interface QuizGameContextValue {
@@ -495,6 +524,29 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     queueMicrotask(() => setAnswerStyleState(loadAnswerStyle()));
   }, []);
 
+  /**
+   * 出題の流れ（流し続ける／小テスト）と、小テストの進み具合（lib/miniTest.ts）。
+   * 継ぎ足し・採点の受け取りは同じ操作の中で読むので鏡も持つ
+   */
+  const [studyMode, setStudyModeState] = useState<StudyMode>("stream");
+  const studyModeRef = useRef<StudyMode>("stream");
+  const [miniTest, setMiniTestState] = useState<MiniTestState | null>(null);
+  const miniTestRef = useRef<MiniTestState | null>(null);
+  const setMiniTest = useCallback((next: MiniTestState | null) => {
+    miniTestRef.current = next;
+    setMiniTestState(next);
+    storage.set(STORAGE_KEYS.MINI_TEST, next);
+  }, []);
+  /** 小テストの採点を受け取り済みの設問（`${setId}-${slot}`） */
+  const processedMiniRef = useRef<Set<string>>(new Set());
+  /** 小テストに入った直後か（最初の継ぎ足しで始まりの札を出す） */
+  const miniStartFlavorRef = useRef<boolean>(false);
+  /**
+   * 小テストで継ぎ足した設問の、まだ締めの範囲に入れていない先頭。小テストは
+   * 数語ずつ継ぎ足すので、10問以上たまったところで1つの範囲として締める
+   */
+  const miniChunkStartRef = useRef<number | null>(null);
+
   const updateMining = useCallback((next: MiningState) => {
     miningRef.current = next;
     setMining(next);
@@ -597,6 +649,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     setId,
     startSet,
     appendSet,
+    truncate,
     size,
     markShown,
     setInput,
@@ -711,6 +764,13 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         }
 
         setLapState(normalizeLapState(storage.get<unknown>(STORAGE_KEYS.LAP_ORDER, null)));
+        const savedMode = storage.get<unknown>(STORAGE_KEYS.STUDY_MODE, "stream") === "mini" ? "mini" : "stream";
+        studyModeRef.current = savedMode;
+        setStudyModeState(savedMode);
+        const savedMini = normalizeMiniTestState(storage.get<unknown>(STORAGE_KEYS.MINI_TEST, null));
+        const restoredMini = savedMini ? dropUnknownWords(savedMini, (id) => ID_TO_INDEX.has(id)) : null;
+        miniTestRef.current = restoredMini && restoredMini.words.length > 0 ? restoredMini : null;
+        setMiniTestState(miniTestRef.current);
         setMining(normalizeMiningState(storage.get<unknown>(STORAGE_KEYS.MINING, null)));
         const restoredPachinko = loadPachinko();
         pachinkoRef.current = restoredPachinko;
@@ -745,11 +805,11 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
    * 周回出題（いまは GAME.LAP_LOCK_COUNT = 0 で使っていない）の期間中は抽選しない。全語のシャッフル順から次の10語を
    * そのまま取り出す（同じ周の中で同じ語は二度出ないので excluded も不要）。
    */
-  const pickSet = useCallback(
-    (excluded: number[], accuracy: number, reask: number[] = []) => {
-      // 定着が進んだ語の一部は単語を見せず音だけで出す（lib/audioQuestion.ts）。
-      // 読み上げがオフ・非対応の環境では出さない（聞く手段が無い）。
-      const toQuestions = (indices: number[]) => {
+  /** 出す語（VOCAB_ITEMS の添字）を、出した瞬間の状態を固定した設問にする */
+  const toQuestions = useCallback(
+    (indices: number[]): PickedQuestion[] => {
+        // 定着が進んだ語の一部は単語を見せず音だけで出す（lib/audioQuestion.ts）。
+        // 読み上げがオフ・非対応の環境では出さない（聞く手段が無い）。
         const audioOnly =
           isAudioOnlyEnabled() && isPronunciationEnabled() && canSpeak()
             ? pickAudioOnlySlots(indices.map((i) => getRetentionLevel(stats[i])))
@@ -773,8 +833,12 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
             getConfusable(VOCAB_ITEMS[poolIndex].id)?.meaning,
           ),
         }));
-      };
+    },
+    [stats],
+  );
 
+  const pickSet = useCallback(
+    (excluded: number[], accuracy: number, reask: number[] = []) => {
       // 区切り無しで継ぎ足すので、前の10問を解き終える前に次を引くことがある。
       // 周回は引いた時点で進めておく（締めを待つと同じ10語をもう一度引く）。
       const lap = lapRef.current ?? lapState ?? createLapState();
@@ -800,24 +864,32 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       });
       return toQuestions(indices);
     },
-    [lapState, unlockedIndices, stats],
+    [lapState, unlockedIndices, stats, toQuestions],
   );
 
   /**
    * 継ぎ足した10問ごとの範囲（答案上の添字）。10問ぶんの採点が出そろったら
    * その範囲だけを締める（統計・解放・今日のセット数・同期）。画面には区切りを出さない。
    */
-  const chunkBoundsRef = useRef<{ start: number; end: number }[]>([]);
+  const chunkBoundsRef = useRef<ChunkBound[]>([]);
 
   // 復元完了後に最初のセットを組む（復元された stats・プールを反映した抽選にする）
   const didInitQuestionRef = useRef<boolean>(false);
   useEffect(() => {
     if (!isLoaded || didInitQuestionRef.current) return;
     didInitQuestionRef.current = true;
+    markDailyPlay();
+    // 前回小テストの途中でやめていれば、小テストの続きから始める（継ぎ足しは下の副作用）
+    if (studyModeRef.current === "mini" && hasFacility(miningRef.current, "prospect")) {
+      chunkBoundsRef.current = [];
+      miniChunkStartRef.current = 0;
+      miniStartFlavorRef.current = true;
+      startSet([]);
+      return;
+    }
     const picked = pickSet([], 1.0);
     chunkBoundsRef.current = [{ start: 0, end: picked.length }];
     startSet(picked);
-    markDailyPlay();
   }, [isLoaded, pickSet, startSet, markDailyPlay]);
 
   // ── localStorage 保存 ─────────────────────────────────────────────────────
@@ -950,7 +1022,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       const { start, end } = bounds[0];
       if (end > entries.length) break;
       const chunk = entries.slice(start, end);
-      if (!chunk.every((entry) => entry.committed && entry.outcome !== null)) break;
+      if (!chunk.every(isSettled)) break;
       bounds.shift();
       finishSet(chunk);
     }
@@ -961,6 +1033,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
    * 採点済み10問から出す。窓が末尾に近づいたら呼ぶ（submitSlot）。
    */
   const appendNextSet = useCallback(() => {
+    // 小テストの継ぎ足しは採点が返るたびに別の副作用が受け持つ（feedMiniTest）
+    if (studyModeRef.current === "mini" && hasFacility(miningRef.current, "prospect")) return;
     const recent = entries.slice(-GAME.PLAY_LIMIT * 2);
     // 正答率は直近20問で見る（10問だと1〜2問の誤答で新語の枠が大きく揺れる）
     const graded = entries.filter((entry) => entry.outcome !== null).slice(-GAME.PLAY_LIMIT * 2);
@@ -980,6 +1054,189 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     chunkBoundsRef.current.push({ start, end: start + picked.length });
     appendSet(picked);
   }, [entries, pickSet, size, appendSet]);
+
+  // ── 小テスト（lib/miniTest.ts）────────────────────────────────────────────
+  /** 小テストの次のセットに使う、まだ答えたことの無い語（難易度順） */
+  const freshMiniWords = useCallback(
+    (current: QuizEntry[], state: MiniTestState | null): string[] => {
+      const shown = new Set(current.filter(isQuestionEntry).map((entry) => entry.poolIndex));
+      const taken = new Set([...(state?.words ?? []), ...(state?.lastSetWords ?? [])]);
+      const fresh: string[] = [];
+      for (const index of DIFFICULTY_ORDERED_INDICES) {
+        if (fresh.length >= MINI_SET_SIZE) break;
+        const id = VOCAB_ITEMS[index]?.id;
+        if (!id || shown.has(index) || taken.has(id) || isAttemptedStat(stats[index])) continue;
+        fresh.push(id);
+      }
+      return fresh;
+    },
+    [stats],
+  );
+
+  /** 確認テストの語（これまでの苦手語から。lib/miniTest.ts の pickCheckWords） */
+  const pickMiniCheck = useCallback(
+    (state: MiniTestState): string[] => {
+      const revenge = new Set(miningRef.current?.revenge ?? []);
+      const candidates = VOCAB_ITEMS.flatMap((item, index) =>
+        isAttemptedStat(stats[index])
+          ? [{ id: item.id, stat: stats[index], revenge: revenge.has(item.id) }]
+          : [],
+      );
+      return pickCheckWords({
+        candidates,
+        lastSetMissed: missedWords(state),
+        lastSetWords: state.words,
+      });
+    },
+    [stats],
+  );
+
+  /** 小テストで継ぎ足した分が10問以上たまったら、1つの範囲として締めに回す */
+  const closeMiniChunk = useCallback((force: boolean) => {
+    const start = miniChunkStartRef.current;
+    if (start === null) return;
+    const end = size();
+    if (end > start && (force || end - start >= GAME.PLAY_LIMIT)) {
+      chunkBoundsRef.current.push({ start, end });
+      miniChunkStartRef.current = end;
+    }
+  }, [size]);
+
+  /**
+   * 小テストを進める。採点が返った設問をループへ反映し、ループを抜けていれば
+   * 次のループ（確認テスト・次のセット）へ進めて区切りの札を挟み、まだ答えを
+   * 待っていない語を答案の後ろへ継ぎ足す。外した語は採点が返った時点で後ろへ回り、
+   * 待っている語の後ろにもう一度並ぶ（区切りも待ちも挟まずに流れ続ける）。
+   */
+  const feedMiniTest = useCallback(
+    (current: QuizEntry[]) => {
+      let state = miniTestRef.current;
+      current.forEach((entry, slot) => {
+        if (entry.miniRound === undefined || entry.outcome === null) return;
+        const key = `${setId}-${slot}`;
+        if (processedMiniRef.current.has(key)) return;
+        processedMiniRef.current.add(key);
+        if (state && entry.miniRound === state.round) {
+          state = recordAnswer(state, entry.item.id, entry.outcome.correct);
+        }
+      });
+
+      const pendingOf = (s: MiniTestState) =>
+        new Set(
+          current
+            .filter((entry) => entry.miniRound === s.round && entry.outcome === null)
+            .map((entry) => entry.item.id),
+        );
+      const rows: (PickedQuestion | FlavorSlab)[] = [];
+      let finished = false;
+      if (!state) {
+        state = startLearnSet(null, freshMiniWords(current, null));
+        if (state) {
+          miniStartFlavorRef.current = false;
+          rows.push({ flavor: startFlavor(state) });
+        } else finished = true;
+      } else if (isRoundClear(state) && pendingOf(state).size === 0) {
+        const checkEnabled = hasFacility(miningRef.current, "dressing");
+        const advanced = advanceRound(state, {
+          fresh: freshMiniWords(current, state),
+          check: state.stage === "learn" && checkEnabled ? pickMiniCheck(state) : [],
+          checkEnabled,
+        });
+        miniStartFlavorRef.current = false;
+        rows.push({ flavor: advanced.flavor });
+        state = advanced.state;
+        if (!state) finished = true;
+      }
+      if (state && miniStartFlavorRef.current) {
+        miniStartFlavorRef.current = false;
+        rows.push({ flavor: startFlavor(state) });
+      }
+
+      if (state) {
+        const batch = nextBatch(state, pendingOf(state)).flatMap((id) => {
+          const index = ID_TO_INDEX.get(id);
+          return index === undefined ? [] : [index];
+        });
+        const round = state.round;
+        const misses = state.misses;
+        rows.push(
+          ...toQuestions(batch).map((question) => {
+            // 同じループで一度外した語の出し直し。答えを見たばかりなので統計には数えない。
+            // 統計はまだ畳み込んでいないので、定着度のゲージ・NEW の札も出さない（古い値になる）
+            const retry = (misses[question.item.id] ?? 0) > 0;
+            return {
+              ...question,
+              miniRound: round,
+              retry,
+              ...(retry ? { level: undefined } : {}),
+            };
+          }),
+        );
+      }
+
+      if (state !== miniTestRef.current) setMiniTest(state);
+      if (rows.length > 0) {
+        if (miniChunkStartRef.current === null) miniChunkStartRef.current = size();
+        appendSet(rows);
+        closeMiniChunk(false);
+      }
+      if (finished) {
+        // 新しい語を出し切った：区切りの札を見せたまま、流し続ける出題へ戻す
+        closeMiniChunk(true);
+        miniChunkStartRef.current = null;
+        studyModeRef.current = "stream";
+        setStudyModeState("stream");
+        storage.set(STORAGE_KEYS.STUDY_MODE, "stream");
+        appendNextSet();
+      }
+    },
+    [setId, freshMiniWords, pickMiniCheck, toQuestions, setMiniTest, size, appendSet, closeMiniChunk, appendNextSet],
+  );
+
+  const miniUnlocked = hasFacility(mining, "prospect");
+  useEffect(() => {
+    if (!isLoaded || phase !== "quiz" || studyMode !== "mini" || !miniUnlocked) return;
+    if (!didInitQuestionRef.current) return;
+    feedMiniTest(entries);
+  }, [isLoaded, phase, studyMode, miniUnlocked, entries, feedMiniTest]);
+
+  /**
+   * 出題の流れを切り替える（流し続ける⇄小テスト）。押しても出題は止まらない。
+   * いま見えている窓の後ろに継ぎ足してあった、まだ答えていない設問だけを入れ替え、
+   * 窓の中はそのまま残す（答えている途中の欄を消さない）。
+   * 小テストは新語の発掘場を建てるまで使えない（押したら集落へ案内する）
+   */
+  const handleStudyModeChange = useCallback(
+    (next: StudyMode) => {
+      if (next === studyModeRef.current) return;
+      if (next === "mini" && !hasFacility(miningRef.current, "prospect")) {
+        router.push("/village");
+        return;
+      }
+      const cut = windowStart + QUIZ_WINDOW_SIZE;
+      if (truncate(cut)) {
+        chunkBoundsRef.current = trimChunkBounds(chunkBoundsRef.current, cut);
+        if (miniChunkStartRef.current !== null && miniChunkStartRef.current > cut) {
+          miniChunkStartRef.current = cut;
+        }
+      }
+      if (studyModeRef.current === "mini") {
+        // 小テストで出した分の残りを締めの範囲に入れる
+        closeMiniChunk(true);
+        miniChunkStartRef.current = null;
+      }
+      studyModeRef.current = next;
+      setStudyModeState(next);
+      storage.set(STORAGE_KEYS.STUDY_MODE, next);
+      if (next === "mini") {
+        miniChunkStartRef.current = size();
+        miniStartFlavorRef.current = true;
+      } else {
+        appendNextSet();
+      }
+    },
+    [windowStart, truncate, closeMiniChunk, size, appendNextSet, router],
+  );
 
   // ── 回答の確定 ─────────────────────────────────────────────────────────────
   /**
@@ -1338,8 +1595,12 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         liveStatsRef.current.get(entry.poolIndex),
         statsRef.current[entry.poolIndex],
       );
-      liveStatsRef.current.set(entry.poolIndex, statAfterAnswer(before, correct, byChoice));
-      const retained = isRetentionMoment(before, correct, byChoice);
+      // 小テストのループで出し直した設問は統計に数えない（lib/quizSet.ts）ので、定着も進めない
+      const counts = entry.retry !== true;
+      if (counts) {
+        liveStatsRef.current.set(entry.poolIndex, statAfterAnswer(before, correct, byChoice));
+      }
+      const retained = counts && isRetentionMoment(before, correct, byChoice);
       const weak = entry.weak === true;
       const revenge = entry.revenge === true;
       const wordKey = entry.item.id;
@@ -1652,6 +1913,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
   const unlocked = useMemo<UnlockedFeatures>(
     () => ({
       progress: hasFacility(mining, "survey"),
+      miniTest: hasFacility(mining, "prospect"),
+      checkTest: hasFacility(mining, "dressing"),
     }),
     [mining],
   );
@@ -1744,6 +2007,19 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       study: {
         answerStyle,
         onAnswerStyleChange: handleAnswerStyleChange,
+        studyMode: studyMode === "mini" && unlocked.miniTest ? "mini" : "stream",
+        onStudyModeChange: handleStudyModeChange,
+        miniLockedBy: unlocked.miniTest
+          ? null
+          : (FACILITIES.find((f) => f.id === "prospect")?.name ?? null),
+        miniStatus:
+          studyMode === "mini" && unlocked.miniTest && miniTest
+            ? {
+                label: miniTest.stage === "check" ? "確認テスト" : `第${miniTest.setNumber}セット`,
+                remaining: miniTest.remaining.length,
+                total: miniTest.words.length,
+              }
+            : null,
         status: {
           answered: answeredCount,
           setSize,
@@ -1846,6 +2122,9 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       submitChoice,
       answerStyle,
       handleAnswerStyleChange,
+      studyMode,
+      handleStudyModeChange,
+      miniTest,
       handleFocusSlot,
       registerInput,
       allCommitted,

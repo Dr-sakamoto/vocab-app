@@ -148,9 +148,10 @@ test("確認テスト：直前のセットで外した語を先に入れ、残�
     random: () => 0,
   });
   assert.equal(picked.length, CHECK_SIZE);
-  assert.deepEqual(picked.slice(0, CHECK_FROM_LAST_SET), ["set1", "set2"]);
+  // 直前のセットで外した語は必ず入り、間を空けるため後ろへ回る
+  assert.deepEqual(picked.slice(-CHECK_FROM_LAST_SET), ["set1", "set2"]);
   assert.ok(!picked.includes("strong"));
-  assert.equal(picked[2], "weak4");
+  assert.equal(picked[0], "weak4");
   assert.equal(new Set(picked).size, picked.length);
 });
 

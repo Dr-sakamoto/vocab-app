@@ -10,12 +10,20 @@ import { MinePanel, MineAudio, MineColumn, MineView, MineWorld, MINE_COLUMN_PX, 
 import { PlayEvaluation, PoolTier } from "@/lib/types";
 import { WeeklyGoalStatus } from "@/lib/weeklyGoal";
 import type { AnswerStyle } from "@/lib/answerStyle";
+import type { StudyMode } from "@/lib/miniTest";
 
 export interface StudyScreenProps {
   phase: "quiz" | "result";
   /** 回答の形（記述式／4択）。ヘッダーの切り替えからいつでも変えられる */
   answerStyle: AnswerStyle;
   onAnswerStyleChange: (style: AnswerStyle) => void;
+  /** 出題の流れ（流し続ける／小テスト）。ヘッダーの切り替えから変えられる */
+  studyMode: StudyMode;
+  onStudyModeChange: (mode: StudyMode) => void;
+  /** 小テストを開く施設の名前（まだ建てていなければ。建てていれば null） */
+  miniLockedBy: string | null;
+  /** 小テストのいまのループ（セットか確認テスト）と、まだ正解していない語の数 */
+  miniStatus: { label: string; remaining: number; total: number } | null;
   /** ヘッダーに出す学習の進み具合 */
   status: {
     /** 確定済みの回答数。出題中は正解数を出さない（結果発表まで伏せる） */
@@ -100,6 +108,10 @@ export default function StudyScreen({
   phase,
   answerStyle,
   onAnswerStyleChange,
+  studyMode,
+  onStudyModeChange,
+  miniLockedBy,
+  miniStatus,
   status,
   sheet,
   isGrading,
@@ -169,6 +181,15 @@ export default function StudyScreen({
             <div
               className={`flex min-h-0 items-center justify-between gap-2 ${focused ? "overflow-hidden" : ""}`}
             >
+              {phase === "quiz" && (
+                <div className={`min-w-0 ${chromeClass}`} aria-hidden={focused}>
+                  <StudyModeToggle
+                    value={studyMode}
+                    onChange={onStudyModeChange}
+                    lockedBy={miniLockedBy}
+                  />
+                </div>
+              )}
               <nav
                 className={`ml-auto flex shrink-0 items-center gap-1 rounded-md bg-surface-1 px-1 py-0.5 ${chromeClass}`}
                 aria-hidden={focused}
@@ -269,6 +290,15 @@ export default function StudyScreen({
               {phase === "quiz" && (
                 <AnswerStyleToggle value={answerStyle} onChange={onAnswerStyleChange} />
               )}
+              {phase === "quiz" && miniStatus && (
+                /* 小テストのいまのループと、まだ正解していない語の数（全部正解で次へ進む） */
+                <span className="tabular-nums text-[11px] text-ink-3" aria-live="polite">
+                  {miniStatus.label}
+                  <span className="ml-1.5 text-ink-2">
+                    残り {miniStatus.remaining}/{miniStatus.total}
+                  </span>
+                </span>
+              )}
             </div>
           </div>
 
@@ -359,6 +389,69 @@ export default function StudyScreen({
           )}
         </main>
       </div>
+    </div>
+  );
+}
+
+/**
+ * 出題の流れの切り替え（流し続ける／小テスト）。セッションの始めに選ぶもので、
+ * 1問ごとの操作ではない。回答中は操作ボタンと一緒に隠す。
+ * 小テストは新語の発掘場を建てるまで鍵を付けて見せ、押すと集落へ案内する。
+ */
+function StudyModeToggle({
+  value,
+  onChange,
+  lockedBy,
+}: {
+  value: StudyMode;
+  onChange: (mode: StudyMode) => void;
+  lockedBy: string | null;
+}) {
+  const options: { id: StudyMode; label: string }[] = [
+    { id: "stream", label: "流す" },
+    { id: "mini", label: "小テスト" },
+  ];
+  return (
+    <div
+      role="group"
+      aria-label="出題の流れ"
+      className="flex items-center rounded-md bg-surface-1 p-0.5 text-[11px]"
+    >
+      {options.map((option) => {
+        const selected = value === option.id;
+        const locked = option.id === "mini" && lockedBy !== null;
+        return (
+          <button
+            key={option.id}
+            type="button"
+            aria-pressed={selected}
+            title={locked ? `${lockedBy}を建てると使える` : undefined}
+            onClick={() => {
+              if (!selected) onChange(option.id);
+            }}
+            className={`flex items-center rounded px-2 py-1 transition-colors ${
+              selected ? "bg-surface-2 text-ink-1" : "text-ink-3 hover:text-ink-2"
+            } ${locked ? "opacity-60" : ""}`}
+          >
+            {locked && (
+              <svg
+                viewBox="0 0 24 24"
+                className="mr-1 h-3 w-3"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <rect x="5" y="11" width="14" height="10" rx="2" />
+                <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+              </svg>
+            )}
+            {option.label}
+          </button>
+        );
+      })}
     </div>
   );
 }

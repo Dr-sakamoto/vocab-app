@@ -4,7 +4,7 @@
  *
  * - ツルハシ：段が上がると掘れる鉱石が増える（lib/mining.ts の ORE_PICKAXE）。
  *   ブロックの中身は掘れる鉱石の中だけから抽選される（弱いうちは石炭・鉄ばかり）
- * - 施設：建てると機能が開く（記録所＝進捗ページ・苦手特訓場・新語の発掘場は、フラッシュ廃止後の小テストの解放に使う予定）
+ * - 施設：建てると機能が開く（記録所＝進捗ページ・新語の発掘場＝小テスト・苦手特訓場＝小テストの確認テスト）
  * - 増産所：何度でも強化でき、1段ごとに下限（amountFloor）が上がる。費用は1段ごとに 1.6 倍
  *
  * 費用の目安：1問正解あたり平均 約940（配当表の期待値）、1日 30〜50問。記録所と苦手特訓場は初日に届く。
@@ -58,8 +58,8 @@ export interface Facility {
 
 export const FACILITIES: Facility[] = [
   { id: "survey", name: "記録所", feature: "進捗ページが開く", cost: { coal: 500 * AMOUNT_SCALE, iron: 300 * AMOUNT_SCALE } },
-  { id: "dressing", name: "苦手特訓場", feature: "確認テストが開く（準備中）", cost: { coal: 1_500 * AMOUNT_SCALE, iron: 1_000 * AMOUNT_SCALE } },
-  { id: "prospect", name: "新語の発掘場", feature: "小テストが開く（準備中）", cost: { iron: 2_000 * AMOUNT_SCALE, copper: 500 * AMOUNT_SCALE } },
+  { id: "dressing", name: "苦手特訓場", feature: "小テストに確認テストが入る", cost: { coal: 1_500 * AMOUNT_SCALE, iron: 1_000 * AMOUNT_SCALE } },
+  { id: "prospect", name: "新語の発掘場", feature: "小テストが開く", cost: { iron: 2_000 * AMOUNT_SCALE, copper: 500 * AMOUNT_SCALE } },
 ];
 
 /** 増産所の1段目の費用。2段目からは 1.6 倍ずつ */

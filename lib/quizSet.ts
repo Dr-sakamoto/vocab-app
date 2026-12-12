@@ -49,6 +49,22 @@ export function canAdvanceWindow(entries: QuizEntry[], windowStart: number): boo
   return windowSlots(windowStart, entries.length).every((slot) => entries[slot].committed);
 }
 
+/** 10問ごとの締めの範囲（答案上の添字。end は含まない） */
+export interface ChunkBound {
+  start: number;
+  end: number;
+}
+
+/**
+ * 答案を from 番目から後ろで切り詰めたときの、締めの範囲の直し。
+ * 切った位置より後ろだけの範囲は消し、またがる範囲は切った位置で閉じる
+ */
+export function trimChunkBounds(bounds: ChunkBound[], from: number): ChunkBound[] {
+  return bounds
+    .map((bound) => ({ start: bound.start, end: Math.min(bound.end, from) }))
+    .filter((bound) => bound.end > bound.start);
+}
+
 /** 設問か（小テストの区切りに挟むフレーバーテキストの石板ではないか） */
 export function isQuestionEntry(entry: QuizEntry): boolean {
   return entry.flavor === undefined;

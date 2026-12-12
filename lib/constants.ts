@@ -120,6 +120,10 @@ export const STORAGE_KEYS = {
   DAILY_SETS: "vocab-daily-sets",
   DAILY_GOAL: "vocab-daily-goal",
   MINING: "vocab-mining",
+  /** 出題の流れ（流し続ける／小テスト）。lib/miniTest.ts */
+  STUDY_MODE: "vocab-study-mode",
+  /** 小テストの進み具合（lib/miniTest.ts の MiniTestState） */
+  MINI_TEST: "vocab-mini-test",
 } as const;
 
 export const BUTTON_CLASSES = {
