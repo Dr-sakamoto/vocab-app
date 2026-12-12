@@ -1,5 +1,6 @@
 "use client";
 
+import { RETENTION_LEVELS } from "@/lib/retention";
 import { speakEnglishWord } from "@/lib/speech";
 
 export interface QuestionCardProps {
@@ -29,6 +30,38 @@ export interface QuestionCardProps {
   weak?: boolean;
   /** 前に間違えた語（「取り返せ」）。苦手より優先して出す */
   revenge?: boolean;
+  /**
+   * 出した瞬間の定着レベル（0＝まだ答えていない新しい語〜5）。0 は「NEW」の札、
+   * 1〜5 は言葉を使わない5段のゲージで見せる。渡さなければどちらも出さない。
+   */
+  level?: 0 | 1 | 2 | 3 | 4 | 5;
+}
+
+/**
+ * 定着度の5段ゲージ。右上がりの5本の棒を、定着レベルの数だけ段の色で点す。
+ * 文字を使わず、色と本数だけで「どれくらい覚えているか」を読ませる。
+ * 絶対寸法で固定し、石板の高さも入力も動かさない。
+ */
+function RetentionGauge({ level }: { level: 1 | 2 | 3 | 4 | 5 }) {
+  const color = RETENTION_LEVELS[level].color;
+  return (
+    <span
+      role="img"
+      aria-label={`定着度 ${level}/5`}
+      className="ml-2 inline-flex h-3 items-end gap-[2px] align-middle"
+    >
+      {[1, 2, 3, 4, 5].map((step) => (
+        <span
+          key={step}
+          className={`w-[3px] rounded-[1px] ${step <= level ? "" : "bg-ink-3 opacity-30"}`}
+          style={{
+            height: `${4 + step * 1.6}px`,
+            ...(step <= level ? { backgroundColor: color } : {}),
+          }}
+        />
+      ))}
+    </span>
+  );
 }
 
 /**
@@ -53,6 +86,7 @@ export default function QuestionCard({
   audioOnly = false,
   weak = false,
   revenge = false,
+  level,
 }: QuestionCardProps) {
   // 目的語まで含めて読み上げる。チャンクごと音で覚えるほうが、
   // 句動詞単体で覚えるより意味の想起が速い。
@@ -85,6 +119,12 @@ export default function QuestionCard({
         <span className="ml-2 whitespace-nowrap text-[11px] tracking-[0.16em] text-ink-3">
           {partOfSpeech}
         </span>
+        {level === 0 && (
+          <span className="ml-2 inline-block whitespace-nowrap rounded-sm bg-surface-2 px-1.5 align-middle text-[10px] tracking-[0.12em] text-ink-2">
+            NEW
+          </span>
+        )}
+        {level !== undefined && level !== 0 && <RetentionGauge level={level} />}
         {revenge ? (
           <span className="ml-2 inline-block whitespace-nowrap rounded bg-accent px-1.5 align-middle text-[11px] text-accent-ink">
             取り返せ

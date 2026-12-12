@@ -76,7 +76,7 @@ test("セリフ体（--font-word）は出題語だけに使う", () => {
   const users = tsxFiles.filter((f) => /(?<!-)\bfont-word\b/.test(readSrc(f)));
   assert.deepEqual(
     users.sort(),
-    ["app/components/flash/FlashScreen.tsx", "app/components/game/QuestionCard.tsx"].sort(),
+    ["app/components/game/QuestionCard.tsx"].sort(),
     "出題カード以外でセリフ体が使われている",
   );
 });

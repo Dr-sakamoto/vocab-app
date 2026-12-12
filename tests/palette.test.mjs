@@ -195,9 +195,7 @@ test("コアループ画面に生の16進カラーが残っていない（トー
     "../app/components/game/QuestionCard.tsx",
     "../app/components/game/TypingAnswerRow.tsx",
     "../app/components/game/RetentionRing.tsx",
-    "../app/components/flash/FlashScreen.tsx",
     "../app/components/InlineResult.tsx",
-    "../app/components/ModeTabs.tsx",
   ];
   for (const file of files) {
     const source = readFileSync(new URL(file, import.meta.url), "utf8");

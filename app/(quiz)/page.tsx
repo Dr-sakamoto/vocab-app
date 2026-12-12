@@ -1,7 +1,6 @@
 "use client";
 
 import StudyScreen from "../components/game/StudyScreen";
-import FlashScreen from "../components/flash/FlashScreen";
 import SettingsModal from "../components/SettingsModal";
 import { useQuizGame } from "../contexts/QuizGameContext";
 
@@ -13,7 +12,7 @@ import { useQuizGame } from "../contexts/QuizGameContext";
  * `/result` への画面遷移として結果発表へ送る。
  */
 export default function Page() {
-  const { phase, mode, vocabIsEmpty, flash, study, settings } = useQuizGame();
+  const { phase, vocabIsEmpty, study, settings } = useQuizGame();
 
   if (vocabIsEmpty) {
     return (
@@ -28,12 +27,7 @@ export default function Page() {
 
   return (
     <>
-      {mode === "flash" || mode === "mistakeFlash" ? (
-        // 落とした語だけを流す復習と通常のフラッシュは、進行状態を共有しない
-        <FlashScreen key={flash.focusIndices ? "focus" : "pool"} {...flash} />
-      ) : (
-        <StudyScreen phase={phase} {...study} />
-      )}
+      <StudyScreen phase={phase} {...study} />
 
       <SettingsModal {...settings} />
     </>
