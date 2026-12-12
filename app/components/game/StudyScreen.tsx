@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import InlineResult, { RetentionSummary } from "../InlineResult";
 import QuizSheet, { QuizSheetProps } from "./QuizSheet";
-import WeeklyGoalBadge from "../WeeklyGoalBadge";
+import DayStartBanner from "./DayStartBanner";
 import LearningBadge from "./LearningBadge";
 import { MinePanel, MineAudio, MineColumn, MineView, MineWorld, MINE_COLUMN_PX, layerVars } from "./Mine";
 import { PlayEvaluation, PoolTier } from "@/lib/types";
@@ -24,7 +24,8 @@ export interface StudyScreenProps {
     setSize: number;
     /** 結果発表でだけ使う正解数 */
     score: number;
-    progressPct: number;
+    /** 保存した記録を読み終えたか（1日の最初のバナーを、古い値で出さないため） */
+    ready: boolean;
     weeklyGoal: WeeklyGoalStatus;
     /** 今日解き終えたセット数と、1日の目標セット数 */
     todaySets: number;
@@ -151,6 +152,16 @@ export default function StudyScreen({
           phase === "quiz" ? "" : "pb-3"
         }`}
       >
+        {/* 目標は1日の最初に一度だけ見せて消す。ヘッダーには常設しない（lib/dayStart.ts） */}
+        {phase === "quiz" && (
+          <DayStartBanner
+            ready={status.ready}
+            answered={status.answered}
+            weekly={status.weeklyGoal}
+            todaySets={status.todaySets}
+            dailyGoal={status.dailyGoal}
+          />
+        )}
         <header className="shrink-0">
           {/* 操作ボタン（集落・進捗・設定）は同じ1行に置き、回答中はこの行ごと隠す。
               隠す行を1つにまとめ、残す数字の行との間に空いた行（穴）を作らないため */}
@@ -258,22 +269,7 @@ export default function StudyScreen({
               {phase === "quiz" && (
                 <AnswerStyleToggle value={answerStyle} onChange={onAnswerStyleChange} />
               )}
-              <DailyGoalDots done={status.todaySets} goal={status.dailyGoal} />
-              <WeeklyGoalBadge status={status.weeklyGoal} />
             </div>
-          </div>
-
-          <div
-            className="gauge-track mt-2 h-1 w-full overflow-hidden rounded-full"
-            role="progressbar"
-            aria-valuenow={status.answered}
-            aria-valuemin={0}
-            aria-valuemax={status.setSize}
-          >
-            <div
-              className="h-full rounded-full bg-accent transition-all duration-300"
-              style={{ width: `${status.progressPct}%` }}
-            />
           </div>
 
         </header>
@@ -364,33 +360,6 @@ export default function StudyScreen({
         </main>
       </div>
     </div>
-  );
-}
-
-/**
- * 今日の目標の進み具合。目標までのセットを丸で並べ、解き終えたぶんを塗る。
- * 目標を超えたあとは丸を増やさず、数だけ添える（やりすぎを煽らない）。
- * 隣に週次目標（今週 n / 5 日）が並ぶので、文字は付けず丸だけにして幅を詰める。
- */
-function DailyGoalDots({ done, goal }: { done: number; goal: number }) {
-  const reached = done >= goal;
-  return (
-    <span
-      className="flex items-center gap-1"
-      role="img"
-      title={`今日の目標 ${goal} セット`}
-      aria-label={`今日の目標 ${goal} セット中 ${Math.min(done, goal)} セット`}
-    >
-      {Array.from({ length: goal }).map((_, i) => (
-        <span
-          key={i}
-          className={`h-1.5 w-1.5 rounded-full ${
-            i < done ? (reached ? "bg-positive" : "bg-accent") : "bg-line-strong"
-          }`}
-        />
-      ))}
-      {done > goal && <span className="tabular-nums text-positive">+{done - goal}</span>}
-    </span>
   );
 }
 
