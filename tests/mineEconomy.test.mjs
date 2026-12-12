@@ -48,10 +48,10 @@ test("施設は費用が足りるときだけ建ち、払った分だけ在庫�
   const survey = FACILITIES.find((f) => f.id === "survey");
   let state = createMiningState(1);
   assert.equal(buildFacility(state, "survey"), null, "足りなければ建たない");
-  state = { ...state, resources: { ...state.resources, coal: 120_000, iron: 66_000 } };
+  state = { ...state, resources: { ...state.resources, coal: 520 * AMOUNT_SCALE, iron: 300 * AMOUNT_SCALE } };
   const built = buildFacility(state, "survey");
   assert.ok(built);
-  assert.equal(built.resources.coal, 120_000 - survey.cost.coal);
+  assert.equal(built.resources.coal, 520 * AMOUNT_SCALE - survey.cost.coal);
   assert.equal(built.resources.iron, 0);
   assert.ok(hasFacility(built, "survey"));
   assert.equal(buildFacility(rich(built), "survey"), null, "建設済みは建たない");

@@ -10,7 +10,7 @@
  *     中身が出る。消化し切らずに次のセットへ進めば、残りは保留に持ち越す。
  *
  * 出てくるものは2系統：
- *   - 資源鉱石（石炭・鉄・銅・銀・金）：1振りで1種類、数は 0〜999,999 の広い幅で
+ *   - 資源鉱石（石炭・鉄・銅・銀・金）：1振りで1種類、数は 1〜9,999 の幅で
  *     振れる（下限は強化で上がる）。数が積み上がる。
  *     使い道（経済）は保留中で、いまは貯めるだけ。
  *   - 標本鉱物（実在の鉱物 50 種）：図鑑のコンプリート用。
@@ -28,7 +28,7 @@ export interface ResourceOre {
   /** レア度（星の数 1〜5） */
   rarity: number;
   /**
-   * 1個あたりの価値の倍率。数の振れ幅は全種類同じ（0〜999,999）なので、
+   * 1個あたりの価値の倍率。数の振れ幅は全種類同じ（1〜9,999）なので、
    * 珍しさの差はここ（と使い道）で付ける
    */
   value: number;
@@ -80,7 +80,7 @@ export function resourceValue(resources: Record<ResourceId, number>): number {
 }
 
 /** 1振りで出る資源の数の上限。幅は最初から最後まで変わらない */
-export const AMOUNT_MAX = 999_999;
+export const AMOUNT_MAX = 9_999;
 
 export type PayoutTierId = "small" | "mid" | "big" | "huge" | "max";
 
@@ -96,18 +96,19 @@ export interface PayoutTier {
 }
 
 /**
- * 配当表。数は 0〜999,999 の幅で、ふだんは3桁に抑えて、まれに4桁、もっとまれに6桁へ跳ねる。
- * 中（〜9,999）と大当たり（100,000〜）の間（5桁）を空けて、当たったときの差を桁で見せる
- * （予測と結果のずれを大きくする）。
- * 大当たり以上は合わせて 6% 弱（20問に1回くらい）に絞り、出るたびに特別にする。
- * 999,999 ちょうどは MAX として別枠にする。
+ * 配当表。数は 1〜9,999 の中で完結させる。ふだんは3桁以下に抑え、まれに4桁へ跳ねる。
+ * 行は重ならず、境目を1.1倍以上あける（500→1,000・3,000→5,000・7,500→9,000・9,000→9,999）。
+ * 数の桁の差は小さいので、大当たり以上は演出（金色・札・逆転・予告）で見せる。
+ * 大当たり以上は合わせて約5%（20問に1回くらい）に絞り、出るたびに特別にする。
+ * 特大は 9,000 ちょうど、9,999 ちょうどは MAX として別枠にする。
+ * 先頭は必ず「普通」（取り返せは普通を飛ばして中以上に寄せる）。
  */
 export const PAYOUT_TIERS: PayoutTier[] = [
-  { id: "small", label: "", chance: 0.74, min: 10, max: 999 },
-  { id: "mid", label: "", chance: 0.2, min: 1_000, max: 9_999 },
-  { id: "big", label: "大当たり", chance: 0.045, min: 100_000, max: 499_999 },
-  { id: "huge", label: "特大", chance: 0.012, min: 500_000, max: 999_998 },
-  { id: "max", label: "MAX", chance: 0.003, min: AMOUNT_MAX, max: AMOUNT_MAX },
+  { id: "small", label: "", chance: 0.749, min: 1, max: 500 },
+  { id: "mid", label: "", chance: 0.2, min: 1_000, max: 3_000 },
+  { id: "big", label: "大当たり", chance: 0.04, min: 5_000, max: 7_500 },
+  { id: "huge", label: "特大", chance: 0.01, min: 9_000, max: 9_000 },
+  { id: "max", label: "MAX", chance: 0.001, min: AMOUNT_MAX, max: AMOUNT_MAX },
 ];
 
 /**
@@ -129,20 +130,30 @@ export function expectedPayout(tiers: PayoutTier[] = PAYOUT_TIERS): number {
 
 /**
  * 1振りの期待値の新旧の比（expectedPayout(PAYOUT_TIERS) / expectedPayout(LEGACY_PAYOUT_TIERS)
- * ≒ 26,973 / 122.8 ≒ 219.7）を丸めた倍率。経済の費用・産出・下限の上げ幅と、
- * 既存の在庫の移行（normalizeMiningState）に同じ倍率を掛けて、学習量に対する進み方を保つ。
+ * ≒ 938 / 122.8 ≒ 7.6）を丸めた倍率。経済の費用・産出・下限の上げ幅は、以前（幅 0〜1000 のころ）の
+ * 値のこの倍。既存の在庫の移行（normalizeMiningState）にも使い、学習量に対する進み方を保つ。
  */
-export const AMOUNT_SCALE = 220;
+export const AMOUNT_SCALE = 8;
+
+/** 幅が 0〜999,999 だったころの倍率（版 2 の保存値を今の単位へ掛け直すためだけに残す） */
+export const AMOUNT_SCALE_V2 = 220;
 
 /**
- * 資源の数の単位の版。1：幅 0〜1000 のころ、2：幅 0〜999,999（AMOUNT_SCALE 倍）。
- * 古い版の保存値は、読み込むときに1回だけ AMOUNT_SCALE 倍に掛け直す。
+ * 資源の数の単位の版。1：幅 0〜1000 のころ、2：幅 0〜999,999（以前の値の 220 倍）、
+ * 3：幅 1〜9,999（以前の値の AMOUNT_SCALE 倍）。古い版の保存値は、読み込むときに1回だけ今の単位へ掛け直す。
  */
-export const AMOUNT_VERSION = 2;
+export const AMOUNT_VERSION = 3;
+
+/** 版 version の保存値を今の単位へ掛け直す倍率 */
+function migrationFactor(version: number): number {
+  if (version >= AMOUNT_VERSION) return 1;
+  if (version >= 2) return AMOUNT_SCALE / AMOUNT_SCALE_V2;
+  return AMOUNT_SCALE;
+}
 
 /**
  * 「取り返せ」の語は普通（3桁）を外し、4桁以上が確定する。抽選値をこの位置から上へ寄せる
- * （大当たり以上は 1/4 ほどに上がる）。
+ * （大当たり以上は 1/5 ほどに上がる）。
  */
 export const REVENGE_MIN_ROLL = PAYOUT_TIERS[0].chance;
 
@@ -162,7 +173,7 @@ export function payoutOf(roll: number): { tier: PayoutTier; base: number } {
 }
 
 /**
- * 1振りで出る数。配当表で 0〜999,999 の数を決め、amountFloor（強化で上がる下限）から
+ * 1振りで出る数。配当表で 1〜9,999 の数を決め、amountFloor（強化で上がる下限）から
  * AMOUNT_MAX までの幅へ縮める。下限が上がっても段の確率と順序は変わらず、上限も変わらない。
  * roll は坑道に先に埋まっている値（blockAt）。
  */
@@ -320,7 +331,7 @@ export const FEVER_ENTRY_CHANCE = 1 / 3;
 export const FEVER_LENGTH = 10;
 /** 確変の10問が終わるたびの継続率 */
 export const FEVER_CONTINUE_CHANCE = 0.65;
-/** 確変中の下限の上乗せ（以前の +300 の AMOUNT_SCALE 倍） */
+/** 確変中の下限の上乗せ（以前の +300 の AMOUNT_SCALE 倍。数の幅が 9,999 までなので約4分の1の高さ） */
 export const FEVER_FLOOR_BONUS = 300 * AMOUNT_SCALE;
 /** 確変中の標本の当たり率の倍率 */
 export const FEVER_SPECIMEN_MULTIPLIER = 3;
@@ -341,7 +352,7 @@ export const WEAK_SPECIMEN_MULTIPLIER = 2;
 export interface MiningState {
   /**
    * 資源の数の単位の版（AMOUNT_VERSION）。無い・古い保存値は、読み込むときに在庫と
-   * 下限を AMOUNT_SCALE 倍に掛け直してから今の版を付ける（二重には掛からない）
+   * 下限を今の単位へ掛け直してから今の版を付ける（二重には掛からない）
    */
   amountVersion: number;
   /** ユーザーごとの坑道のシード。中身の抽選はここで先に決まっている */
@@ -462,13 +473,13 @@ export function normalizeMiningState(raw: unknown): MiningState {
   const r = raw as Partial<MiningState>;
   const seed = Number(r.seed);
   if (!Number.isFinite(seed)) return createMiningState();
-  // 古い版（幅 0〜1000 のころ）の在庫と下限は AMOUNT_SCALE 倍に掛け直す。
+  // 古い版（幅 0〜1000・0〜999,999 のころ）の在庫と下限は今の単位へ掛け直す。
   // 戻り値には今の版を付けるので、もう一度読み込んでも二重には掛からない
-  const scale = nonNegInt(r.amountVersion) < AMOUNT_VERSION ? AMOUNT_SCALE : 1;
+  const scale = migrationFactor(nonNegInt(r.amountVersion));
   const resources = emptyResources();
   for (const ore of RESOURCE_ORES) {
     resources[ore.id] =
-      nonNegInt((r.resources as Record<string, unknown> | undefined)?.[ore.id]) * scale;
+      Math.round(nonNegInt((r.resources as Record<string, unknown> | undefined)?.[ore.id]) * scale);
   }
   const specimens: Record<string, number> = {};
   for (const sp of SPECIMENS) {
@@ -484,7 +495,7 @@ export function normalizeMiningState(raw: unknown): MiningState {
     heat: Math.min(HEAT_MAX - 1, nonNegInt(r.heat)),
     feverLeft: nonNegInt(r.feverLeft),
     feverChain: nonNegInt(r.feverChain),
-    amountFloor: clampFloor(nonNegInt(r.amountFloor) * scale),
+    amountFloor: clampFloor(Math.round(nonNegInt(r.amountFloor) * scale)),
     pickaxe: Math.min(PICKAXE_MAX, nonNegInt(r.pickaxe)),
     facilities: FACILITY_IDS.filter(
       (id) => Array.isArray(r.facilities) && (r.facilities as unknown[]).includes(id),

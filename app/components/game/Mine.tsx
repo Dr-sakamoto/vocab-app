@@ -1406,7 +1406,7 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
         <span className="shrink-0 opacity-50">
           <OreIcon color={findColor(find)} specimen={find.kind === "specimen"} className="h-4 w-4" />
         </span>
-        {/* 逃した数（最大 999,999）は狭ければ「…」で縮める。石板からはみ出さない */}
+        {/* 逃した数（最大 9,999）は狭ければ「…」で縮める。石板からはみ出さない */}
         <span className="min-w-0 truncate text-xs tabular-nums line-through">
           {findName(find)}
           {find.kind === "resource" ? ` ${formatAmount(amount)}` : ""}
