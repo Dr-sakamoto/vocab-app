@@ -1,4 +1,5 @@
 import { hasRecoveredFromMistakes } from "./flashWeight";
+import { KNOWN_ON_FIRST_SIGHT_STREAK } from "./reviewSchedule";
 import { SessionAnswer, WordStat } from "./types";
 
 /**
@@ -13,9 +14,25 @@ import { SessionAnswer, WordStat } from "./types";
 const RETAINED_MIN_CORRECT = 2;
 
 /**
+ * 初めて出した語に迷わず正解し、既知の語として1週間後の復習へ回された語か
+ * （lib/reviewSchedule.ts の KNOWN_ON_FIRST_SIGHT_STREAK）。
+ *
+ * 正解は1回だけで、その後ひとつも間違えていない。出題側はこの語を
+ * 「もう知っている」として覚えかけの枠から外すので、表示側（定着数・地層図・岩盤・
+ * 定着レベル）も同じく定着として数える。数えないと、知っている語を何百語流しても
+ * 定着数が1週間動かず、語彙力のある人ほどペースが遅く見える。
+ */
+export function isKnownOnFirstSight(stat: WordStat | undefined): boolean {
+  if (!stat) return false;
+  if (stat.correct !== 1 || stat.wrong !== 0) return false;
+  return (stat.correctStreak ?? 0) >= KNOWN_ON_FIRST_SIGHT_STREAK;
+}
+
+/**
  * その語が定着済みか。
  *
- * 条件は2つで、どちらも既存のチューニングから借りている：
+ * 初見で即答した既知の語（isKnownOnFirstSight）は、正解1回でも定着に数える。
+ * それ以外は条件が2つで、どちらも既存のチューニングから借りている：
  *   1. 正解を RETAINED_MIN_CORRECT 回以上積んでいる（まぐれ除け）
  *   2. 誤答に対して正解が十分多い（hasRecoveredFromMistakes、誤答1回につき正解2回）
  *
@@ -23,6 +40,7 @@ const RETAINED_MIN_CORRECT = 2;
  * 「苦手フラッシュを卒業した語」と「リングで定着に数える語」がズレない。
  */
 export function isRetained(stat: WordStat | undefined): boolean {
+  if (isKnownOnFirstSight(stat)) return true;
   const correct = stat?.correct ?? 0;
   if (correct < RETAINED_MIN_CORRECT) return false;
   return hasRecoveredFromMistakes(stat);
@@ -70,6 +88,8 @@ export const RETENTION_LEVELS: RetentionLevel[] = [
  * 出題されたが1問も正解できていない語（wrong > 0）は Lv.1 に区別する。
  */
 export function getRetentionLevel(stat: WordStat | undefined): RetentionLevel["level"] {
+  // 初見で即答した既知の語は、正解2〜3回ぶん（Lv.3）から始める
+  if (isKnownOnFirstSight(stat)) return 3;
   const correct = stat?.correct ?? 0;
   const wrong = stat?.wrong ?? 0;
   if (correct === 0 && wrong === 0) return 0;
