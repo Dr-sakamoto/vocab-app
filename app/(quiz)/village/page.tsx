@@ -13,7 +13,14 @@ import {
   PickaxeArt,
 } from "../../components/village/VillageArt";
 import { FacilityId } from "@/lib/mining";
-import { DRILL_LEVEL_MAX, DRILL_MAX_HOURS, DRILL_STEPS } from "@/lib/drills";
+import {
+  DRILL_KINDS,
+  DRILL_LEVEL_MAX,
+  DRILL_MAX_HOURS,
+  DRILL_STEPS,
+  DRILL_YIELD_BY_KIND,
+} from "@/lib/drills";
+import type { DrillKind } from "@/lib/drills";
 import { REFINERY_FLOOR_STEP } from "@/lib/mineEconomy";
 import { formatCompact } from "@/lib/amountFormat";
 
@@ -80,7 +87,7 @@ export default function VillagePage() {
         {slot === null ? (
           <BuildingDetail village={village} kind={selected} />
         ) : (
-          <DrillDetail village={village} slot={slot} />
+          <DrillDetail key={slot} village={village} slot={slot} />
         )}
         {village.drills.slots > 0 && <DrillSummary village={village} now={now} />}
         <PickaxeRow village={village} />
@@ -325,8 +332,20 @@ function DrillPlot({ i, j, open, next }: { i: number; j: number; open: boolean; 
   );
 }
 
-/** 建てたドリル：やぐらと、地面へ刺さるドリル。Lvはバッジで見せる */
-function DrillRig({ cx, cy, level, running }: { cx: number; cy: number; level: number; running: boolean }) {
+/** 建てたドリル：やぐらと、地面へ刺さるドリル。Lvはバッジで、掘る鉱石は台座の鉱石の色で見せる */
+function DrillRig({
+  cx,
+  cy,
+  level,
+  running,
+  oreColor,
+}: {
+  cx: number;
+  cy: number;
+  level: number;
+  running: boolean;
+  oreColor: string;
+}) {
   return (
     <g stroke="var(--mine-outline)" strokeWidth="1" strokeLinejoin="round" aria-hidden>
       <ellipse cx={cx} cy={cy + 3} rx="15" ry="6" fill="#000" opacity="0.18" stroke="none" />
@@ -334,6 +353,11 @@ function DrillRig({ cx, cy, level, running }: { cx: number; cy: number; level: n
       <polygon points={`${cx - 11},${cy + 2} ${cx},${cy + 8} ${cx},${cy + 13} ${cx - 11},${cy + 7}`} fill="#6f7882" />
       <polygon points={`${cx + 11},${cy + 2} ${cx},${cy + 8} ${cx},${cy + 13} ${cx + 11},${cy + 7}`} fill="#58616b" />
       <polygon points={`${cx - 5},${cy} ${cx},${cy - 22} ${cx + 5},${cy}`} fill="#d9a441" />
+      {/* 掘っている鉱石（台座の手前に積んだ塊） */}
+      <polygon
+        points={`${cx - 12},${cy + 9} ${cx - 9},${cy + 4} ${cx - 4},${cy + 5} ${cx - 3},${cy + 10} ${cx - 8},${cy + 12}`}
+        fill={oreColor}
+      />
       <motion.g
         animate={running ? { x: [0, 1.2, 0, -1.2, 0] } : { x: 0 }}
         transition={{ duration: 0.35, repeat: Infinity }}
@@ -453,6 +477,7 @@ function Scene({
                 cy={cy}
                 level={village.drills.levels[slot]}
                 running={village.drills.coal > 0}
+                oreColor={oreOf(village, village.drills.kinds[slot]).color}
               />
             );
           })}
@@ -527,7 +552,7 @@ function Scene({
             aria-label={
               slot < village.drills.slots
                 ? level > 0
-                  ? `ドリル${slot + 1}（Lv${level}）`
+                  ? `${drillName(village, village.drills.kinds[slot])}（Lv${level}）`
                   : `ドリル${slot + 1}（空き）`
                 : `ドリルの枠${slot + 1}（未開放）`
             }
@@ -683,6 +708,56 @@ function BuildingDetail({ village, kind }: { village: VillageProps; kind: Buildi
   );
 }
 
+/** 在庫の並びから鉱石の名前と色を引く */
+function oreOf(village: VillageProps, id: string): { name: string; color: string } {
+  const ore = village.resources.find((r) => r.id === id);
+  return { name: ore?.name ?? id, color: ore?.color ?? "#888" };
+}
+
+/** 鉄ドリル・銅ドリル… の名前 */
+function drillName(village: VillageProps, kind: string): string {
+  return `${oreOf(village, kind).name.replace("鉱石", "")}ドリル`;
+}
+
+/**
+ * 空いた枠にどのドリルを置くかを選ぶ。4種類を並べ、それぞれの1時間の産出（Lv1）を添える。
+ * 安い鉱石のドリルほど多く出て、価値の合計はどれも同じ。置いたら替わらない
+ */
+function DrillKindPicker({
+  village,
+  value,
+  onChange,
+}: {
+  village: VillageProps;
+  value: DrillKind;
+  onChange: (kind: DrillKind) => void;
+}) {
+  return (
+    <div className="grid grid-cols-4 gap-1" role="radiogroup" aria-label="置くドリル">
+      {DRILL_KINDS.map((kind) => {
+        const ore = oreOf(village, kind);
+        const active = kind === value;
+        return (
+          <button
+            key={kind}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(kind)}
+            className={`flex flex-col items-center gap-0.5 rounded-md border px-1 py-1.5 text-[11px] transition ${
+              active ? "border-accent bg-accent/15 text-ink-1" : "border-line text-ink-3"
+            }`}
+          >
+            <OreIcon color={ore.color} className="h-5 w-5" />
+            <span className="truncate">{drillName(village, kind)}</span>
+            <span className="tabular-nums">{compact(Math.floor(DRILL_YIELD_BY_KIND[kind]))}/時</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 const REASON_TEXT: Record<string, string> = {
   slot: "先に前の枠を開く",
   max: "このドリルは最大まで強化した",
@@ -695,6 +770,9 @@ function DrillDetail({ village, slot }: { village: VillageProps; slot: number })
   const level = d.levels[slot] ?? 0;
   const block = d.blocked[slot];
   const needed = d.retainedNeeded;
+  // 空いた枠に置くドリルの種類（建てるまでの選択）
+  const [kind, setKind] = useState<DrillKind>("iron");
+  const placed = level > 0 ? d.kinds[slot] : null;
 
   return (
     <motion.div
@@ -705,7 +783,10 @@ function DrillDetail({ village, slot }: { village: VillageProps; slot: number })
       className="stone-panel flex flex-col gap-2 p-3"
     >
       <div className="flex items-center gap-2">
-        <span className="text-sm text-ink-1">ドリル {slot + 1}</span>
+        {placed && <OreIcon color={oreOf(village, placed).color} className="h-4 w-4" />}
+        <span className="text-sm text-ink-1">
+          {placed ? drillName(village, placed) : `ドリルの枠 ${slot + 1}`}
+        </span>
         <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] tabular-nums text-ink-2">
           {opened ? `Lv ${level} / ${DRILL_LEVEL_MAX}` : "未開放"}
         </span>
@@ -725,6 +806,7 @@ function DrillDetail({ village, slot }: { village: VillageProps; slot: number })
         )
       ) : d.stepCost ? (
         <>
+          {level === 0 && <DrillKindPicker village={village} value={kind} onChange={setKind} />}
           {needed !== null && (
             <div className="flex items-center gap-2 text-[11px] tabular-nums text-ink-3">
               <span>定着語</span>
@@ -741,9 +823,9 @@ function DrillDetail({ village, slot }: { village: VillageProps; slot: number })
           )}
           <CostBars lines={d.stepCost} />
           <BuildButton
-            label={level === 0 ? "建てる" : "強化する"}
+            label={level === 0 ? `${drillName(village, kind)}を置く` : "強化する"}
             disabled={!village.ready || block !== "ok"}
-            onClick={() => d.onUpgrade(slot)}
+            onClick={() => d.onUpgrade(slot, kind)}
           />
           {block === "max" && <span className="text-xs text-ink-3">{REASON_TEXT.max}</span>}
         </>

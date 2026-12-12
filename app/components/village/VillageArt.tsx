@@ -154,6 +154,21 @@ export function PickaxeArt({ level, className = "h-12 w-12" }: { level: number; 
   );
 }
 
+/** ドリルの小さな絵（集落の手前に建つやぐらと同じ色）。坑道の断面の上の目標に使う */
+export function DrillIcon({ className = "h-12 w-12" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 40 40" className={className} aria-hidden>
+      <g stroke={OUTLINE} strokeWidth="1.4" strokeLinejoin="round">
+        <polygon points="6,28 20,34 34,28 20,22" fill="#9aa3ad" />
+        <polygon points="6,28 20,34 20,38 6,32" fill="#6f7882" />
+        <polygon points="34,28 20,34 20,38 34,32" fill="#58616b" />
+        <polygon points="13,27 20,6 27,27" fill="#d9a441" />
+        <polygon points="16,7 24,7 20,1" fill="#cfd6dd" />
+      </g>
+    </svg>
+  );
+}
+
 /** 施設で開く機能のアイコン（進捗＝棒グラフ、テスト系＝稲妻、精錬＝下限が上がる矢印） */
 export function FeatureIcon({
   kind,

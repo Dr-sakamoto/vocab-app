@@ -1,6 +1,10 @@
 /**
  * 自動採掘場（ドリル）。放っておいても鉱石が貯まる施設で、石炭を燃料に動く。
  *
+ * - ドリルは種類別：鉄ドリル・銅ドリル・銀ドリル・金ドリル。空いた枠にどれを置くかを建てるときに選び、
+ *   置いたら替わらない（1台が掘るのは1種類）。
+ *   種類ごとの産出の個数は、価値（value）の合計がどの種類でも同じになるように決める
+ *   （以前の「鉄55・銅31・銀11・金3.6 を混ぜて 120個」と同じ価値。安い鉱石ほど多く出る）
  * - 枠は10・各Lvは10段階（有限）。枠の開放（土地代）は金、建設・強化は建材（鉄・銅）
  * - 稼働は石炭を食う。石炭は手掘りでしか手に入らず、ドリルは石炭を産まない
  *   （標本鉱物も産まない。図鑑は学習に縛る）。石炭が尽きたら止まるだけ（罰は無い）
@@ -15,14 +19,17 @@
  * 数字は実際の利用で調整する（docs/MINING_ROADMAP.md）。
  */
 import { Cost, canAfford } from "./mineEconomy";
-import { AMOUNT_SCALE, MiningState, ResourceId } from "./mining";
+import { AMOUNT_SCALE, DRILL_KINDS, DrillKind, MiningState, RESOURCE_ORES, ResourceId } from "./mining";
+
+export { DRILL_KINDS };
+export type { DrillKind };
 
 export const DRILL_SLOTS = 10;
 export const DRILL_LEVEL_MAX = 10;
 export const DRILL_STEPS = DRILL_SLOTS * DRILL_LEVEL_MAX;
 /** n 段目に要る定着語数の係数（n 段目＝定着 10×n 語） */
 export const DRILL_RETAINED_PER_STEP = 10;
-/** 1Lvあたり1時間の産出（鉱石の個数の合計。以前の 15 の AMOUNT_SCALE 倍） */
+/** 1Lvあたり1時間の産出の基準（混ぜて掘っていたころの個数の合計。以前の 15 の AMOUNT_SCALE 倍） */
 export const DRILL_YIELD_PER_LEVEL_HOUR = 15 * AMOUNT_SCALE;
 /** 1Lvあたり1時間の石炭（以前の 2 の AMOUNT_SCALE 倍） */
 export const DRILL_FUEL_PER_LEVEL_HOUR = 2 * AMOUNT_SCALE;
@@ -31,9 +38,9 @@ export const DRILL_MAX_HOURS = 8;
 
 const HOUR_MS = 3_600_000;
 
-/** 産出の内訳（鉄・銅・銀・金）。石炭は産まない */
-export const DRILL_SHARES: { id: ResourceId; share: number }[] = (() => {
-  const raw: [ResourceId, number][] = [
+/** 混ぜて掘っていたころの内訳（鉄・銅・銀・金）。種類ごとの産出を決める基準にだけ使う */
+export const DRILL_SHARES: { id: DrillKind; share: number }[] = (() => {
+  const raw: [DrillKind, number][] = [
     ["iron", 55],
     ["copper", 31],
     ["silver", 11],
@@ -41,6 +48,23 @@ export const DRILL_SHARES: { id: ResourceId; share: number }[] = (() => {
   ];
   const total = raw.reduce((sum, [, n]) => sum + n, 0);
   return raw.map(([id, n]) => ({ id, share: n / total }));
+})();
+
+function valueOf(id: ResourceId): number {
+  return RESOURCE_ORES.find((ore) => ore.id === id)?.value ?? 1;
+}
+
+/**
+ * 種類ごとの、1Lvあたり1時間の産出（個数）。どの種類も価値の合計は同じで、
+ * 混ぜて掘っていたころの1時間ぶんの価値に合わせる（鉄 約504・銅 約202・銀 約50・金 約10）
+ */
+export const DRILL_YIELD_BY_KIND: Record<DrillKind, number> = (() => {
+  const mixedValue = DRILL_SHARES.reduce((sum, { id, share }) => sum + share * valueOf(id), 0);
+  const perHourValue = DRILL_YIELD_PER_LEVEL_HOUR * mixedValue;
+  return Object.fromEntries(DRILL_KINDS.map((id) => [id, perHourValue / valueOf(id)])) as Record<
+    DrillKind,
+    number
+  >;
 })();
 
 /** n 段目（1〜100）の建設・強化費。1段ごとに 3% ずつ上がる */
@@ -125,9 +149,15 @@ export function drillReport(state: MiningState, now: number): DrillReport {
   const hours = Math.min(DRILL_MAX_HOURS, elapsedMs(state, now) / HOUR_MS);
   const fuelNeed = Math.ceil(level * DRILL_FUEL_PER_LEVEL_HOUR * hours);
   const runRatio = fuelNeed <= 0 ? 0 : Math.min(1, state.resources.coal / fuelNeed);
+  const raw: Partial<Record<ResourceId, number>> = {};
+  state.drills.forEach((lv, slot) => {
+    if (lv <= 0) return;
+    const kind = state.drillKinds[slot] ?? "iron";
+    raw[kind] = (raw[kind] ?? 0) + lv * DRILL_YIELD_BY_KIND[kind] * hours * runRatio;
+  });
   const yields: Partial<Record<ResourceId, number>> = {};
-  for (const { id, share } of DRILL_SHARES) {
-    const amount = Math.floor(level * DRILL_YIELD_PER_LEVEL_HOUR * hours * runRatio * share);
+  for (const [id, n] of Object.entries(raw) as [ResourceId, number][]) {
+    const amount = Math.floor(n);
     if (amount > 0) yields[id] = amount;
   }
   return { hours, fuelNeed, runRatio, yields, fuelUsed: Math.min(state.resources.coal, Math.ceil(fuelNeed * runRatio)) };
@@ -143,21 +173,28 @@ export function collectDrills(state: MiningState, now: number): MiningState {
   return { ...state, resources, drillsAt: now };
 }
 
-/** 枠 slot のドリルを1段進める（建設も強化も同じ）。回収してから進める。進められなければ null */
+/**
+ * 枠 slot のドリルを1段進める（建設も強化も同じ）。回収してから進める。進められなければ null。
+ * 空いた枠に建てるときは kind（どのドリルを置くか）を使う。建っているドリルの種類は替わらない
+ */
 export function upgradeDrill(
   state: MiningState,
   slot: number,
   retained: number,
   now: number,
+  kind: DrillKind = "iron",
 ): MiningState | null {
+  if (!DRILL_KINDS.includes(kind)) return null;
   const collected = collectDrills(state, now);
   if (drillBlockedBy(collected, slot, retained) !== "ok") return null;
   const n = nextDrillStep(collected) as number;
   const paid = pay(collected, drillStepCost(n)) as MiningState;
   const drills = [...paid.drills];
+  const drillKinds = [...paid.drillKinds];
+  if (drills[slot] === 0) drillKinds[slot] = kind;
   drills[slot] += 1;
   // 最初の1台を建てた時点から数え始める
-  return { ...paid, drills, drillsAt: paid.drillsAt > 0 ? paid.drillsAt : now };
+  return { ...paid, drills, drillKinds, drillsAt: paid.drillsAt > 0 ? paid.drillsAt : now };
 }
 
 /** 一時停止（施設・経済オフ）。ここまでの経過は残す */

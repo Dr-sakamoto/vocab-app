@@ -20,6 +20,10 @@
 
 export type ResourceId = "coal" | "iron" | "copper" | "silver" | "gold";
 
+/** ドリルが掘れる鉱石の種類（石炭は手掘りだけ。lib/drills.ts） */
+export type DrillKind = "iron" | "copper" | "silver" | "gold";
+export const DRILL_KINDS: DrillKind[] = ["iron", "copper", "silver", "gold"];
+
 export interface ResourceOre {
   id: ResourceId;
   name: string;
@@ -390,6 +394,8 @@ export interface MiningState {
   drillSlots: number;
   /** 枠ごとのドリルのLv（0：未建設〜10）。長さは常に DRILL_SLOTS */
   drills: number[];
+  /** 枠ごとに置いたドリルの種類（鉄・銅・銀・金ドリル）。建てたときに決まる。長さは常に DRILL_SLOTS。未設定は鉄 */
+  drillKinds: DrillKind[];
   /** ドリルの稼働を数え始めた時刻（ms）。回収のたびに進める。0：まだ動かしていない */
   drillsAt: number;
   /** 施設・経済を一時停止した時刻（ms）。0：停止していない */
@@ -452,6 +458,7 @@ export function createMiningState(seed: number = randomSeed()): MiningState {
     specimens: {},
     drillSlots: 0,
     drills: Array.from({ length: 10 }, () => 0),
+    drillKinds: Array.from({ length: 10 }, (): DrillKind => "iron"),
     drillsAt: 0,
     drillsPausedAt: 0,
     revenge: [],
@@ -513,6 +520,11 @@ export function normalizeMiningState(raw: unknown): MiningState {
     drills: Array.from({ length: 10 }, (_, i) =>
       Math.min(10, nonNegInt(Array.isArray(r.drills) ? (r.drills as unknown[])[i] : 0)),
     ),
+    // 種類が無い古い保存値（混ぜて掘っていたころ）は鉄ドリルにする
+    drillKinds: Array.from({ length: 10 }, (_, i): DrillKind => {
+      const kind = Array.isArray(r.drillKinds) ? (r.drillKinds as unknown[])[i] : undefined;
+      return DRILL_KINDS.includes(kind as DrillKind) ? (kind as DrillKind) : "iron";
+    }),
     drillsAt: nonNegInt(r.drillsAt),
     drillsPausedAt: nonNegInt(r.drillsPausedAt),
     revenge: Array.isArray(r.revenge)

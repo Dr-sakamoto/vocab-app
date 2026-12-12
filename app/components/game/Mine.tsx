@@ -17,7 +17,8 @@ import {
   formatCanaryRemaining,
   resumeCanary,
 } from "@/lib/canaryTimer";
-import { PickaxeArt } from "../village/VillageArt";
+import { DrillIcon, PickaxeArt } from "../village/VillageArt";
+import type { VillageGoal } from "@/lib/villageGoal";
 import { formatAmount } from "@/lib/amountFormat";
 import { findDisplayRank, rarityLook, starDelaySec, type RarityRank } from "@/lib/rarity";
 
@@ -74,8 +75,11 @@ export interface MineView {
   omenKey: number;
   /** 連続正解数（lib/combo.ts）。3連から炭鉱夫の頭の上に「N連」の札を出す。省略は0 */
   combo?: number;
-  /** 次のツルハシと、その費用の貯まり具合（0〜1）。最上段なら null */
-  nextPickaxe: { name: string; level: number; progress: number } | null;
+  /**
+   * 集落の次の目標（ツルハシ → ドリル）と、その費用の貯まり具合（0〜1）。
+   * 全部済んだ・施設と経済がオフなら null（lib/villageGoal.ts）
+   */
+  villageGoal: VillageGoal | null;
   /** 岩盤が割れている一番深い地層 */
   stratumName: string;
   /** 次の岩盤まで。全部割れていれば null */
@@ -413,15 +417,20 @@ function MineHud({ mine, end }: { mine: MineView; end?: ReactNode }) {
           )}
         </span>
       )}
-      {/* 次のツルハシまでの貯まり具合（ツルハシの絵と %）。いつも少し足りない状態を見せる */}
-      {mine.nextPickaxe && (
+      {/* 集落の次の目標（ツルハシ → ドリル）までの貯まり具合（絵と %）。いつも少し足りない状態を見せる。
+          ツルハシを最上段まで上げても、ドリルへ目標を続ける（集落の話が出題画面から消えないように） */}
+      {mine.villageGoal && (
         <span
           className="flex items-center gap-0.5 rounded-md bg-surface-1 px-1.5 py-0.5"
-          title={`${mine.nextPickaxe.name}まで`}
+          title={`${mine.villageGoal.name}まで`}
         >
-          <PickaxeArt level={mine.nextPickaxe.level} className="h-4 w-4" />
+          {mine.villageGoal.kind === "pickaxe" ? (
+            <PickaxeArt level={mine.villageGoal.level} className="h-4 w-4" />
+          ) : (
+            <DrillIcon className="h-4 w-4" />
+          )}
           <span className="tabular-nums text-ink-2">
-            {Math.floor(mine.nextPickaxe.progress * 100)}%
+            {Math.floor(mine.villageGoal.progress * 100)}%
           </span>
         </span>
       )}

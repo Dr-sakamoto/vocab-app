@@ -4,6 +4,8 @@ import test from "node:test";
 import {
   DRILL_MAX_HOURS,
   DRILL_STEPS,
+  DRILL_YIELD_BY_KIND,
+  DRILL_YIELD_PER_LEVEL_HOUR,
   collectDrills,
   drillBlockedBy,
   drillLandCost,
@@ -16,7 +18,7 @@ import {
   resumeDrills,
   upgradeDrill,
 } from "../lib/drills.js";
-import { AMOUNT_SCALE, createMiningState, normalizeMiningState } from "../lib/mining.js";
+import { AMOUNT_SCALE, RESOURCE_ORES, createMiningState, normalizeMiningState } from "../lib/mining.js";
 
 const HOUR = 3_600_000;
 
@@ -142,7 +144,54 @@ test("費用・産出・燃料は以前の値の AMOUNT_SCALE 倍（学習量に
   let s = rich();
   s = { ...upgradeDrill(s, 0, 100000, 0), drillsAt: 1 };
   const report = drillReport(s, 1 + HOUR);
-  const total = Object.values(report.yields).reduce((a, b) => a + b, 0);
-  assert.ok(Math.abs(total - 15 * AMOUNT_SCALE) <= 4, `Lv1・1時間の産出 ${total}`);
+  assert.equal(DRILL_YIELD_PER_LEVEL_HOUR, 15 * AMOUNT_SCALE);
+  assert.equal(report.yields.iron, Math.floor(DRILL_YIELD_BY_KIND.iron), "Lv1・1時間の鉄");
   assert.equal(report.fuelNeed, 2 * AMOUNT_SCALE);
+});
+
+const valueOf = (id) => RESOURCE_ORES.find((o) => o.id === id).value;
+
+test("種類別：置いたドリルの1種類だけを掘り、価値の合計はどの種類も同じ（混ぜていたころと同じ）", () => {
+  const mixed = (55 * 2 + 31 * 5 + 11 * 20 + 3.6 * 100) / (55 + 31 + 11 + 3.6);
+  for (const kind of ["iron", "copper", "silver", "gold"]) {
+    const v = DRILL_YIELD_BY_KIND[kind] * valueOf(kind);
+    assert.ok(Math.abs(v / (15 * AMOUNT_SCALE * mixed) - 1) < 1e-9, `${kind} の価値`);
+    let s = rich();
+    s = { ...upgradeDrill(s, 0, 100000, 0, kind), drillsAt: 1 };
+    assert.equal(s.drillKinds[0], kind);
+    const yields = drillReport(s, 1 + 2 * HOUR).yields;
+    assert.deepEqual(Object.keys(yields), [kind]);
+    assert.equal(yields[kind], Math.floor(DRILL_YIELD_BY_KIND[kind] * 2));
+  }
+  assert.ok(DRILL_YIELD_BY_KIND.iron > DRILL_YIELD_BY_KIND.copper);
+  assert.ok(DRILL_YIELD_BY_KIND.silver > DRILL_YIELD_BY_KIND.gold);
+});
+
+test("種類別：複数のドリルは種類ごとに足し合わせる。石炭は掘れない", () => {
+  let s = rich();
+  s = upgradeDrill(s, 0, 100000, 0, "iron");
+  s = upgradeDrill(s, 0, 100000, 0);
+  s = upgradeDrill(s, 1, 100000, 0, "gold");
+  s = { ...s, drillsAt: 1 };
+  const yields = drillReport(s, 1 + HOUR).yields;
+  assert.equal(yields.iron, Math.floor(2 * DRILL_YIELD_BY_KIND.iron));
+  assert.equal(yields.gold, Math.floor(DRILL_YIELD_BY_KIND.gold));
+  assert.equal(yields.copper, undefined);
+  assert.equal(upgradeDrill(s, 2, 100000, 0, "coal"), null, "石炭ドリルは無い");
+});
+
+test("置いたドリルの種類は、強化しても替わらない", () => {
+  let s = rich();
+  s = upgradeDrill(s, 0, 100000, 0, "copper");
+  s = upgradeDrill(s, 0, 100000, 0, "gold");
+  assert.equal(s.drills[0], 2);
+  assert.equal(s.drillKinds[0], "copper");
+});
+
+test("保存値の復元：種類が無い・壊れた値は鉄", () => {
+  const old = normalizeMiningState({ seed: 5, drillSlots: 2, drills: [3, 1] });
+  assert.deepEqual(old.drillKinds, Array(10).fill("iron"));
+  const odd = normalizeMiningState({ seed: 5, drillKinds: ["gold", "coal", 3, "silver"] });
+  assert.deepEqual(odd.drillKinds.slice(0, 4), ["gold", "iron", "iron", "silver"]);
+  assert.equal(createMiningState(1).drillKinds.length, 10);
 });

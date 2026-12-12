@@ -185,6 +185,7 @@ import {
   resumeDrills,
   upgradeDrill,
 } from "@/lib/drills";
+import type { DrillKind } from "@/lib/drills";
 import {
   FACILITIES,
   PICKAXES,
@@ -198,6 +199,7 @@ import {
   upgradeRefinery,
 } from "@/lib/mineEconomy";
 import { houseCount } from "@/lib/villageGrowth";
+import { drillsFullAt, nextVillageGoal, villageHasNews } from "@/lib/villageGoal";
 
 /** 手元に残す採掘の記録の数。区切り無しで流れ続けるので直近ぶんだけ */
 const MINE_LOG_LIMIT = 60;
@@ -328,6 +330,8 @@ export interface VillageProps {
     slots: number;
     /** 枠ごとのLv（長さ10。0：未建設） */
     levels: number[];
+    /** 枠ごとに置いたドリルの種類（長さ10。空き枠は意味を持たない） */
+    kinds: DrillKind[];
     totalLevel: number;
     /** 次に進める段（1〜100）。最後なら null */
     nextStep: number | null;
@@ -345,7 +349,8 @@ export interface VillageProps {
     /** 時刻を渡すと、いま回収したときの中身を返す */
     report: (now: number) => DrillReport;
     onOpen: () => void;
-    onUpgrade: (slot: number) => void;
+    /** 1段進める。空いた枠では kind のドリルを置く */
+    onUpgrade: (slot: number, kind: DrillKind) => void;
     onCollect: () => void;
   };
   /** 集落の奥に建っている家の数（lib/villageGrowth.ts。工業が進むほど増える。見た目だけ） */
@@ -1620,6 +1625,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       drills: {
         slots: state.drillSlots,
         levels: state.drills,
+        kinds: state.drillKinds,
         totalLevel: drillTotalLevel(state),
         nextStep: nextDrillStep(state),
         retained: retainedAll,
@@ -1631,7 +1637,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         coal: state.resources.coal,
         report: (now) => drillReport(state, now),
         onOpen: () => spendMining(openDrillSlot),
-        onUpgrade: (slot) => spendMining((current) => upgradeDrill(current, slot, retainedAll, Date.now())),
+        onUpgrade: (slot, kind) =>
+          spendMining((current) => upgradeDrill(current, slot, retainedAll, Date.now(), kind)),
         onCollect: () => spendMining((current) => collectDrills(current, Date.now())),
       },
       houses: houseCount(state),
@@ -1678,22 +1685,26 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       omenSteps: pachinko.omen ? activeOmen.steps : NO_OMEN,
       omenKey: activeOmen.key,
       combo,
-      nextPickaxe: (() => {
-        const upcoming = nextPickaxe(state);
-        return upcoming
-          ? {
-              name: upcoming.name,
-              level: state.pickaxe + 1,
-              progress: costProgress(state.resources, upcoming.cost),
-            }
-          : null;
-      })(),
+      // 施設・経済がオフなら集落の話は出さない（入口も隠れている）
+      villageGoal: economy.enabled ? nextVillageGoal(state) : null,
       stratumName: STRATA[open - 1].name,
       nextStratum: next
         ? { name: next.name, retainedRequired: next.retainedRequired, retained: retainedAll }
         : null,
     };
-  }, [mining, swingCount, mineFinds, retainedAll, feverNotice, activeOmen, pachinko, combo]);
+  }, [mining, swingCount, mineFinds, retainedAll, feverNotice, activeOmen, pachinko, combo, economy.enabled]);
+
+  /**
+   * 集落の入口に付ける点（lib/villageGoal.ts）。建てられる物があるか（いまの値）と、
+   * ドリルの回収分が上限までたまる時刻（その時刻を過ぎたら点を付ける。StudyScreen が数える）
+   */
+  const villageNews = useMemo(
+    () =>
+      mining && economy.enabled
+        ? { buildable: villageHasNews(mining, retainedAll), drillsFullAt: drillsFullAt(mining) }
+        : { buildable: false, drillsFullAt: null },
+    [mining, economy.enabled, retainedAll],
+  );
   const setSize = entries.length || GAME.PLAY_LIMIT;
 
   /**
@@ -1796,6 +1807,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         },
         onOpenSettings,
         economyEnabled: economy.enabled,
+        villageNews,
       },
       settings: {
         isOpen: isSettingsOpen,
@@ -1860,6 +1872,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       pachinko,
       handlePachinkoChange,
       economy.enabled,
+      villageNews,
       handleEconomyChange,
       resultEvaluation,
       lastUnlockCount,
