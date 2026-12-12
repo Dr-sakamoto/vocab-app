@@ -135,4 +135,17 @@ export interface QuizEntry {
    * （lib/quizSet.ts）、採掘の報酬も控えめにする（標本は出さない）
    */
   byChoice?: boolean;
+  /**
+   * 小テストの区切りに挟むフレーバーテキストの石板（lib/miniTest.ts）。設問ではないので、
+   * 答える欄を持たず、最初から確定済み（committed）・採点なし（outcome は null）で置く。
+   * 集計・統計・採掘・連続正解には数えない（isQuestionEntry）
+   */
+  flavor?: { title: string; note: string };
+  /**
+   * 小テストのループで出し直した設問か。同じループの中で答えを見たばかりの語なので、
+   * 正解も誤答も統計（定着）には数えない。最初に出したときの回答だけを数える
+   */
+  retry?: boolean;
+  /** 小テストで出した設問なら、そのループの通し番号（lib/miniTest.ts の round） */
+  miniRound?: number;
 }

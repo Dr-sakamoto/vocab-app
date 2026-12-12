@@ -44,8 +44,28 @@ export function windowSlots(windowStart: number, total: number): number[] {
 export function canAdvanceWindow(entries: QuizEntry[], windowStart: number): boolean {
   const top = entries[windowStart];
   if (!top || !entries[windowStart + 1]) return false;
-  if (!top.committed || top.outcome === null) return false;
+  // 上の採点が返っているか（フレーバーテキストの石板は答えるものが無いので見ない）
+  if (isQuestionEntry(top) && (!top.committed || top.outcome === null)) return false;
   return windowSlots(windowStart, entries.length).every((slot) => entries[slot].committed);
+}
+
+/** 設問か（小テストの区切りに挟むフレーバーテキストの石板ではないか） */
+export function isQuestionEntry(entry: QuizEntry): boolean {
+  return entry.flavor === undefined;
+}
+
+/**
+ * 答え合わせまで済んだか。フレーバーテキストの石板は答えるものが無いので、
+ * 置いた時点で済んでいる扱い（窓の送り・10問の締めを止めない）
+ */
+export function isSettled(entry: QuizEntry): boolean {
+  if (!isQuestionEntry(entry)) return true;
+  return entry.committed && entry.outcome !== null;
+}
+
+/** 統計（定着）に数える設問か。フレーバーテキストと、小テストのループで出し直した設問は数えない */
+function countsForStats(entry: QuizEntry): boolean {
+  return isQuestionEntry(entry) && entry.retry !== true;
 }
 
 export interface ResultContinueGate {
@@ -86,11 +106,11 @@ export interface SetSummary {
  * 採点済みのセットを成績へ畳み込む。
  *
  * previousCorrect / previousWrong はセット開始時点の統計を使う。
- * 同じ語が1セットに二度出ることはないので、1問ずつ採点していた頃と
- * 同じ値になる。
+ * メインの出題では同じ語が1セットに二度出ることはないので、1問ずつ採点していた頃と
+ * 同じ値になる（小テストのループで出し直した設問とフレーバーテキストの石板は数えない）。
  */
 export function summarizeSet(entries: QuizEntry[], stats: WordStat[]): SetSummary {
-  const answers = entries.map((entry) => ({
+  const answers = entries.filter(countsForStats).map((entry) => ({
     id: entry.item.id,
     correct: entry.outcome?.correct ?? false,
     previousCorrect: stats[entry.poolIndex]?.correct ?? 0,
@@ -132,6 +152,7 @@ export function applySetToStats(
 ): WordStat[] {
   const next = [...stats];
   for (const entry of entries) {
+    if (!countsForStats(entry)) continue;
     // 4択の正解は定着として数えない（見て分かっただけで、思い出せたとは限らない）。
     // 4択で間違えたのは知らない証拠なので、記述式と同じく誤答として数える
     if (isChoiceCorrect(entry)) continue;
