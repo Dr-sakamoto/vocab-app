@@ -210,7 +210,7 @@ test("配当表：1〜9,999 の中で完結し、行の境目は離す", async (
     const ratio = PAYOUT_TIERS[i].min / PAYOUT_TIERS[i - 1].max;
     assert.ok(ratio >= 1.1, `${PAYOUT_TIERS[i - 1].max} → ${PAYOUT_TIERS[i].min}（${ratio}倍）`);
   }
-  // 先頭は普通で、取り返せはそれを飛ばして4桁以上になる
+  // 先頭は普通
   assert.equal(PAYOUT_TIERS[0].id, "small");
 });
 
@@ -234,23 +234,66 @@ test("AMOUNT_SCALE は新旧の1振りの期待値の比を丸めたもの", asy
   assert.ok(Math.abs(sum / n / expectedPayout() - 1) < 0.15, `平均 ${sum / n}`);
 });
 
-test("取り返せ：間違えた語を覚え、次に正解すれば4桁以上が確定する", async () => {
-  const { markRevenge, clearRevenge, REVENGE_LIMIT } = await import("../lib/mining.js");
-  let state = createMiningState(77);
-  state = markRevenge(state, "apple");
-  state = markRevenge(state, "apple");
+test("取り返せ：間違えた語と逃したものを覚え、正解すると外れる", async () => {
+  const { markRevenge, clearRevenge, lostFindFor, REVENGE_LIMIT } = await import("../lib/mining.js");
+  const small = { kind: "resource", ore: "coal", amount: 100, tier: "small" };
+  const big = { kind: "resource", ore: "coal", amount: 6000, tier: "big" };
+  let state = markRevenge(createMiningState(77), "apple", big);
+  state = markRevenge(state, "apple", small);
   assert.deepEqual(state.revenge, ["apple"]);
-  for (let d = 0; d < 300; d += 1) {
-    const f = peekAt(state, d, 0, false, true);
-    if (f.kind === "resource") {
-      assert.ok(f.tier !== "small", f.tier);
-      assert.ok(f.amount >= 1_000);
-    }
-  }
-  assert.deepEqual(clearRevenge(state, "apple").revenge, []);
-  for (let i = 0; i < REVENGE_LIMIT + 5; i += 1) state = markRevenge(state, `w${i}`);
+  assert.deepEqual(lostFindFor(state, "apple"), big, "続けて外してもいいほうが残る");
+  assert.deepEqual(normalizeMiningState(JSON.parse(JSON.stringify(state))), state, "保存して戻る");
+  const cleared = clearRevenge(state, "apple");
+  assert.deepEqual(cleared.revenge, []);
+  assert.deepEqual(cleared.revengeFinds, {});
+  for (let i = 0; i < REVENGE_LIMIT + 5; i += 1) state = markRevenge(state, `w${i}`, small);
   assert.equal(state.revenge.length, REVENGE_LIMIT);
-  assert.deepEqual(normalizeMiningState({ seed: 1, revenge: ["a", 3, "a"] }).revenge, ["a"]);
+  assert.equal(Object.keys(state.revengeFinds).length, REVENGE_LIMIT, "捨てた語の記録も消える");
+  // 以前の保存値（逃したものの記録なし）・壊れた値
+  const old = normalizeMiningState({ seed: 1, revenge: ["a", 3, "a"] });
+  assert.deepEqual(old.revenge, ["a"]);
+  assert.deepEqual(old.revengeFinds, {});
+  const broken = { a: { kind: "resource", ore: "mud", amount: 5, tier: "small" }, b: small };
+  assert.deepEqual(normalizeMiningState({ seed: 1, revenge: ["a"], revengeFinds: broken }).revengeFinds, {});
+});
+
+test("取り返せ：前に逃したものとブロックの中身の、いいほう1つが手に入る", async () => {
+  const { lostFindOf, omenFor, emptyResources } = await import("../lib/mining.js");
+  const state = { ...createMiningState(77), pickaxe: 3 };
+  const gold = { kind: "resource", ore: "gold", amount: 9000, tier: "huge" };
+  const worth = (f) => (f.kind === "specimen" ? Infinity : f.amount * f.ore.value);
+  let reclaimed = 0;
+  for (let d = 0; d < 300; d += 1) {
+    const own = peekAt(state, d, 0);
+    const find = peekAt(state, d, 0, false, gold);
+    assert.equal(worth(find), Math.max(worth(own), 900_000));
+    if (worth(own) < 900_000) {
+      reclaimed += 1;
+      const dug = digAt(state, d, 0, false, gold).state.resources;
+      assert.deepEqual(dug, { ...emptyResources(), gold: 9000 }, "足し合わせず1つだけ");
+    }
+    // 標本を逃していれば標本が戻り、予告も虹色になる
+    assert.equal(peekAt(state, d, 0, false, { kind: "specimen" }).kind, "specimen");
+    assert.equal(omenFor(state, d, false, { kind: "specimen" }), "rainbow");
+  }
+  assert.ok(reclaimed > 200);
+
+  // わざと間違えても得をしない：間違い→正解 ≦ 正解→正解
+  let wrongFirst = 0;
+  let bothRight = 0;
+  for (let d = 0; d < 20000; d += 2) {
+    const a = peekAt(state, d, 0);
+    const b = peekAt(state, d + 1, 0);
+    const c = peekAt(state, d + 1, 0, false, lostFindOf(a));
+    if ([a, b].some((f) => f.kind === "specimen")) {
+      assert.equal(c.kind, "specimen");
+      continue;
+    }
+    assert.ok(worth(c) <= worth(a) + worth(b));
+    wrongFirst += worth(c);
+    bothRight += worth(a) + worth(b);
+  }
+  assert.ok(wrongFirst < bothRight);
 });
 
 test("資源鉱石のレア度は石炭★1〜金★5、価値の倍率は珍しいほど高い", async () => {
@@ -276,7 +319,7 @@ test("天井：標本を手に入れないまま60振りに届いたブロック
     state = r.state;
     if (r.bonus.ceiling) {
       forcedAt = i;
-      const find = peekAt(state, r.depth, 0, false, false, r.bonus);
+      const find = peekAt(state, r.depth, 0, false, null, r.bonus);
       assert.equal(find.kind, "specimen", "天井のブロックは標本");
     }
   }
@@ -288,7 +331,7 @@ test("天井：標本を手に入れないまま60振りに届いたブロック
   assert.equal(again.bonus.ceiling, true);
 
   // 手に入れたら0から数え直す
-  const dug = digAt(again.state, again.depth, 0, false, false, again.bonus);
+  const dug = digAt(again.state, again.depth, 0, false, null, again.bonus);
   assert.equal(dug.find.kind, "specimen");
   assert.equal(dug.state.sinceSpecimen, 0);
   assert.equal(swingsToCeiling(dug.state), CEILING_SWINGS);
@@ -414,7 +457,7 @@ test("確変：突入抽選は 1/3 前後、確変中の10問は下限 +66,000�
   for (let i = 0; i < FEVER_LENGTH; i += 1) {
     const r = reserveDepth(state);
     assert.equal(r.bonus.fever, true);
-    const find = peekAt(r.state, r.depth, 0, false, false, r.bonus);
+    const find = peekAt(r.state, r.depth, 0, false, null, r.bonus);
     if (find.kind === "resource") assert.ok(find.amount >= FEVER_FLOOR_BONUS);
     state = r.state;
   }
@@ -481,7 +524,7 @@ test("peekAt と digAt は同じ逆転を返し、数そのものは変えない
     const dug = digAt(state, depth, 0).find;
     assert.deepEqual(peek, dug);
     if (peek.kind !== "resource") continue;
-    const block = blockAt(state.seed, depth, false, false, {}, state.pickaxe);
+    const block = blockAt(state.seed, depth, false, {}, state.pickaxe);
     assert.equal(peek.amount, rollAmount(block.amountRoll, state.amountFloor));
     if (peek.fakeAmount !== undefined) {
       seen += 1;

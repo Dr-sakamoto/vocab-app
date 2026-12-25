@@ -23,8 +23,10 @@ export interface PickedQuestion {
   weak?: boolean;
   /** 出した瞬間の定着レベル（0＝新しい語〜5）。石板のゲージとNEWの札に使う */
   level?: 0 | 1 | 2 | 3 | 4 | 5;
-  /** 前に間違えた語か（「取り返せ」。正解すれば採掘の大当たり以上が確定） */
+  /** 前に間違えた語か（「取り返せ」。正解すれば前に逃したものを取り返せる） */
   revenge?: boolean;
+  /** 札に添える、前に逃したもの */
+  revengeLabel?: string;
   /** 4択の選択肢。4択で答えるときに使う */
   choices?: string[];
   /** 小テストのループで出し直した設問か（統計に数えない） */
@@ -60,6 +62,7 @@ function toEntry({
   weak,
   level,
   revenge,
+  revengeLabel,
   choices,
   retry,
   miniRound,
@@ -74,6 +77,7 @@ function toEntry({
     ...(weak ? { weak: true } : {}),
     ...(level !== undefined ? { level } : {}),
     ...(revenge ? { revenge: true } : {}),
+    ...(revengeLabel ? { revengeLabel } : {}),
     ...(choices ? { choices } : {}),
     ...(retry ? { retry: true } : {}),
     ...(miniRound !== undefined ? { miniRound } : {}),

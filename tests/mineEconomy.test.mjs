@@ -90,7 +90,7 @@ test("費用の貯まり具合は足りている分だけを数える（0〜1）
 test("ツルハシが弱いと、掘れる鉱石だけが出る（石：石炭・鉄だけ）", () => {
   const ids = new Set();
   for (let d = 0; d < 600; d += 1) {
-    const block = blockAt(8, d, false, false, {}, 0);
+    const block = blockAt(8, d, false, {}, 0);
     if (block.kind !== "resource") continue;
     assert.ok(ORE_PICKAXE[block.ore.id] <= 0, "石のツルハシで掘れない鉱石は出ない");
     ids.add(block.ore.id);
@@ -106,7 +106,7 @@ test("ツルハシを強くすると掘れる鉱石が増え、金剛ならす�
     const allowed = new Set(minableOres(level).map((o) => o.id));
     const seen = new Set();
     for (let d = 0; d < 4000; d += 1) {
-      const block = blockAt(3, d, false, false, {}, level);
+      const block = blockAt(3, d, false, {}, level);
       if (block.kind !== "resource") continue;
       assert.ok(allowed.has(block.ore.id));
       seen.add(block.ore.id);
@@ -119,7 +119,7 @@ test("ツルハシを強くすると掘れる鉱石が増え、金剛ならす�
 test("予告もツルハシに合わせた中身から決まる", () => {
   const state = { ...createMiningState(8), pickaxe: 1 };
   for (let d = 0; d < 200; d += 1) {
-    assert.equal(omenFor(state, d), omenAt(state.seed, d, false, false, {}, 1));
+    assert.equal(omenFor(state, d), omenAt(state.seed, d, false, {}, 1));
   }
 });
 
