@@ -571,6 +571,7 @@ test("peekAt と digAt は同じ逆転を返し、数そのものは変えない
 
 test("移行：版の印が無い保存値は、在庫と下限を AMOUNT_SCALE 倍に掛け直す", async () => {
   const { AMOUNT_SCALE, AMOUNT_VERSION } = await import("../lib/mining.js");
+  const { REFINERY_FLOOR_STEP } = await import("../lib/mineEconomy.js");
   const legacy = {
     seed: 9,
     depth: 120,
@@ -589,7 +590,7 @@ test("移行：版の印が無い保存値は、在庫と下限を AMOUNT_SCALE 
     silver: 7 * AMOUNT_SCALE,
     gold: 1 * AMOUNT_SCALE,
   });
-  assert.equal(migrated.amountFloor, 30 * AMOUNT_SCALE);
+  assert.equal(migrated.amountFloor, 3 * REFINERY_FLOOR_STEP, "増産所3段ぶん");
   // 数ではないものはそのまま
   assert.equal(migrated.refinery, 3);
   assert.equal(migrated.depth, 120);
@@ -619,6 +620,17 @@ test("移行：版 2（幅 0〜999,999）の在庫と下限は、今の単位（
   // 増産所の段と下限の対応は崩れない
   assert.equal(migrated.amountFloor, 7 * REFINERY_FLOOR_STEP);
   assert.deepEqual(normalizeMiningState(JSON.parse(JSON.stringify(migrated))), migrated, "二重に掛からない");
+});
+
+test("移行：版 3 は在庫をそのままに、下限だけを今の増産所の上げ幅に合わせる", async () => {
+  const { REFINERY_FLOOR_MAX, REFINERY_FLOOR_STEP } = await import("../lib/mineEconomy.js");
+  const v3 = (refinery) => ({ seed: 1, amountVersion: 3, refinery, amountFloor: refinery * 80, resources: { iron: 777 } });
+  const m = normalizeMiningState(v3(5));
+  assert.equal(m.amountFloor, 5 * REFINERY_FLOOR_STEP);
+  assert.equal(m.refinery, 5);
+  assert.equal(m.resources.iron, 777);
+  assert.equal(normalizeMiningState(v3(30)).amountFloor, REFINERY_FLOOR_MAX);
+  assert.deepEqual(normalizeMiningState(JSON.parse(JSON.stringify(m))), m, "二重に掛からない");
 });
 
 test("移行：何度読み込んでも（保存→読み込みを繰り返しても）二重に掛からない", () => {

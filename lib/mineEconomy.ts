@@ -5,15 +5,17 @@
  * - ツルハシ：段が上がると掘れる鉱石が増える（lib/mining.ts の ORE_PICKAXE）。
  *   ブロックの中身は掘れる鉱石の中だけから抽選される（弱いうちは石炭・鉄ばかり）
  * - 施設：建てると機能が開く（記録所＝進捗ページ・新語の発掘場＝小テスト・苦手特訓場＝小テストの確認テスト）
- * - 増産所：何度でも強化でき、1段ごとに下限（amountFloor）が上がる。費用は1段ごとに 1.6 倍
+ * - 増産所：10段まで強化でき、1段ごとに下限（amountFloor）が上がる（正解1問の平均が約4%増える）。
+ *   費用は1段ごとに 1.6 倍
+ * - ツルハシと施設は、鉱石のほかに定着語数も要る（掘った量だけでなく、覚えた量で町が開く）
  *
- * 費用の目安：1問正解あたり平均 約940（配当表の期待値）、1日 30〜50問。記録所と苦手特訓場は初日に届く。
- * 費用・下限の上げ幅は、以前（数の幅が 0〜1000 のころ）の値の AMOUNT_SCALE（新旧の1振りの期待値の比を
- * 丸めた 8）倍。配当表の幅を変えても、学習量に対する進み方を保つように掛け直す。
+ * 費用の目安：1問正解あたり平均 約940（配当表の期待値）、1日 30〜50問。着く日の試算は docs/MINING_ROADMAP.md。
+ * 費用・下限の上げ幅は AMOUNT_SCALE（数の幅を変えたときの1振りの期待値の比を丸めた 8）を掛けて書く。配当表の幅を変えても、学習量に対する進み方を保つように掛け直す。
  * 既存の利用者も建設済みにはせず、それまで貯めた在庫で建てる。
  */
 
 import {
+  AMOUNT_FLOOR_MAX,
   AMOUNT_MAX,
   AMOUNT_SCALE,
   FacilityId,
@@ -31,20 +33,29 @@ export interface Pickaxe {
   unlocks: ResourceId[];
   /** この段へ上げる費用（石は初期なので空） */
   cost: Cost;
+  /** この段へ上げるのに要る定着語数 */
+  retained: number;
 }
 
 export const PICKAXES: Pickaxe[] = [
-  { name: "石のツルハシ", unlocks: ["coal", "iron"], cost: {} },
-  { name: "鉄のツルハシ", unlocks: ["copper"], cost: { iron: 3_000 * AMOUNT_SCALE, coal: 2_000 * AMOUNT_SCALE } },
+  { name: "石のツルハシ", unlocks: ["coal", "iron"], cost: {}, retained: 0 },
+  {
+    name: "鉄のツルハシ",
+    unlocks: ["copper"],
+    cost: { iron: 6_000 * AMOUNT_SCALE, coal: 4_000 * AMOUNT_SCALE },
+    retained: 40,
+  },
   {
     name: "鋼のツルハシ",
     unlocks: ["silver"],
-    cost: { iron: 8_000 * AMOUNT_SCALE, copper: 3_000 * AMOUNT_SCALE, coal: 5_000 * AMOUNT_SCALE },
+    cost: { iron: 16_000 * AMOUNT_SCALE, copper: 6_000 * AMOUNT_SCALE, coal: 10_000 * AMOUNT_SCALE },
+    retained: 120,
   },
   {
     name: "金剛のツルハシ",
     unlocks: ["gold"],
-    cost: { silver: 3_000 * AMOUNT_SCALE, copper: 8_000 * AMOUNT_SCALE, iron: 15_000 * AMOUNT_SCALE },
+    cost: { silver: 5_000 * AMOUNT_SCALE, copper: 14_000 * AMOUNT_SCALE, iron: 30_000 * AMOUNT_SCALE },
+    retained: 250,
   },
 ];
 
@@ -54,24 +65,28 @@ export interface Facility {
   /** 建てると開く機能 */
   feature: string;
   cost: Cost;
+  /** 建てるのに要る定着語数 */
+  retained: number;
 }
 
 export const FACILITIES: Facility[] = [
-  { id: "survey", name: "記録所", feature: "進捗ページが開く", cost: { coal: 500 * AMOUNT_SCALE, iron: 300 * AMOUNT_SCALE } },
-  { id: "dressing", name: "苦手特訓場", feature: "小テストに確認テストが入る", cost: { coal: 1_500 * AMOUNT_SCALE, iron: 1_000 * AMOUNT_SCALE } },
-  { id: "prospect", name: "新語の発掘場", feature: "小テストが開く", cost: { iron: 2_000 * AMOUNT_SCALE, copper: 500 * AMOUNT_SCALE } },
+  { id: "survey", name: "記録所", feature: "進捗ページが開く", cost: { coal: 1_500 * AMOUNT_SCALE, iron: 1_000 * AMOUNT_SCALE }, retained: 20 },
+  { id: "dressing", name: "苦手特訓場", feature: "小テストに確認テストが入る", cost: { coal: 6_000 * AMOUNT_SCALE, iron: 4_000 * AMOUNT_SCALE }, retained: 100 },
+  { id: "prospect", name: "新語の発掘場", feature: "小テストが開く", cost: { iron: 4_000 * AMOUNT_SCALE, copper: 1_500 * AMOUNT_SCALE }, retained: 60 },
 ];
 
 /** 増産所の1段目の費用。2段目からは 1.6 倍ずつ */
-export const REFINERY_BASE_COST: Cost = { coal: 1_000 * AMOUNT_SCALE, iron: 800 * AMOUNT_SCALE };
+export const REFINERY_BASE_COST: Cost = { coal: 3_000 * AMOUNT_SCALE, iron: 2_400 * AMOUNT_SCALE };
 export const REFINERY_COST_GROWTH = 1.6;
 /**
- * 増産所1段ごとに上がる下限（以前の 10 の AMOUNT_SCALE 倍）。既存の下限も同じ倍率で
+ * 増産所1段ごとに上がる下限。1段で正解1問の平均が約4%増える。既存の下限も同じ比で
  * 掛け直すので、段の数と下限の対応（段 × この値）が移行の前後で崩れない
  */
-export const REFINERY_FLOOR_STEP = 10 * AMOUNT_SCALE;
-/** 増産所で上げられる下限の上限（幅を潰さない。以前の 500 の AMOUNT_SCALE 倍） */
-export const REFINERY_FLOOR_MAX = 500 * AMOUNT_SCALE;
+export const REFINERY_FLOOR_STEP = 5 * AMOUNT_SCALE;
+/** 増産所で上げられる下限の上限（10段。平均は約1.4倍まで） */
+export const REFINERY_FLOOR_MAX = AMOUNT_FLOOR_MAX;
+/** 増産所の段の上限 */
+export const REFINERY_LEVEL_MAX = REFINERY_FLOOR_MAX / REFINERY_FLOOR_STEP;
 
 /** 増産所を level 段から1段上げる費用 */
 export function refineryCost(level: number): Cost {
@@ -120,10 +135,10 @@ export function nextPickaxe(state: MiningState): Pickaxe | null {
   return state.pickaxe < PICKAXE_MAX ? PICKAXES[state.pickaxe + 1] : null;
 }
 
-/** ツルハシを1段上げる。足りなければ null */
-export function upgradePickaxe(state: MiningState): MiningState | null {
+/** ツルハシを1段上げる。鉱石か定着語数（retained）が足りなければ null */
+export function upgradePickaxe(state: MiningState, retained: number): MiningState | null {
   const next = nextPickaxe(state);
-  if (!next) return null;
+  if (!next || retained < next.retained) return null;
   const paid = pay(state, next.cost);
   return paid && { ...paid, pickaxe: state.pickaxe + 1 };
 }
@@ -132,10 +147,10 @@ export function hasFacility(state: MiningState | null, id: FacilityId): boolean 
   return state?.facilities.includes(id) === true;
 }
 
-/** 施設を建てる。建設済み・足りなければ null */
-export function buildFacility(state: MiningState, id: FacilityId): MiningState | null {
+/** 施設を建てる。建設済み・鉱石か定着語数（retained）が足りなければ null */
+export function buildFacility(state: MiningState, id: FacilityId, retained: number): MiningState | null {
   const facility = FACILITIES.find((f) => f.id === id);
-  if (!facility || hasFacility(state, id)) return null;
+  if (!facility || hasFacility(state, id) || retained < facility.retained) return null;
   const paid = pay(state, facility.cost);
   return paid && { ...paid, facilities: [...state.facilities, id] };
 }

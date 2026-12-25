@@ -39,7 +39,7 @@ function rich(extra = {}) {
 }
 
 test("費用：段が進むほど3%ずつ上がり、土地代は1.45倍ずつ", () => {
-  assert.deepEqual(drillStepCost(1), { iron: 600 * AMOUNT_SCALE, copper: 240 * AMOUNT_SCALE });
+  assert.deepEqual(drillStepCost(1), { iron: 1_200 * AMOUNT_SCALE, copper: 480 * AMOUNT_SCALE });
   assert.ok(drillStepCost(100).iron > drillStepCost(50).iron);
   assert.deepEqual(drillLandCost(1), { gold: 400 * AMOUNT_SCALE });
   assert.ok(drillLandCost(10).gold > drillLandCost(9).gold);
@@ -83,11 +83,11 @@ test("回収：時間×Lvの産出。石炭は産まず、使った分だけ減�
   s = { ...s, drillsAt: 1 }; // 0 は「まだ動かしていない」
   const now = 1 + 2 * HOUR;
   const report = drillReport(s, now);
-  assert.equal(report.fuelNeed, 2 * 2 * AMOUNT_SCALE); // Lv1 × 2×AMOUNT_SCALE/時 × 2時間
+  assert.equal(report.fuelNeed, 2 * AMOUNT_SCALE); // Lv1 × AMOUNT_SCALE/時 × 2時間
   assert.equal(report.yields.coal, undefined);
   const before = s.resources;
   const after = collectDrills(s, now);
-  assert.equal(after.resources.coal, before.coal - 2 * 2 * AMOUNT_SCALE);
+  assert.equal(after.resources.coal, before.coal - 2 * AMOUNT_SCALE);
   assert.ok(after.resources.iron > before.iron);
   assert.equal(after.drillsAt, now);
 });
@@ -102,8 +102,8 @@ test("回収できる時間は上限まで。時計の巻き戻しは0時間", (
 test("石炭が足りないと動く時間が縮む（罰は無い）。石炭が0なら止まるだけ", () => {
   let s = rich();
   s = { ...upgradeDrill(s, 0, 100000, 0), drillsAt: 1 };
-  const now = 1 + 4 * HOUR; // 要る石炭 4 × 2 × AMOUNT_SCALE
-  const half = { ...s, resources: { ...s.resources, coal: 4 * AMOUNT_SCALE } };
+  const now = 1 + 4 * HOUR; // 要る石炭 4 × AMOUNT_SCALE
+  const half = { ...s, resources: { ...s.resources, coal: 2 * AMOUNT_SCALE } };
   assert.equal(drillReport(half, now).runRatio, 0.5);
   const none = { ...s, resources: { ...s.resources, coal: 0 } };
   const out = collectDrills(none, now);
@@ -133,29 +133,29 @@ test("保存値の復元：古い保存値は未開放、壊れた値は丸め�
   assert.equal(odd.drillsAt, 0);
 });
 
-test("費用・産出・燃料は以前の値の AMOUNT_SCALE 倍（学習量に対する進み方を保つ）", () => {
+test("費用・産出・燃料の値", () => {
   const near = (a, b) => Math.abs(a / b - 1) < 0.01;
   for (const n of [1, 50, 100]) {
     const factor = 1.03 ** (n - 1);
-    assert.ok(near(drillStepCost(n).iron, 600 * factor * AMOUNT_SCALE), `鉄 ${n}段`);
-    assert.ok(near(drillStepCost(n).copper, 240 * factor * AMOUNT_SCALE), `銅 ${n}段`);
+    assert.ok(near(drillStepCost(n).iron, 1_200 * factor * AMOUNT_SCALE), `鉄 ${n}段`);
+    assert.ok(near(drillStepCost(n).copper, 480 * factor * AMOUNT_SCALE), `銅 ${n}段`);
   }
   for (const k of [1, 10]) assert.ok(near(drillLandCost(k).gold, 400 * 1.45 ** (k - 1) * AMOUNT_SCALE));
   let s = rich();
   s = { ...upgradeDrill(s, 0, 100000, 0), drillsAt: 1 };
   const report = drillReport(s, 1 + HOUR);
-  assert.equal(DRILL_YIELD_PER_LEVEL_HOUR, 15 * AMOUNT_SCALE);
+  assert.equal(DRILL_YIELD_PER_LEVEL_HOUR, 1.25 * AMOUNT_SCALE);
   assert.equal(report.yields.iron, Math.floor(DRILL_YIELD_BY_KIND.iron), "Lv1・1時間の鉄");
-  assert.equal(report.fuelNeed, 2 * AMOUNT_SCALE);
+  assert.equal(report.fuelNeed, AMOUNT_SCALE);
 });
 
 const valueOf = (id) => RESOURCE_ORES.find((o) => o.id === id).value;
 
-test("種類別：置いたドリルの1種類だけを掘り、価値の合計はどの種類も同じ（混ぜていたころと同じ）", () => {
+test("種類別：置いたドリルの1種類だけを掘り、価値の合計はどの種類も同じ", () => {
   const mixed = (55 * 2 + 31 * 5 + 11 * 20 + 3.6 * 100) / (55 + 31 + 11 + 3.6);
   for (const kind of ["iron", "copper", "silver", "gold"]) {
     const v = DRILL_YIELD_BY_KIND[kind] * valueOf(kind);
-    assert.ok(Math.abs(v / (15 * AMOUNT_SCALE * mixed) - 1) < 1e-9, `${kind} の価値`);
+    assert.ok(Math.abs(v / (1.25 * AMOUNT_SCALE * mixed) - 1) < 1e-9, `${kind} の価値`);
     let s = rich();
     s = { ...upgradeDrill(s, 0, 100000, 0, kind), drillsAt: 1 };
     assert.equal(s.drillKinds[0], kind);
@@ -173,9 +173,9 @@ test("種類別：複数のドリルは種類ごとに足し合わせる。石�
   s = upgradeDrill(s, 0, 100000, 0);
   s = upgradeDrill(s, 1, 100000, 0, "gold");
   s = { ...s, drillsAt: 1 };
-  const yields = drillReport(s, 1 + HOUR).yields;
-  assert.equal(yields.iron, Math.floor(2 * DRILL_YIELD_BY_KIND.iron));
-  assert.equal(yields.gold, Math.floor(DRILL_YIELD_BY_KIND.gold));
+  const yields = drillReport(s, 1 + 2 * HOUR).yields; // Lv2 の鉄と Lv1 の金を2時間
+  assert.equal(yields.iron, Math.floor(2 * 2 * DRILL_YIELD_BY_KIND.iron));
+  assert.equal(yields.gold, Math.floor(2 * DRILL_YIELD_BY_KIND.gold));
   assert.equal(yields.copper, undefined);
   assert.equal(upgradeDrill(s, 2, 100000, 0, "coal"), null, "石炭ドリルは無い");
 });

@@ -14,8 +14,7 @@
  * - 一時停止（施設・経済オフ）の間は時間が進まない。戻すと続きから
  * - 時計はクライアントのもの。巻き戻しは0時間、先送りは MAX_HOURS で頭打ち
  *
- * 費用・産出・燃料は、以前（数の幅が 0〜1000 のころ）の値の AMOUNT_SCALE（8）倍
- * （lib/mining.ts。学習量に対する進み方を保つ）。
+ * 費用・産出・燃料は AMOUNT_SCALE（lib/mining.ts）を掛けて書く。
  * 数字は実際の利用で調整する（docs/MINING_ROADMAP.md）。
  */
 import { Cost, canAfford } from "./mineEconomy";
@@ -29,10 +28,13 @@ export const DRILL_LEVEL_MAX = 10;
 export const DRILL_STEPS = DRILL_SLOTS * DRILL_LEVEL_MAX;
 /** n 段目に要る定着語数の係数（n 段目＝定着 10×n 語） */
 export const DRILL_RETAINED_PER_STEP = 10;
-/** 1Lvあたり1時間の産出の基準（混ぜて掘っていたころの個数の合計。以前の 15 の AMOUNT_SCALE 倍） */
-export const DRILL_YIELD_PER_LEVEL_HOUR = 15 * AMOUNT_SCALE;
-/** 1Lvあたり1時間の石炭（以前の 2 の AMOUNT_SCALE 倍） */
-export const DRILL_FUEL_PER_LEVEL_HOUR = 2 * AMOUNT_SCALE;
+/**
+ * 1Lvあたり1時間の産出の基準（混ぜて掘っていたころの個数の合計）。毎日回収しても、価値が手掘りの
+ * 2〜3割に収まるように決める（以前の 15 では、1年後に手掘りの約2.2倍になり、解く意味が薄れていた）
+ */
+export const DRILL_YIELD_PER_LEVEL_HOUR = 1.25 * AMOUNT_SCALE;
+/** 1Lvあたり1時間の石炭（産出を減らしたのに合わせて以前の半分） */
+export const DRILL_FUEL_PER_LEVEL_HOUR = AMOUNT_SCALE;
 /** 回収できる時間の上限 */
 export const DRILL_MAX_HOURS = 8;
 
@@ -56,7 +58,7 @@ function valueOf(id: ResourceId): number {
 
 /**
  * 種類ごとの、1Lvあたり1時間の産出（個数）。どの種類も価値の合計は同じで、
- * 混ぜて掘っていたころの1時間ぶんの価値に合わせる（鉄 約504・銅 約202・銀 約50・金 約10）
+ * 混ぜて掘っていたころの1時間ぶんの価値に合わせる（鉄 約42・銅 約17・銀 約4・金 約0.8）
  */
 export const DRILL_YIELD_BY_KIND: Record<DrillKind, number> = (() => {
   const mixedValue = DRILL_SHARES.reduce((sum, { id, share }) => sum + share * valueOf(id), 0);
@@ -67,12 +69,12 @@ export const DRILL_YIELD_BY_KIND: Record<DrillKind, number> = (() => {
   >;
 })();
 
-/** n 段目（1〜100）の建設・強化費。1段ごとに 3% ずつ上がる */
+/** n 段目（1〜100）の建設・強化費。1段ごとに 3% ずつ上がる（以前の2倍） */
 export function drillStepCost(n: number): Cost {
   const factor = 1.03 ** Math.max(0, n - 1);
   return {
-    iron: Math.round((600 * AMOUNT_SCALE * factor) / 10) * 10,
-    copper: Math.round((240 * AMOUNT_SCALE * factor) / 10) * 10,
+    iron: Math.round((1_200 * AMOUNT_SCALE * factor) / 10) * 10,
+    copper: Math.round((480 * AMOUNT_SCALE * factor) / 10) * 10,
   };
 }
 
