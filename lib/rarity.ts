@@ -8,7 +8,7 @@
  * - ★1 N（灰）・★2 R（緑）・★3 SR（青）・★4 SSR（紫）・★5 UR（金＋虹）
  * - ★3 以上は掘った瞬間に鉱石から光の柱が立つ（色で格が分かる）
  * - ★4 以上は石板の縁がその色で光り、帯に光が走る
- * - 標本鉱物は図鑑の収集物なので、星が少なくても SR（★3）以上の色で見せる（星の数はそのまま）
+ * - 標本（宝石）は図鑑の収集物なので、いつも SSR（★4）以上。UR（★5）は宝石だけ
  */
 
 import { specimenRarity, type Find } from "./mining";
@@ -40,8 +40,8 @@ export const RARITY_LOOKS: Record<RarityRank, RarityLook> = {
   5: { label: "UR", color: "#f5bd2c", chip: "#f5bd2c", chipInk: "#12141a", pillar: true, shine: true, rainbow: true },
 };
 
-/** 標本鉱物を見せるときの最低の格（図鑑の収集物は資源鉱石より格上に見せる） */
-export const SPECIMEN_MIN_RANK: RarityRank = 3;
+/** 標本（宝石）を見せるときの最低の格（図鑑の収集物は資源鉱石より格上に見せる） */
+export const SPECIMEN_MIN_RANK: RarityRank = 4;
 
 /** 星の数（1〜5 の外は丸める）を格にする */
 export function rarityRank(stars: number): RarityRank {
@@ -55,7 +55,7 @@ export function displayRank(stars: number, specimen: boolean): RarityRank {
   return specimen ? (Math.max(rank, SPECIMEN_MIN_RANK) as RarityRank) : rank;
 }
 
-/** 掘ったものの見せる格（資源は鉱石の星、標本は地層の星を SR 以上に引き上げる） */
+/** 掘ったものの見せる格（資源は鉱石の星、標本は SSR 以上） */
 export function findDisplayRank(find: Find): RarityRank {
   return find.kind === "resource"
     ? displayRank(find.ore.rarity, false)

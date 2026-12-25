@@ -88,15 +88,45 @@ test("保存値の復元は壊れた値を捨てる", () => {
     depth: -3,
     pendingSwings: "x",
     resources: { iron: 4, bogus: 9 },
-    specimens: { quartz: 2, nope: 1 },
+    specimens: { "gem-ruby": 2, nope: 1 },
     amountVersion: AMOUNT_VERSION,
   });
   assert.equal(restored.seed, 5);
   assert.equal(restored.depth, 0);
   assert.equal(restored.pendingSwings, 0);
   assert.equal(restored.resources.iron, 4);
-  assert.deepEqual(restored.specimens, { quartz: 2 });
+  assert.deepEqual(restored.specimens, { "gem-ruby": 2 });
   assert.equal(typeof normalizeMiningState(null).seed, "number");
+});
+
+test("以前の標本鉱物は、同じ地層の宝石に引き継がれる（集めた数は減らない）", async () => {
+  const { LEGACY_SPECIMEN_IDS } = await import("../lib/mining.js");
+  assert.equal(LEGACY_SPECIMEN_IDS.length, SPECIMENS.length);
+  assert.equal(new Set(LEGACY_SPECIMEN_IDS).size, SPECIMENS.length);
+  const all = Object.fromEntries(LEGACY_SPECIMEN_IDS.map((id) => [id, 1]));
+  const migrated = normalizeMiningState({ seed: 1, specimens: all });
+  assert.deepEqual(migrated.specimens, Object.fromEntries(SPECIMENS.map((sp) => [sp.id, 1])));
+  // もう一度読み込んでも増えず、移行の後に掘ったぶんと混ざっていても足し合わせる
+  assert.deepEqual(normalizeMiningState(migrated).specimens, migrated.specimens);
+  assert.deepEqual(
+    normalizeMiningState({ seed: 1, specimens: { quartz: 2, "gem-crystal": 1 } }).specimens,
+    { "gem-crystal": 3 },
+  );
+});
+
+test("レア感：SR 以上は1割ほど、宝石は50問に1回ほど（ツルハシ最上段・上乗せなし）", async () => {
+  const { findDisplayRank } = await import("../lib/rarity.js");
+  const state = { ...createMiningState(31), pickaxe: 3 };
+  const N = 30000;
+  let gems = 0;
+  let sr = 0;
+  for (let d = 0; d < N; d += 1) {
+    const find = peekAt(state, d, 0);
+    if (find.kind === "specimen") gems += 1;
+    if (findDisplayRank(find) >= 3) sr += 1;
+  }
+  assert.ok(Math.abs(gems / N - 0.02) < 0.004, `宝石 ${gems / N}`);
+  assert.ok(sr / N > 0.08 && sr / N < 0.12, `SR以上 ${sr / N}`);
 });
 
 test("標本の id は重複しない", () => {
@@ -296,11 +326,11 @@ test("取り返せ：前に逃したものとブロックの中身の、いい�
   assert.ok(wrongFirst < bothRight);
 });
 
-test("資源鉱石のレア度は石炭★1〜金★5、価値の倍率は珍しいほど高い", async () => {
+test("資源鉱石のレア度は石炭・鉄★1〜金★4（★5 は宝石だけ）、価値の倍率は珍しいほど高い", async () => {
   const { RESOURCE_ORES, resourceValue, emptyResources } = await import("../lib/mining.js");
   assert.deepEqual(
     RESOURCE_ORES.map((ore) => ore.rarity),
-    [1, 2, 3, 4, 5],
+    [1, 1, 2, 3, 4],
   );
   for (let i = 1; i < RESOURCE_ORES.length; i += 1) {
     assert.ok(RESOURCE_ORES[i].value > RESOURCE_ORES[i - 1].value);
@@ -309,7 +339,7 @@ test("資源鉱石のレア度は石炭★1〜金★5、価値の倍率は珍し
   assert.equal(resourceValue(resources), 10 * 1 + 2 * 100);
 });
 
-test("天井：標本を手に入れないまま60振りに届いたブロックは標本が確定する", async () => {
+test("天井：標本を手に入れないまま180振りに届いたブロックは標本が確定する", async () => {
   const { CEILING_SWINGS, swingsToCeiling } = await import("../lib/mining.js");
   // 標本が自然に出ないシードを探す手間を省くため、毎回資源だけ掘る（標本を手に入れない）
   let state = createMiningState(99);
@@ -323,7 +353,7 @@ test("天井：標本を手に入れないまま60振りに届いたブロック
       assert.equal(find.kind, "specimen", "天井のブロックは標本");
     }
   }
-  assert.equal(forcedAt, CEILING_SWINGS - 1, "60振り目で確定する");
+  assert.equal(forcedAt, CEILING_SWINGS - 1, "180振り目で確定する");
   assert.equal(swingsToCeiling(state), 0);
 
   // 外しても数え直さない：次のブロックも確定のまま
@@ -547,7 +577,7 @@ test("移行：版の印が無い保存値は、在庫と下限を AMOUNT_SCALE 
     amountFloor: 30,
     refinery: 3,
     resources: { coal: 1234, iron: 500, copper: 0, silver: 7, gold: 1 },
-    specimens: { quartz: 2 },
+    specimens: { "gem-ruby": 2 },
     sinceSpecimen: 12,
   };
   const migrated = normalizeMiningState(legacy);
@@ -563,7 +593,7 @@ test("移行：版の印が無い保存値は、在庫と下限を AMOUNT_SCALE 
   // 数ではないものはそのまま
   assert.equal(migrated.refinery, 3);
   assert.equal(migrated.depth, 120);
-  assert.deepEqual(migrated.specimens, { quartz: 2 });
+  assert.deepEqual(migrated.specimens, { "gem-ruby": 2 });
   assert.equal(migrated.sinceSpecimen, 12);
   // 版 1 と明示されていても同じ
   assert.deepEqual(normalizeMiningState({ ...legacy, amountVersion: 1 }), migrated);

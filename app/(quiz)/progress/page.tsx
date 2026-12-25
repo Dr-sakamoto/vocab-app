@@ -117,7 +117,7 @@ export default function ProgressPage() {
 }
 
 /**
- * 鉱物図鑑。地層ごとに並べ、持っている標本は色と名前、持っていない標本は
+ * 宝石図鑑。地層ごとに並べ、持っている標本は色と名前、持っていない標本は
  * 「？」で伏せる。岩盤が割れていない地層（定着語数が足りない）は鍵付きで見せる。
  * 資源鉱石は在庫の数だけ（使い道は保留中）。
  */
@@ -125,7 +125,7 @@ function MineDex({ mine }: { mine: ProgressProps["mine"] }) {
   return (
     <div className="stone-panel p-4">
       <div className="flex items-baseline justify-between">
-        <h2 className="stone-heading">鉱物図鑑</h2>
+        <h2 className="stone-heading">宝石図鑑</h2>
         <span className="tabular-nums text-xs text-ink-3">
           地下 {mine.depth}m · {mine.collected} / {mine.specimens.length} 種
         </span>
@@ -157,7 +157,7 @@ function MineDex({ mine }: { mine: ProgressProps["mine"] }) {
                 {items.map(({ specimen, count }) => (
                   <div
                     key={specimen.id}
-                    className={`flex flex-col items-center rounded-md bg-surface-2 px-1 py-1.5 ${
+                    className={`flex flex-col items-center rounded-md bg-surface-2 px-0.5 py-1.5 ${
                       unlocked ? "" : "opacity-40"
                     }`}
                     title={count > 0 ? `${specimen.formula}・硬度 ${specimen.hardness}` : undefined}
@@ -168,7 +168,7 @@ function MineDex({ mine }: { mine: ProgressProps["mine"] }) {
                         backgroundColor: count > 0 ? specimen.color : "var(--line)",
                       }}
                     />
-                    <span className="mt-1 w-full truncate text-center text-[10px] text-ink-2">
+                    <span className="mt-1 w-full break-all text-center text-[10px] leading-tight tracking-normal text-ink-2">
                       {count > 0 ? specimen.name : "？"}
                     </span>
                   </div>

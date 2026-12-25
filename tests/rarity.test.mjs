@@ -26,15 +26,15 @@ test("レアリティ：範囲外の星は 1〜5 に丸める", () => {
   assert.equal(rarityRank(Number.NaN), 1);
 });
 
-test("レアリティ：資源鉱石は星のまま、標本は SR 以上に引き上げる", () => {
+test("レアリティ：資源鉱石は星のまま、標本（宝石）は SSR 以上", () => {
   for (const ore of RESOURCE_ORES) {
     assert.equal(findDisplayRank({ kind: "resource", ore, amount: 1, tier: "small", isNew: false }), ore.rarity);
   }
   const shallow = SPECIMENS.find((s) => s.stratum === 0);
   const deepest = SPECIMENS.find((s) => s.stratum === 4);
-  assert.equal(findDisplayRank({ kind: "specimen", specimen: shallow, isNew: true }), 3);
+  assert.equal(findDisplayRank({ kind: "specimen", specimen: shallow, isNew: true }), 4);
   assert.equal(findDisplayRank({ kind: "specimen", specimen: deepest, isNew: true }), 5);
-  assert.equal(displayRank(2, true), 3);
+  assert.equal(displayRank(2, true), 4);
   assert.equal(displayRank(2, false), 2);
 });
 
