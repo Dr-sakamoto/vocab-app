@@ -9,6 +9,7 @@
  * 入力は止めない（鳴らすだけで、待ちも操作も無い）。
  */
 
+import { discoveryMelody } from "./discovery";
 import type { PayoutTierId } from "./mining";
 import { mixWithOtherAudio } from "./audioSession";
 import { getSoundVolume } from "./clickSound";
@@ -235,7 +236,7 @@ function sparkle(c: AudioContext, out: AudioNode, at: number, count: number, ste
  * 掘り当てた音。配当の段が上がるほど長く華やかにする。
  * delaySec：逆転の演出で、跳ね上がる瞬間まで遅らせて鳴らすとき
  */
-export function playGain(tier: PayoutTierId | "specimen", isNew = false, delaySec = 0): void {
+export function playGain(tier: PayoutTierId | "specimen", newId: string | null = null, delaySec = 0): void {
   const r = ready();
   if (!r) return;
   const { c, out, volume } = r;
@@ -292,13 +293,18 @@ export function playGain(tier: PayoutTierId | "specimen", isNew = false, delaySe
       tone(c, out, { freq: N.E5 / 2 + 1.5, at: t, dur: 1.4, gain: 0.05 * v, type: "triangle", attack: 0.3 });
       break;
   }
-  if (isNew) {
-    // 初めての鉱石：見つけた合図に、5度下から跳ね上がる2粒を少し遅れて足す
+  if (newId !== null) {
+    // 初発見：その石だけの4粒の節を、当たりの音のあとに続ける（lib/discovery.ts）
     const at = t + (tier === "max" ? 1.4 : tier === "huge" ? 0.9 : 0.45);
-    bell(c, out, N.E6, at, 0.35, 0.07 * v, 0.8);
-    bell(c, out, N.B6, at + 0.07, 0.5, 0.07 * v, 0.8);
+    discoveryMelody(newId).forEach((step, i) => {
+      const freq = N.E5 * 2 ** (DISCOVERY_SCALE[step] / 12);
+      bell(c, out, freq, at + i * 0.13, i === 3 ? 0.9 : 0.4, 0.075 * v, 0.8);
+    });
   }
 }
+
+/** 初発見の節に使う音（ミの五音音階を2オクターブ弱。半音の数） */
+const DISCOVERY_SCALE = [0, 2, 4, 7, 9, 12, 14, 16];
 
 /**
  * レアリティの音（ガチャの「★が1つずつ点く」音。lib/rarity.ts）。

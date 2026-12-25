@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import FirstFind from "./FirstFind";
 import QuestionCard from "./QuestionCard";
 import TypingAnswerRow from "./TypingAnswerRow";
 import ChoiceAnswerRow from "./ChoiceAnswerRow";
@@ -189,6 +190,7 @@ export default function QuizSheet({
                 )}
               </div>
               {slotFinds?.[slot] && <SlotFind dig={slotFinds[slot]} />}
+              <FirstFind dig={slotFinds?.[slot]} />
               {slotRetained?.[slot] && <RetainedStamp />}
             </motion.li>
           );

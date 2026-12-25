@@ -188,6 +188,7 @@ import {
   playUnlock,
 } from "@/lib/mineSound";
 import { comboOf, isComboMilestone } from "@/lib/combo";
+import { findId } from "@/lib/discovery";
 import { findDisplayRank } from "@/lib/rarity";
 import {
   DEFAULT_PACHINKO,
@@ -1692,14 +1693,17 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
             (b.find.kind === "resource" ? b.find.amount : 0),
         )
         .pop();
+    // 初めて手に入れたものが混ざっていれば、その石だけの節を足す（lib/discovery.ts）
+    const first = results.find((r) => !r.missed && r.find.isNew);
+    const newId = first ? findId(first.find) : null;
     if (!best) playMiss();
-    else if (best.find.kind === "specimen") playGain("specimen", best.find.isNew);
+    else if (best.find.kind === "specimen") playGain("specimen", newId);
     else if (best.find.fakeAmount !== undefined) {
       // 逆転：まず普通の「ころん」、止まりかけたところで「!?」、跳ね上がる瞬間に本当の音
       playGain("small");
       playReversal(REVERSAL_TEASE_MS / 1000);
-      playGain(best.find.tier, best.find.isNew, REVERSAL_REVEAL_MS / 1000);
-    } else playGain(best.find.tier, best.find.isNew);
+      playGain(best.find.tier, newId, REVERSAL_REVEAL_MS / 1000);
+    } else playGain(best.find.tier, newId);
     // レアリティの音：SR 以上なら、星が1つずつ点くのに合わせて粒を鳴らす（同時に返ったときは一番高い格）。
     // 鉱石の種類で決まるので、逆転でも最初から鳴らしてよい
     const topRank = Math.max(0, ...results.filter((r) => !r.missed).map((r) => findDisplayRank(r.find)));
