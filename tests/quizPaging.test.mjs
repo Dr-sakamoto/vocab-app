@@ -128,7 +128,7 @@ test("答案は渡された設問だけを描く（10問を並べて隠さない
 test("設問の番号は1セットの通し番号のまま（窓内で振り直さない）", () => {
   const sheet = readSrc("app/components/game/QuizSheet.tsx");
   assert.ok(
-    sheet.includes("number={slot + 1}"),
+    sheet.includes("number={slot + 1 - plaquesBefore(entries, slot)}"),
     "番号が窓内の位置になっている（10問のどこにいるか分からなくなる）",
   );
 });

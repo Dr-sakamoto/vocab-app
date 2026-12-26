@@ -7,6 +7,7 @@ import QuestionCard from "./QuestionCard";
 import TypingAnswerRow from "./TypingAnswerRow";
 import ChoiceAnswerRow from "./ChoiceAnswerRow";
 import type { AnswerStyle } from "@/lib/answerStyle";
+import { isQuestionEntry } from "@/lib/quizSet";
 import { QuizEntry } from "@/lib/types";
 import { discoveryOf, discoveryTiming } from "@/lib/discovery";
 import { getPromptPhrase } from "@/lib/vocab/phrase";
@@ -122,7 +123,11 @@ export default function QuizSheet({
                 exit={{ opacity: 0, y: "calc(-100% - 1rem)" }}
                 transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
               >
-                <FlavorPlaque title={entry.flavor.title} note={entry.flavor.note} />
+                {entry.flavor.murmur ? (
+                  <MurmurPlaque text={entry.flavor.title} />
+                ) : (
+                  <FlavorPlaque title={entry.flavor.title} note={entry.flavor.note} />
+                )}
               </motion.li>
             );
           }
@@ -149,7 +154,7 @@ export default function QuizSheet({
               transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
             >
               <QuestionCard
-                number={slot + 1}
+                number={slot + 1 - plaquesBefore(entries, slot)}
                 partOfSpeech={entry.item.partOfSpeech}
                 word={entry.item.target}
                 collocation={getPromptPhrase(entry.item)}
@@ -220,6 +225,21 @@ function FlavorPlaque({ title, note }: { title: string; note: string }) {
       {note && <p className="break-keep text-xs text-ink-2">{note}</p>}
     </div>
   );
+}
+
+/** 炭鉱夫の独り言（lib/minerMurmur.ts）。押すものも待ちも無く、石板の列と一緒に流れていく */
+function MurmurPlaque({ text }: { text: string }) {
+  return (
+    <div className="flex h-full min-h-[9rem] flex-col items-center justify-center gap-2 px-3">
+      <span className="text-[11px] tracking-widest text-ink-3">炭鉱夫</span>
+      <p className="text-balance text-center text-base [word-break:auto-phrase] leading-relaxed text-ink-1 sm:text-lg">{text}</p>
+    </div>
+  );
+}
+
+/** それまでに挟んだ文字だけの石板の数（設問の番号に数えない） */
+function plaquesBefore(entries: QuizEntry[], slot: number): number {
+  return entries.slice(0, slot).filter((entry) => !isQuestionEntry(entry)).length;
 }
 
 /** 定着の色（定着ドーナツの Lv.5 と同じ緑）。「緑＝定着」をリングとそろえる */

@@ -124,6 +124,8 @@ export const STORAGE_KEYS = {
   STUDY_MODE: "vocab-study-mode",
   /** 小テストの進み具合（lib/miniTest.ts の MiniTestState） */
   MINI_TEST: "vocab-mini-test",
+  /** 炭鉱夫の独り言（lib/minerMurmur.ts の MurmurState） */
+  MURMUR: "vocab-miner-murmur",
 } as const;
 
 export const BUTTON_CLASSES = {
