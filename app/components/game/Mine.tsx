@@ -2,7 +2,7 @@
 
 import OreSprite from "./OreSprite";
 import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   isCanaryEnabled,
   playCanary,
@@ -20,6 +20,14 @@ import {
 } from "@/lib/canaryTimer";
 import { DrillIcon, PickaxeArt } from "../village/VillageArt";
 import { findId } from "@/lib/discovery";
+import {
+  MINER_CELL,
+  MINER_FEET,
+  MINER_FRAMES,
+  MINER_LEVELS,
+  SWING_MS,
+  swingTimeline,
+} from "@/lib/minerSprite";
 import type { VillageGoal } from "@/lib/villageGoal";
 import { formatAmount } from "@/lib/amountFormat";
 import { findDisplayRank, rarityLook, starDelaySec, type RarityRank } from "@/lib/rarity";
@@ -48,6 +56,8 @@ export interface MineView {
   pendingSwings: number;
   /** 炭鉱夫がツルハシを振った回数（外れも振る）。変わるたびに1振りする */
   swingCount: number;
+  /** いまのツルハシの段（0＝石）。握っているツルハシの色 */
+  pickaxe: number;
   /** この結果発表で掘り出したもの（古い順） */
   finds: Find[];
   /** 図鑑の完成度 */
@@ -91,71 +101,78 @@ export interface MineView {
 /** 保留ランプとして並べる最大数。これを超えたら数で添える */
 const MAX_LAMPS = 10;
 
+const MINER_SHEET = "url(/sprites/miner-dig.png)";
+
 /**
- * 炭鉱夫のおっさん（ユーザーのラフ画を元にした絵）。
- * 白いヘルメットに黄色いライト、黒いひげ、黄色いシャツに青いつなぎ、赤い長靴。
- * ツルハシは肩に担いでいて、swinging のとき（swingKey が変わるたび）に一度振りかぶって振り下ろす。
- * キャラクターの服の色は絵の一部なのでテーマに依らず固定する。
+ * 炭鉱夫のおっさん（ドット絵。コマ割りは lib/minerSprite.ts）。白いヘルメットに黄色いライト、
+ * 赤い団子鼻、黒いひげ、黄色いシャツに青いつなぎ。ツルハシ（いまの段の色）を両手で握って構え、
+ * swingKey が変わるたびに、振りかぶって足元の地面へ一度打ち込む。
+ * children（カナリア）は頭の上に乗り、頭の動きについていく。
+ * scale は1ドットの大きさ（px）。整数にしてドットをくっきりさせる。
  */
 function Miner({
-  swinging,
   swingKey,
-  className = "h-8 w-8",
+  pickaxe,
+  scale = 2,
+  children,
 }: {
-  swinging: boolean;
   swingKey: number;
-  className?: string;
+  pickaxe: number;
+  scale?: number;
+  children?: ReactNode;
 }) {
+  const body = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLDivElement>(null);
+  const swung = useRef(swingKey);
+  const still = useReducedMotion() === true;
+  const cell = { w: MINER_CELL.w * scale, h: MINER_CELL.h * scale };
+  const row = -Math.min(Math.max(0, pickaxe), MINER_LEVELS - 1) * cell.h;
+
+  useEffect(() => {
+    if (swung.current === swingKey) return;
+    swung.current = swingKey;
+    if (still) return;
+    const steps = swingTimeline();
+    const options = { duration: SWING_MS };
+    // コマ送り（step-end）なので、途中の絵へなめらかに変形しない。次の振りが来たら頭から振り直す
+    const running = [
+      body.current?.animate(
+        steps.map(({ frame, offset }) => ({
+          backgroundPositionX: `${-frame * cell.w}px`,
+          offset,
+          easing: "step-end",
+        })),
+        options,
+      ),
+      head.current?.animate(
+        steps.map(({ frame, offset }) => {
+          const [x, y] = MINER_FRAMES[frame].head;
+          return { transform: `translate(${x * scale}px, ${y * scale}px)`, offset, easing: "step-end" };
+        }),
+        options,
+      ),
+    ];
+    return () => running.forEach((a) => a?.cancel());
+  }, [swingKey, still, cell.w, scale]);
+
   return (
-    <svg viewBox="0 0 40 60" className={`shrink-0 ${className}`} aria-hidden>
-      {/* ツルハシ（体の後ろ）。肩（右上）を支点に、振るときは前へ倒す */}
-      <motion.g
-        key={swingKey}
-        style={{ originX: "29px", originY: "31px" }}
-        initial={{ rotate: 0 }}
-        animate={swinging ? { rotate: [0, -35, 80, 0] } : { rotate: 0 }}
-        transition={{ duration: 0.38, times: [0, 0.35, 0.65, 1], ease: "easeInOut" }}
-      >
-        <path d="M8 39L34 8" stroke="#a3192c" strokeWidth="2.2" strokeLinecap="round" />
-        <path
-          d="M28 4q8 1 9 14"
-          stroke="#7a7a7a"
-          strokeWidth="2.6"
-          fill="none"
-          strokeLinecap="round"
-        />
-      </motion.g>
-      <g stroke="#111" strokeWidth="1.2" strokeLinejoin="round">
-        {/* 長靴と脚 */}
-        <rect x="13" y="47" width="5" height="8" fill="#3b6ea5" />
-        <rect x="21" y="47" width="5" height="8" fill="#3b6ea5" />
-        <path d="M11.5 55h7v3h-7z" fill="#a3192c" />
-        <path d="M20.5 55h7v3h-7z" fill="#a3192c" />
-        {/* シャツとつなぎ */}
-        <path d="M10 30q9.5-4 19 0v6H10z" fill="#f5e03b" />
-        <path d="M11 34h17v14H11z" fill="#3b6ea5" />
-        <path d="M13 30v5M26 30v5" stroke="#3b6ea5" strokeWidth="2.4" />
-        <circle cx="13.5" cy="34.5" r="0.9" fill="#e8b93a" strokeWidth="0.6" />
-        <circle cx="25.5" cy="34.5" r="0.9" fill="#e8b93a" strokeWidth="0.6" />
-        {/* 腕と手袋 */}
-        <path d="M10 31l-3 8" stroke="#f5e03b" strokeWidth="3.2" strokeLinecap="round" />
-        <path d="M29 31l2 9" stroke="#f5e03b" strokeWidth="3.2" strokeLinecap="round" />
-        <circle cx="7" cy="39.5" r="1.9" fill="#fff" />
-        <circle cx="31.3" cy="41" r="1.9" fill="#fff" />
-        {/* 顔 */}
-        <rect x="12" y="17" width="15" height="13" rx="3" fill="#f6c9a8" />
-        <circle cx="16" cy="21.5" r="0.9" fill="#111" stroke="none" />
-        <circle cx="23" cy="21.5" r="0.9" fill="#111" stroke="none" />
-        <path d="M18.6 21.5q1.8 0 1.8 3.2h-2.6z" fill="#ef9a72" strokeWidth="0.8" />
-        {/* ひげ */}
-        <path d="M14 26.5q5.5-3 11 0q-2.5 2-5.5 0.6q-3 1.4-5.5-0.6z" fill="#111" />
-        {/* ヘルメット */}
-        <path d="M11.5 16a8 8 0 0 1 16 0z" fill="#fff" />
-        <rect x="9.5" y="15.5" width="20" height="2.6" rx="1.3" fill="#fff" />
-        <rect x="11.5" y="13.6" width="16" height="2" fill="#8b8b8b" strokeWidth="0.8" />
-        <circle cx="19.5" cy="12" r="2" fill="#f5e03b" />
-      </g>
-    </svg>
+    <div className="relative shrink-0" style={{ width: cell.w, height: cell.h }}>
+      <div
+        ref={body}
+        className="absolute inset-0"
+        style={{
+          backgroundImage: MINER_SHEET,
+          backgroundSize: `${cell.w * MINER_FRAMES.length}px ${cell.h * MINER_LEVELS}px`,
+          backgroundPositionX: 0,
+          backgroundPositionY: row,
+          imageRendering: "pixelated",
+        }}
+        aria-hidden
+      />
+      <div ref={head} className="absolute inset-0">
+        {children}
+      </div>
+    </div>
   );
 }
 
@@ -293,7 +310,7 @@ function Canary() {
   return (
     // ヘルメットの上に止まる（炭鉱夫の絵の座標に合わせた位置）
     <motion.div
-      className="absolute left-[10px] top-[-7px]"
+      className="absolute left-[3px] top-[11px]"
       role="timer"
       aria-label={label}
       title={label}
@@ -866,14 +883,11 @@ export function MineColumn({ mine, hudEnd }: { mine: MineView; hudEnd?: ReactNod
       {/* 炭鉱夫は回答中の石板の横に立ち、採点が返るたびにその場で1振りして1ブロック潜る */}
       <div
         className="absolute left-1/2 -translate-x-1/2"
-        style={{ top: minerFeet - 70, transition: move }}
+        style={{ top: minerFeet - MINER_FEET * 2, transition: move }}
       >
-        <Miner
-          swinging={mine.swingCount > 0}
-          swingKey={mine.swingCount}
-          className="h-[70px] w-[47px]"
-        />
-        <Canary />
+        <Miner swingKey={mine.swingCount} pickaxe={mine.pickaxe}>
+          <Canary />
+        </Miner>
       </div>
       {/* 連続正解の札。炭鉱夫の頭の上に出し、炭鉱夫と一緒に動く */}
       <div
@@ -1583,7 +1597,7 @@ export function MinePanel({ mine }: { mine: MineView }) {
   return (
     <div className="prompt-card mb-3 p-3">
       <div className="flex items-center gap-3">
-        <Miner swinging={mine.swingCount > 0} swingKey={mine.swingCount} className="h-12 w-9" />
+        <Miner swingKey={mine.swingCount} pickaxe={mine.pickaxe} scale={1} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-ink-3">
             <span>
