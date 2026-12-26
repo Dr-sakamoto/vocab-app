@@ -142,7 +142,7 @@ export interface QuizEntry {
    * 答える欄を持たず、最初から確定済み（committed）・採点なし（outcome は null）で置く。
    * 集計・統計・採掘・連続正解には数えない（isQuestionEntry）
    */
-  flavor?: { title: string; note: string };
+  flavor?: { title: string; note: string; murmur?: { id: string; count?: number } };
   /**
    * 小テストのループで出し直した設問か。同じループの中で答えを見たばかりの語なので、
    * 正解も誤答も統計（定着）には数えない。最初に出したときの回答だけを数える

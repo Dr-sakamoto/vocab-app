@@ -35,9 +35,9 @@ export interface PickedQuestion {
   miniRound?: number;
 }
 
-/** 小テストの区切りに挟むフレーバーテキストの石板。答える欄を持たない */
+/** 文字だけの石板（小テストの区切り・炭鉱夫の独り言）。答える欄を持たない */
 export interface FlavorSlab {
-  flavor: { title: string; note: string };
+  flavor: NonNullable<QuizEntry["flavor"]>;
 }
 
 let flavorSerial = 0;

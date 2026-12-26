@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { flushSync } from "react-dom";
+import { normalizeMurmur, pickMurmur, sayMurmur, tickMurmur } from "@/lib/minerMurmur";
 import { FlavorSlab, PickedQuestion, useQuizSet } from "../hooks/useQuizSet";
 import { useVocabPool } from "../hooks/useVocabPool";
 import { useClickSound } from "../hooks/useClickSound";
@@ -1050,6 +1051,45 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     }
   }, [phase, entries, finishSet]);
 
+  // ── 炭鉱夫の独り言（lib/minerMurmur.ts）──────────────────────────────────
+  /** 10問を継ぎ足すときに、10分に1回ほど独り言の石板を先頭に挟む */
+  const nextMurmur = useCallback((): FlavorSlab | null => {
+    const now = Date.now();
+    const state = tickMurmur(normalizeMurmur(storage.get(STORAGE_KEYS.MURMUR, null)), now);
+    storage.set(STORAGE_KEYS.MURMUR, state);
+    const graded = entries.filter((entry) => entry.outcome !== null);
+    const comeback = graded
+      .slice(-GAME.PLAY_LIMIT)
+      .filter((entry) => entry.outcome?.correct && !entry.byChoice && !entry.retry)
+      .map((entry) => ({ word: entry.item.target, wrong: stats[entry.poolIndex]?.wrong ?? 0 }))
+      .filter(({ wrong }) => wrong >= 3)
+      .pop();
+    const last = graded.slice(-3);
+    const murmur = pickMurmur(state, {
+      now,
+      retained: countRetained(allIndices, stats),
+      pickaxe: miningRef.current?.pickaxe ?? 0,
+      facilities: miningRef.current?.facilities ?? [],
+      hasDrill: miningRef.current?.drills.some((level) => level > 0) ?? false,
+      missing: last.length === 3 && last.every((entry) => !entry.outcome?.correct),
+      comeback: comeback ?? null,
+    });
+    if (!murmur) return null;
+    return { flavor: { title: murmur.text, note: "", murmur: { id: murmur.id, count: murmur.count } } };
+  }, [entries, stats, allIndices]);
+
+  // 独り言は画面に出たところで「見た」とする（切り替えで消えた分は、また言える）
+  const heardMurmurRef = useRef<string | null>(null);
+  useEffect(() => {
+    for (const slot of windowSlots(windowStart, entries.length)) {
+      const { item, flavor } = entries[slot];
+      if (!flavor?.murmur || heardMurmurRef.current === item.id) continue;
+      heardMurmurRef.current = item.id;
+      const state = normalizeMurmur(storage.get(STORAGE_KEYS.MURMUR, null));
+      storage.set(STORAGE_KEYS.MURMUR, sayMurmur(state, flavor.murmur, Date.now()));
+    }
+  }, [entries, windowStart]);
+
   /**
    * 答案の後ろに次の10問を継ぎ足す。直近に出した語は外し、正答率は直近の
    * 採点済み10問から出す。窓が末尾に近づいたら呼ぶ（submitSlot）。
@@ -1072,10 +1112,12 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       reask,
     );
     if (picked.length === 0) return;
+    const murmur = nextMurmur();
+    const rows = murmur ? [murmur, ...picked] : picked;
     const start = size();
-    chunkBoundsRef.current.push({ start, end: start + picked.length });
-    appendSet(picked);
-  }, [entries, pickSet, size, appendSet]);
+    chunkBoundsRef.current.push({ start, end: start + rows.length });
+    appendSet(rows);
+  }, [entries, pickSet, size, appendSet, nextMurmur]);
 
   // ── 小テスト（lib/miniTest.ts）────────────────────────────────────────────
   /** 小テストの次のセットに使う、まだ答えたことの無い語（難易度順） */
@@ -1275,7 +1317,11 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
    * タップし直せば入力できる）。
    */
   const advanceWindow = useCallback(() => {
-    const next = windowStart + 1;
+    let next = windowStart + 1;
+    // 次に入るのが文字だけの石板で、もう1枚進めてよければ続けて送る
+    // （回答欄が途切れてスマホのキーボードが閉じないよう、次の設問まで一度に出す）
+    const incoming = entries[next + QUIZ_WINDOW_SIZE - 1];
+    if (incoming && !isQuestionEntry(incoming) && canAdvance(next)) next += 1;
     // 窓の中は確定済みなので、新しく補充される末尾の設問がいま答えるべき欄
     const newBottom = next + QUIZ_WINDOW_SIZE - 1;
     if (newBottom < size()) {
@@ -1289,7 +1335,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       flushSync(() => setWindowStart(next));
       inputRefs.current[next]?.blur();
     }
-  }, [windowStart, size]);
+  }, [windowStart, size, entries, canAdvance]);
 
   /**
    * 回答を確定する。採点は裏で走り、結果は待たない。
