@@ -1,5 +1,6 @@
 "use client";
 
+import OreSprite from "../../components/game/OreSprite";
 import Link from "next/link";
 import PageHeader from "../../components/PageHeader";
 import RetentionRing from "../../components/game/RetentionRing";
@@ -117,8 +118,8 @@ export default function ProgressPage() {
 }
 
 /**
- * 宝石図鑑。地層ごとに並べ、持っている標本は色と名前、持っていない標本は
- * 「？」で伏せる。岩盤が割れていない地層（定着語数が足りない）は鍵付きで見せる。
+ * 宝石図鑑。地層ごとに並べ、持っている標本は絵と名前、持っていない標本は
+ * 影と「？」で伏せる。岩盤が割れていない地層（定着語数が足りない）は鍵付きで見せる。
  * 資源鉱石は在庫の数だけ（使い道は保留中）。
  */
 function MineDex({ mine }: { mine: ProgressProps["mine"] }) {
@@ -133,7 +134,7 @@ function MineDex({ mine }: { mine: ProgressProps["mine"] }) {
       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-ink-3">
         {mine.resources.map((r) => (
           <span key={r.id} className="flex items-center gap-1">
-            <span className="h-2 w-2 rounded-sm" style={{ backgroundColor: r.color }} />
+            <OreSprite id={r.id} />
             {r.name}
             <span className="text-accent" aria-label={`レア度 ${r.rarity}`}>
               {"★".repeat(r.rarity)}
@@ -162,11 +163,12 @@ function MineDex({ mine }: { mine: ProgressProps["mine"] }) {
                     }`}
                     title={count > 0 ? `${specimen.formula}・硬度 ${specimen.hardness}` : undefined}
                   >
-                    <span
-                      className="h-3.5 w-3.5 rotate-45 rounded-sm"
-                      style={{
-                        backgroundColor: count > 0 ? specimen.color : "var(--line)",
-                      }}
+                    {/* まだの宝石は影だけ見せる（形が手がかりになる） */}
+                    <OreSprite
+                      id={specimen.id}
+                      crisp
+                      silhouette={count === 0}
+                      className={`h-14 w-14 ${count > 0 ? "" : "opacity-25"}`}
                     />
                     <span className="mt-1 w-full break-all text-center text-[10px] leading-tight tracking-normal text-ink-2">
                       {count > 0 ? specimen.name : "？"}

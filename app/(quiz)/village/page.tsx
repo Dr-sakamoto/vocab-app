@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import PageHeader from "../../components/PageHeader";
 import { motion } from "framer-motion";
 import { CostLine, VillageProps, useQuizGame } from "../../contexts/QuizGameContext";
-import { OreIcon } from "../../components/game/Mine";
+import OreSprite from "../../components/game/OreSprite";
 import {
   Building,
   BuildingArt,
@@ -121,7 +121,7 @@ function Stock({ resources }: { resources: VillageProps["resources"] }) {
     <div className="ml-auto flex flex-wrap justify-end gap-x-2.5 gap-y-1 text-[11px] tabular-nums text-ink-2">
       {resources.map((r) => (
         <span key={r.id} className="flex items-center gap-0.5" title={r.name}>
-          <OreIcon color={r.color} className="h-3.5 w-3.5" />
+          <OreSprite id={r.id} />
           {compact(r.count)}
         </span>
       ))}
@@ -601,7 +601,7 @@ function CostBars({ lines }: { lines: CostLine[] }) {
         const enough = ratio >= 1;
         return (
           <div key={line.id} className="flex items-center gap-2" title={line.name}>
-            <OreIcon color={line.color} className="h-5 w-5" />
+            <OreSprite id={line.id} className="h-7 w-7" crisp />
             <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-line">
               <motion.div
                 className={`h-full rounded-full ${enough ? "bg-positive" : "bg-accent"}`}
@@ -775,7 +775,6 @@ function DrillKindPicker({
   return (
     <div className="grid grid-cols-4 gap-1" role="radiogroup" aria-label="置くドリル">
       {DRILL_KINDS.map((kind) => {
-        const ore = oreOf(village, kind);
         const active = kind === value;
         return (
           <button
@@ -788,7 +787,7 @@ function DrillKindPicker({
               active ? "border-accent bg-accent/15 text-ink-1" : "border-line text-ink-3"
             }`}
           >
-            <OreIcon color={ore.color} className="h-5 w-5" />
+            <OreSprite id={kind} className="h-7 w-7" crisp />
             <span className="truncate">{drillName(village, kind)}</span>
             <span className="tabular-nums">{compact(Math.floor(DRILL_YIELD_BY_KIND[kind] * DRILL_MAX_HOURS))}/{DRILL_MAX_HOURS}時間</span>
           </button>
@@ -823,7 +822,7 @@ function DrillDetail({ village, slot }: { village: VillageProps; slot: number })
       className="stone-panel flex flex-col gap-2 p-3"
     >
       <div className="flex items-center gap-2">
-        {placed && <OreIcon color={oreOf(village, placed).color} className="h-4 w-4" />}
+        {placed && <OreSprite id={placed} />}
         <span className="text-sm text-ink-1">
           {placed ? drillName(village, placed) : `ドリルの枠 ${slot + 1}`}
         </span>
@@ -878,7 +877,7 @@ function DrillSummary({ village, now }: { village: VillageProps; now: number }) 
           たまり {report.hours.toFixed(1)} / {DRILL_MAX_HOURS} 時間
         </span>
         <span className="ml-auto flex items-center gap-1 tabular-nums">
-          <OreIcon color={village.resources.find((r) => r.id === "coal")?.color ?? "#555"} className="h-3.5 w-3.5" />
+          <OreSprite id="coal" />
           {compact(d.coal)}
           {report.fuelUsed > 0 && <span className="text-ink-3">（−{compact(report.fuelUsed)}）</span>}
         </span>
@@ -891,7 +890,7 @@ function DrillSummary({ village, now }: { village: VillageProps; now: number }) 
             ) : (
               ores.map((r) => (
                 <span key={r.id} className="flex items-center gap-1">
-                  <OreIcon color={r.color} className="h-4 w-4" />+{compact(report.yields[r.id] ?? 0)}
+                  <OreSprite id={r.id} />+{compact(report.yields[r.id] ?? 0)}
                 </span>
               ))
             )}
@@ -939,7 +938,7 @@ function PickaxeRow({ village }: { village: VillageProps }) {
               <div className="flex items-center gap-0.5">
                 {p.ores.map((ore) => (
                   <span key={ore.id} className={owned ? "" : "opacity-40"}>
-                    <OreIcon color={ore.color} className="h-4 w-4" />
+                    <OreSprite id={ore.id} className="h-6 w-6" />
                   </span>
                 ))}
                 {!owned && (
