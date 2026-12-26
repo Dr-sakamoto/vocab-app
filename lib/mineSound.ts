@@ -13,6 +13,7 @@ import { discoveryMelody } from "./discovery";
 import type { PayoutTierId } from "./mining";
 import { mixWithOtherAudio } from "./audioSession";
 import { getSoundVolume } from "./clickSound";
+import { SWING_IMPACT_MS } from "./minerSprite";
 import { starDelaySec } from "./rarity";
 import storage from "./storage";
 
@@ -182,6 +183,9 @@ function noiseBurst(
   src.stop(at + dur + 0.02);
 }
 
+/** 振り始めてから岩に当たるまで（秒） */
+const IMPACT_SEC = SWING_IMPACT_MS / 1000;
+
 /**
  * ツルハシが岩に当たる「カツン」。連続正解（combo）が伸びるほど音を高くする
  * （半音ずつ、1オクターブ＝12連で頭打ち）。続けるほど手応えが上がっていく。
@@ -192,7 +196,7 @@ export function playSwing(combo = 0): void {
   const r = ready();
   if (!r) return;
   const { c, out, volume } = r;
-  const t = c.currentTime;
+  const t = c.currentTime + IMPACT_SEC; // 先が岩に当たるコマに合わせる
   const rise = 2 ** (Math.min(Math.max(0, combo), 12) / 12);
   const base = 1240 * rise;
   noiseBurst(c, out, t, 5200 * rise, 0.35 * volume, 0.025, { type: "highpass", q: 0.8 });
@@ -240,7 +244,7 @@ export function playGain(tier: PayoutTierId | "specimen", delaySec = 0): void {
   const r = ready();
   if (!r) return;
   const { c, out, volume } = r;
-  const t = c.currentTime + 0.09 + Math.max(0, delaySec); // カツンのあとに続ける
+  const t = c.currentTime + IMPACT_SEC + 0.06 + Math.max(0, delaySec); // カツンのあとに続ける
   const v = volume;
 
   switch (tier) {
@@ -403,7 +407,7 @@ export function playCombo(combo: number): void {
   const r = ready();
   if (!r) return;
   const { c, out, volume } = r;
-  const t = c.currentTime + 0.18; // カツンと当たりの音のあとに続ける
+  const t = c.currentTime + IMPACT_SEC + 0.15; // カツンと当たりの音のあとに続ける
   // 跳ねるリズム（短・短・長）で、上の主題を弦で弾く
   const notes = [N.A5, N.D6, N.Gs6, N.A6];
   const count = combo >= 20 ? 4 : combo >= 10 ? 3 : 2;
@@ -441,7 +445,7 @@ export function playMiss(): void {
   const r = ready();
   if (!r) return;
   const { c, out, volume } = r;
-  const t = c.currentTime + 0.09;
+  const t = c.currentTime + IMPACT_SEC + 0.06;
   tone(c, out, { freq: 160, at: t, dur: 0.2, gain: 0.13 * volume, type: "sine", slideTo: 62, attack: 0.004 });
   noiseBurst(c, out, t, 900, 0.16 * volume, 0.32, { type: "lowpass", q: 0.6, sweepTo: 180 });
   [0.06, 0.13, 0.22].forEach((d, i) =>

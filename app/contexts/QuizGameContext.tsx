@@ -591,6 +591,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
   const [mineLog, setMineLog] = useState<
     { setId: number; slot: number; find: Find; missed: boolean; retained: boolean }[]
   >([]);
+  /** 炭鉱夫がツルハシを振った回数（外れも振る）。振るアニメーションの合図 */
+  const [swingCount, setSwingCount] = useState(0);
 
   /** 10問ぶんを締めるたびに進む。区切りの裏でクラウド同期を走らせる合図 */
   const [syncTick, setSyncTick] = useState<number>(0);
@@ -1760,6 +1762,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     playRarity(topRank, rowSec);
     // 語が定着した：掘り当てた音のあとに、控えめな「ぽ・ぽん」を足す（入力は止めない）
     if (results.some((r) => r.retained)) playRetained();
+    // 手元のログは直近ぶんで頭打ちになるので、振った回数は別に数える
+    setSwingCount((n) => n + results.length);
     setMineLog((prev) =>
       [...prev.filter((log) => log.setId === setId), ...results.map((r) => ({ setId, ...r }))]
         // 区切り無しで流れ続けるので、手元に残すのは直近ぶんだけ
@@ -1792,8 +1796,6 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
     () => (slotOmenState.setId === setId ? slotOmenState.omens : {}),
     [slotOmenState, setId],
   );
-  /** 炭鉱夫がツルハシを振った回数（外れも振る）。振るアニメーションの合図 */
-  const swingCount = currentMineLog.length;
 
   // 全ボタン共通のクリック音
   useClickSound();
@@ -2027,6 +2029,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       depth: state.depth,
       pendingSwings: state.pendingSwings,
       swingCount,
+      pickaxe: state.pickaxe,
       finds: mineFinds,
       collected: countCollected(state),
       totalSpecimens: SPECIMENS.length,
