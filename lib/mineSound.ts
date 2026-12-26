@@ -236,7 +236,7 @@ function sparkle(c: AudioContext, out: AudioNode, at: number, count: number, ste
  * 掘り当てた音。配当の段が上がるほど長く華やかにする。
  * delaySec：逆転の演出で、跳ね上がる瞬間まで遅らせて鳴らすとき
  */
-export function playGain(tier: PayoutTierId | "specimen", newId: string | null = null, delaySec = 0): void {
+export function playGain(tier: PayoutTierId | "specimen", delaySec = 0): void {
   const r = ready();
   if (!r) return;
   const { c, out, volume } = r;
@@ -293,14 +293,25 @@ export function playGain(tier: PayoutTierId | "specimen", newId: string | null =
       tone(c, out, { freq: N.E5 / 2 + 1.5, at: t, dur: 1.4, gain: 0.05 * v, type: "triangle", attack: 0.3 });
       break;
   }
-  if (newId !== null) {
-    // 初発見：その石だけの4粒の節を、当たりの音のあとに続ける（lib/discovery.ts）
-    const at = t + (tier === "max" ? 1.4 : tier === "huge" ? 0.9 : 0.45);
-    discoveryMelody(newId).forEach((step, i) => {
-      const freq = N.E5 * 2 ** (DISCOVERY_SCALE[step] / 12);
-      bell(c, out, freq, at + i * 0.13, i === 3 ? 0.9 : 0.4, 0.075 * v, 0.8);
-    });
-  }
+}
+
+/**
+ * 初発見の音：低い「とくん、とくん」→ revealSec で弾けて、その石だけの4粒の節
+ * （lib/discovery.ts）。いちばん大きいのは弾ける一瞬
+ */
+export function playDiscovery(id: string, revealSec: number): void {
+  const r = ready();
+  if (!r) return;
+  const { c, out, volume: v } = r;
+  const t = c.currentTime + 0.02;
+  tone(c, out, { freq: 110, at: t, dur: 0.12, gain: 0.12 * v, type: "sine", slideTo: 80 });
+  tone(c, out, { freq: 165, at: t + revealSec * 0.5, dur: 0.12, gain: 0.15 * v, type: "sine", slideTo: 120 });
+  const at = t + revealSec;
+  noiseBurst(c, out, at, 1800, 0.22 * v, 0.22, { type: "highpass", q: 0.7 });
+  discoveryMelody(id).forEach((step, i) => {
+    const freq = N.E5 * 2 ** (DISCOVERY_SCALE[step] / 12);
+    bell(c, out, freq, at + 0.06 + i * 0.11, i === 3 ? 0.9 : 0.4, 0.09 * v, 0.8);
+  });
 }
 
 /** 初発見の節に使う音（ミの五音音階を2オクターブ弱。半音の数） */

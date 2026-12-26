@@ -1,185 +1,190 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { discoveryOf, type DiscoveryMotif } from "@/lib/discovery";
-import type { SlotDig } from "./Mine";
+import { discoveryOf, discoveryTiming } from "@/lib/discovery";
+import { SlotFind, type SlotDig } from "./Mine";
+import OreSprite, { oreSpriteMask } from "./OreSprite";
 
-/** 絵が流れて消えるまで（秒） */
-const FX_SEC = 1.8;
-const RAINBOW = ["#ff5d6c", "#ffb347", "#ffe45c", "#5ed68a", "#4aa8ff", "#a77bff"];
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
+/** 背負う光の色。黒い石（オニキス・石炭など）は、影が浮かぶように白を混ぜる */
+function glowOf(color: string): string {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  return 0.3 * r + 0.59 * g + 0.11 * b < 80 ? `color-mix(in srgb, ${color} 45%, #dfe6ff)` : color;
+}
+
 /**
- * 初発見の演出（lib/discovery.ts）。初めて手に入れた設問の石板だけに、その石の絵を1度流し、
- * ひとことの札を下の縁に残す。絶対配置・transform・不透明度だけで、石板の高さも入力も止めない。
+ * 初発見の演出（lib/discovery.ts）。溜め → 開放 → 見せ場 → 収まる の4拍を石板の中で1度だけ流し、
+ * 終わりに当たりの行（SlotFind）と、ひとことの札を残す。流れはどの石も同じで、違いはドット絵が見せる。
+ * 絶対配置・transform・不透明度だけで動かし、石板の高さも入力も止めない。押すものも無い。
  */
-export default function FirstFind({ dig }: { dig: SlotDig | undefined }) {
-  const still = useReducedMotion();
-  const discovery = dig && !dig.missed ? discoveryOf(dig.find) : null;
-  if (!discovery) return null;
+export default function FirstFind({ dig }: { dig: SlotDig }) {
+  const still = useReducedMotion() === true;
+  const discovery = discoveryOf(dig.find);
+  const timing = discoveryTiming(dig.find);
+  const [settled, setSettled] = useState(false);
+  const [ended, setEnded] = useState(false);
+  const stageRef = useRef<HTMLDivElement>(null);
+  /** 石が最後に収まる位置（札の右端の小さな絵。舞台の石の中心からのずれ） */
+  const [target, setTarget] = useState({ x: 0, y: 0 });
+  const settleMs = timing?.settle ?? 0;
+  const endMs = timing?.end ?? 0;
+
+  useEffect(() => {
+    const settle = window.setTimeout(() => {
+      const stage = stageRef.current;
+      if (stage) setTarget({ x: stage.offsetWidth / 2 - 22, y: stage.offsetHeight / 2 + 10 });
+      setSettled(true);
+    }, settleMs);
+    const end = window.setTimeout(() => setEnded(true), endMs);
+    return () => {
+      window.clearTimeout(settle);
+      window.clearTimeout(end);
+    };
+  }, [settleMs, endMs]);
+
+  if (!discovery || !timing) return <SlotFind dig={dig} />;
+  const { id, name, line } = discovery;
+  const color = glowOf(discovery.color);
+  const reveal = timing.reveal / 1000;
+  const gem = dig.find.kind === "specimen";
+  const showRow = settled || still;
+  const sparks = gem ? 14 : 8;
+
   return (
     <>
-      {!still && (
-        <motion.svg
-          viewBox="0 0 200 120"
-          preserveAspectRatio="xMidYMid slice"
-          className="pointer-events-none absolute inset-0 h-full w-full overflow-hidden rounded"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: [0, 0.75, 0.75, 0] }}
-          transition={{ duration: FX_SEC, times: [0, 0.12, 0.6, 1] }}
-          aria-hidden
-        >
-          <Motif motif={discovery.motif} color={discovery.color} />
-        </motion.svg>
+      {showRow && <SlotFind dig={dig} />}
+      {!still && !ended && (
+        <div ref={stageRef} className="pointer-events-none absolute inset-0" aria-hidden>
+          {/* 舞台：石のまわりだけを暗くして、主役を1つに絞る（回答欄の右端の◯は隠さない） */}
+          <motion.span
+            className="absolute inset-0"
+            style={{
+              background: "radial-gradient(ellipse 44% 66% at 50% 50%, rgba(18,20,26,0.94) 45%, rgba(18,20,26,0) 100%)",
+            }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: settled ? 0 : 1 }}
+            transition={{ duration: settled ? 0.25 : 0.1 }}
+          />
+          {/* 絵の1マス28pxの4倍。名前の場所を空けて少し上に置く */}
+          <div className="absolute left-1/2 top-1/2 -ml-14 -mt-[66px] h-28 w-28">
+            {/* 溜めの光：石の色だけが先に見える。開放のあとはすぐ引く */}
+            <motion.span
+              className="absolute -inset-3 rounded-full"
+              style={{ background: `radial-gradient(circle, ${color} 25%, transparent 68%)`, filter: "brightness(1.35)" }}
+              initial={{ opacity: 0, scale: 0.3 }}
+              animate={{ opacity: [0, 0.95, 0.95, 0.3, 0], scale: [0.3, 0.9, 1, 1.25, 1.3] }}
+              transition={{ duration: reveal + 0.6, times: [0, 0.3, reveal / (reveal + 0.6), 0.75, 1], ease: "easeOut" }}
+            />
+            {/* 開放：細い光条を1度だけ */}
+            <motion.svg
+              viewBox="0 0 100 100"
+              className="absolute -inset-8 h-44 w-44"
+              initial={{ opacity: 0, scale: 0.4 }}
+              animate={{ opacity: [0, 1, 0], scale: [0.4, 1, 1.2] }}
+              transition={{ duration: 0.45, delay: reveal, times: [0, 0.2, 1], ease: "easeOut" }}
+            >
+              {range(gem ? 12 : 6).map((i) => (
+                <path
+                  key={i}
+                  d="M50 50L48.4 3H51.6z"
+                  fill={i % 2 ? color : "#fff8e0"}
+                  transform={`rotate(${i * (gem ? 30 : 60)} 50 50)`}
+                />
+              ))}
+            </motion.svg>
+            {/* 石：影がふくらんで震え、弾けて色が付く。行き過ぎてから戻り、最後は札へ飛ぶ */}
+            <motion.div
+              className="absolute inset-0"
+              initial={{ scale: 0.55 }}
+              animate={
+                settled
+                  ? { x: target.x, y: target.y, scale: 0.16 }
+                  : { scale: [0.55, 0.8, 0.74, 1.2, 1], x: [0, 0, -2, 0, 0] }
+              }
+              transition={
+                settled
+                  ? { duration: 0.3, ease: [0.5, 0, 0.8, 0.6] }
+                  : { duration: reveal + 0.3, times: [0, 0.4, reveal / (reveal + 0.3), 0.78, 1], ease: "easeOut" }
+              }
+            >
+              <OreSprite id={id} crisp className="h-full w-full" />
+              {/* 影：開放の瞬間に消える */}
+              <motion.span
+                className="absolute inset-0"
+                initial={{ opacity: 1 }}
+                animate={{ opacity: 0 }}
+                transition={{ duration: 0.01, delay: reveal }}
+              >
+                <OreSprite id={id} crisp silhouette className="h-full w-full" />
+              </motion.span>
+              {/* 石の形のまま白く光り、そのあと光が1筋だけ横切る */}
+              <span className="absolute inset-0 overflow-hidden" style={oreSpriteMask(id)}>
+                <motion.span
+                  className="absolute inset-0 bg-white"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: [0, 1, 0] }}
+                  transition={{ duration: 0.24, delay: reveal, times: [0, 0.1, 1] }}
+                />
+                <motion.span
+                  className="absolute -inset-y-4 left-0 w-5 -skew-x-[20deg] bg-white/75"
+                  initial={{ x: -50 }}
+                  animate={{ x: 150 }}
+                  transition={{ duration: 0.4, delay: reveal + 0.38, ease: "easeInOut" }}
+                />
+              </span>
+            </motion.div>
+            {/* 弾けた四角い火花（ドット絵に合わせて角のまま） */}
+            {range(sparks).map((i) => {
+              const a = (i / sparks) * Math.PI * 2 + 0.2;
+              const far = 58 + (i % 3) * 16;
+              const size = i % 2 ? 4 : 8;
+              return (
+                <motion.span
+                  key={i}
+                  className="absolute left-1/2 top-1/2"
+                  style={{ width: size, height: size, backgroundColor: i % 3 ? color : "#fff8e0" }}
+                  initial={{ opacity: 0, x: 0, y: 0 }}
+                  animate={{ opacity: [0, 1, 1, 0], x: Math.cos(a) * far, y: Math.sin(a) * far * 0.85 + 12 }}
+                  transition={{ duration: 0.55, delay: reveal, times: [0, 0.03, 0.5, 1], ease: "easeOut" }}
+                />
+              );
+            })}
+          </div>
+          {/* 名前は石が現れてから。覚えてほしいのでここがいちばん大きい */}
+          <motion.span
+            className="absolute inset-x-0 bottom-2.5 whitespace-nowrap text-center text-xl leading-none text-white"
+            style={{ textShadow: "0 0 4px #12141a, 0 0 4px #12141a, 0 1px 0 #12141a, 0 0 10px #12141a" }}
+            initial={{ opacity: 0, y: 8 }}
+            animate={settled ? { opacity: 0, y: 0 } : { opacity: 1, y: 0 }}
+            transition={{ duration: 0.18, delay: settled ? 0 : reveal + 0.14 }}
+          >
+            {name}
+          </motion.span>
+        </div>
       )}
-      <motion.span
-        className="pointer-events-none absolute -bottom-1.5 right-2 whitespace-nowrap rounded bg-[#12141a] px-1.5 text-[11px] leading-4 text-white"
-        style={{ boxShadow: `0 0 0 1.5px ${discovery.color}` }}
-        initial={still ? false : { opacity: 0, y: 6, scale: 0.9 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.3, delay: 0.5, ease: "easeOut" }}
-        aria-live="polite"
-      >
-        <span className="mr-1 text-[#ffd54a]">初発見</span>
-        {discovery.line}
-      </motion.span>
+      {showRow && (
+        <motion.span
+          className="pointer-events-none absolute -bottom-1.5 right-2 flex items-center gap-1 whitespace-nowrap rounded bg-[#12141a] pl-1.5 pr-1 text-[11px] leading-4 text-white"
+          style={{ boxShadow: `0 0 0 1.5px ${color}` }}
+          initial={still ? false : { opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2, ease: "easeOut" }}
+          aria-live="polite"
+        >
+          <span className="text-[#ffd54a]">初発見</span>
+          {line}
+          <motion.span
+            className="-my-1 flex"
+            initial={still ? false : { opacity: 0, scale: 1 }}
+            animate={{ opacity: 1, scale: [1, 1.5, 1] }}
+            transition={{ duration: 0.25, delay: still ? 0 : 0.28 }}
+          >
+            <OreSprite id={id} className="h-5 w-5" />
+          </motion.span>
+        </motion.span>
+      )}
     </>
   );
 }
-
-function Motif({ motif, color }: { motif: DiscoveryMotif; color: string }) {
-  const once = { duration: FX_SEC * 0.8, ease: "easeOut" as const };
-  switch (motif) {
-    case "ember": // 熾火がゆっくり立ちのぼる
-      return range(14).map((i) => (
-        <motion.circle key={i} cx={10 + i * 14} cy={118} r={2 + (i % 3)} fill={i % 2 ? "#ff8a3c" : color}
-          animate={{ y: -50 - ((i * 23) % 60), x: (i % 2 ? 1 : -1) * 8 }} transition={{ ...once, delay: (i % 5) * 0.08 }} />
-      ));
-    case "spark": // 中央から火花が弾ける
-      return range(16).map((i) => {
-        const a = (i / 16) * Math.PI * 2;
-        return (
-          <motion.path key={i} d="M0 0l8 0" stroke={i % 3 ? color : "#ffe9a8"} strokeWidth={2.5} strokeLinecap="round"
-            initial={{ x: 100, y: 60, rotate: (a * 180) / Math.PI }}
-            animate={{ x: 100 + Math.cos(a) * 95, y: 60 + Math.sin(a) * 60 }} transition={{ ...once, duration: 0.8 }} />
-        );
-      });
-    case "flame": // 下から炎が立つ
-      return range(9).map((i) => (
-        <motion.path key={i} d="M0 0q-11 -16 0 -40q11 24 0 40z" fill={i % 2 ? "#ffb04a" : color} opacity={0.75}
-          initial={{ x: 12 + i * 22, y: 150, scale: 0.8 }} animate={{ y: [150, 116, 122, 112], scale: 1.1 + (i % 3) * 0.35 }}
-          transition={{ ...once, delay: (i % 4) * 0.06 }} />
-      ));
-    case "wave": // 波が横切る
-      return range(3).map((i) => (
-        <motion.path key={i} d="M-200 0q25 -16 50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0V90H-200z" fill={color} opacity={0.35}
-          initial={{ x: -60 + i * 20, y: 125 }} animate={{ x: 60 - i * 30, y: 55 + i * 18 }} transition={once} />
-      ));
-    case "ripple": // 水面に輪が広がる
-      return range(4).map((i) => (
-        <motion.circle key={i} cx={100} cy={60} fill="none" stroke={color} strokeWidth={4}
-          initial={{ r: 2, opacity: 1 }} animate={{ r: 100, opacity: 0 }} transition={{ ...once, delay: i * 0.18 }} />
-      ));
-    case "star": // 六本の光が走る
-      return (
-        <motion.g style={{ originX: "100px", originY: "60px" }} initial={{ scale: 0.1, rotate: -25 }}
-          animate={{ scale: [0.1, 1.25, 1], rotate: 0 }} transition={once}>
-          <circle cx={100} cy={60} r={34} fill={color} opacity={0.7} />
-          {range(3).map((i) => (
-            <path key={i} d="M10 60L100 56L190 60L100 64z" fill="#fff" transform={`rotate(${i * 60} 100 60)`} />
-          ))}
-        </motion.g>
-      );
-    case "eye": // 縦の光の筋が開く
-      return (
-        <>
-          <ellipse cx={100} cy={60} rx={80} ry={40} fill={color} opacity={0.75} />
-          <motion.ellipse cx={100} cy={60} ry={39} fill="#fff6cf" initial={{ rx: 1 }} animate={{ rx: [1, 26, 5, 9] }} transition={once} />
-        </>
-      );
-    case "shift": // 左右で色が入れ替わる
-      return (
-        <>
-          <motion.path d="M-60 0H130L90 120H-60z" fill={color} opacity={0.6} initial={{ x: -140 }} animate={{ x: [-140, 0, 130] }} transition={once} />
-          <motion.path d="M130 0H280V120H90z" fill={COMPLEMENT[color] ?? "#d94f7a"} opacity={0.6} initial={{ x: 140 }} animate={{ x: [140, 0, -20] }} transition={once} />
-        </>
-      );
-    case "play": // 虹の斑がちらちら入れ替わる
-      return (
-        <>
-          <rect width={200} height={120} fill={color} opacity={0.6} />
-          {range(18).map((i) => (
-            <motion.path key={i} d="M0 -9l10 7l-4 12h-13l-3 -11z" fill={RAINBOW[i % 6]}
-              initial={{ x: 12 + ((i * 53) % 180), y: 12 + ((i * 37) % 100), opacity: 0 }}
-              animate={{ opacity: [0, 1, 0.1, 0.9] }} transition={{ ...once, delay: (i % 6) * 0.07 }} />
-          ))}
-        </>
-      );
-    case "petal": // 花びらが舞い落ちる
-      return range(12).map((i) => (
-        <motion.path key={i} d="M0 0q9 -9 15 0q-6 9 -15 0z" fill={color}
-          initial={{ x: 5 + i * 17, y: -15, rotate: i * 40 }}
-          animate={{ x: 5 + i * 17 + (i % 2 ? 18 : -14), y: 70 + ((i * 19) % 60), rotate: i * 40 + 200 }}
-          transition={{ ...once, delay: (i % 4) * 0.1 }} />
-      ));
-    case "sun": // 光条が回る
-      return (
-        <motion.g style={{ originX: "100px", originY: "60px" }} initial={{ rotate: -40, scale: 0.3 }} animate={{ rotate: 15, scale: 1 }} transition={once}>
-          {range(12).map((i) => (
-            <path key={i} d="M100 60L240 48V72z" fill={color} opacity={0.6} transform={`rotate(${i * 30} 100 60)`} />
-          ))}
-          <circle cx={100} cy={60} r={22} fill="#fff3c4" />
-        </motion.g>
-      );
-    case "moon": // 月が弧を描いて渡る
-      return (
-        <>
-          <rect width={200} height={120} fill="#1c2440" opacity={0.45} />
-          <motion.g initial={{ x: 10, y: 100 }} animate={{ x: [10, 100, 180], y: [100, 38, 60] }} transition={once}>
-            <circle r={30} fill={color} opacity={0.35} />
-            <circle r={17} fill={color} />
-          </motion.g>
-        </>
-      );
-    case "prism": // 光が結晶を抜けて虹に分かれる
-      return (
-        <>
-          <motion.path d="M-10 60H100" stroke="#fff" strokeWidth={5} initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.35 }} />
-          <path d="M100 30L126 60L100 90L74 60z" fill={color} stroke="#12141a" strokeWidth={2} />
-          {RAINBOW.map((c, i) => (
-            <motion.path key={c} d={`M112 60L215 ${15 + i * 18}`} stroke={c} strokeWidth={6} initial={{ pathLength: 0 }}
-              animate={{ pathLength: 1 }} transition={{ duration: 0.5, delay: 0.35 + i * 0.05 }} />
-          ))}
-        </>
-      );
-    case "band": // 縞が内側から重なっていく
-      return range(6).map((i) => (
-        <motion.ellipse key={i} cx={100} cy={60} rx={18 + i * 18} ry={9 + i * 11} fill="none" stroke={i % 2 ? "#f3e7d3" : color}
-          strokeWidth={8} initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 0.8, scale: 1 }}
-          style={{ originX: "100px", originY: "60px" }} transition={{ duration: 0.35, delay: i * 0.12 }} />
-      ));
-    case "night": // 夜空に金の粒が灯る
-      return (
-        <>
-          <rect width={200} height={120} fill={color} opacity={0.7} />
-          {range(20).map((i) => (
-            <motion.circle key={i} cx={8 + ((i * 61) % 186)} cy={8 + ((i * 43) % 104)} fill="#ffe08a"
-              initial={{ r: 0 }} animate={{ r: [0, 3.4, 1.6] }} transition={{ duration: 0.6, delay: i * 0.045 }} />
-          ))}
-        </>
-      );
-    case "bolt": // 稲妻が走る
-      return ["M10 20L60 55L48 62L110 80L98 88L190 110", "M190 8L135 42L150 48L85 60L100 68L20 100"].map((d, i) => (
-        <motion.path key={d} d={d} fill="none" stroke={i ? "#fff" : color} strokeWidth={5} strokeLinejoin="round"
-          initial={{ pathLength: 0 }} animate={{ pathLength: 1, opacity: [1, 0.2, 1, 0.3, 1] }} transition={{ duration: 0.7, delay: i * 0.25 }} />
-      ));
-  }
-}
-
-/** 色が入れ替わる石の、もう一方の色（アレキサンドライトの赤など） */
-const COMPLEMENT: Record<string, string> = {
-  "#3c8c78": "#c02c4c",
-  "#5a5cae": "#d8c89a",
-  "#5a7d92": "#3aa0ff",
-  "#a98fe0": "#6ff0c0",
-};

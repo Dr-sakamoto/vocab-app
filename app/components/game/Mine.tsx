@@ -1,5 +1,6 @@
 "use client";
 
+import OreSprite from "./OreSprite";
 import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -18,6 +19,7 @@ import {
   resumeCanary,
 } from "@/lib/canaryTimer";
 import { DrillIcon, PickaxeArt } from "../village/VillageArt";
+import { findId } from "@/lib/discovery";
 import type { VillageGoal } from "@/lib/villageGoal";
 import { formatAmount } from "@/lib/amountFormat";
 import { findDisplayRank, rarityLook, starDelaySec, type RarityRank } from "@/lib/rarity";
@@ -920,34 +922,6 @@ function ComboBadge({ combo }: { combo: number }) {
   );
 }
 
-/** 鉱石のアイコン。資源は角ばった原石、標本は結晶（ひし形）で描き分ける */
-export function OreIcon({
-  color,
-  specimen = false,
-  className = "h-4 w-4",
-}: {
-  color: string;
-  specimen?: boolean;
-  className?: string;
-}) {
-  return (
-    <svg viewBox="0 0 20 20" className={`shrink-0 ${className}`} aria-hidden>
-      {specimen ? (
-        <path d="M10 1l7 9-7 9-7-9z" fill={color} stroke="var(--mine-outline)" strokeWidth="1.4" />
-      ) : (
-        <path
-          d="M4 7l5-4 6 2 3 6-3 6H7l-4-5z"
-          fill={color}
-          stroke="var(--mine-outline)"
-          strokeWidth="1.4"
-          strokeLinejoin="round"
-        />
-      )}
-      <path d="M8 6l3 1" stroke="var(--mine-cloud)" strokeWidth="1.4" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 /**
  * レア度の星。数がそのままレア度。rank を渡すとその格の色で塗り、
  * pop なら採点が返ったあと1つずつ点く（ガチャの「★が増えていく」間。lib/rarity.ts）
@@ -1149,7 +1123,7 @@ function LatestFind({ find }: { find: Find }) {
         transition={{ duration: 0.45, ease: "easeOut" }}
         className="flex items-center gap-2.5 rounded-md bg-surface-2 px-3 py-2"
       >
-        <OreIcon color={findColor(find)} specimen={find.kind === "specimen"} className="h-8 w-8" />
+        <OreSprite id={findId(find)} crisp className="h-14 w-14" />
         <div className="min-w-0">
           <div className="text-base text-ink-1">{findName(find)}を手に入れた！</div>
           <div className="flex items-center gap-2 text-xs text-ink-3">
@@ -1168,7 +1142,7 @@ function LatestFind({ find }: { find: Find }) {
       transition={{ duration: 0.18, ease: "easeOut" }}
       className="flex items-center justify-center gap-2 py-2"
     >
-      <OreIcon color={findColor(find)} specimen={find.kind === "specimen"} className="h-6 w-6" />
+      <OreSprite id={findId(find)} crisp className="h-7 w-7" />
       <Stars count={findRarity(find)} rank={findRank(find)} />
       <span className="tabular-nums text-xl text-ink-1">
         +{find.kind === "resource" ? formatAmount(find.amount) : 1}
@@ -1413,7 +1387,7 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
         <span className="shrink-0 tabular-nums text-base">+0</span>
         <span className="shrink-0 text-xs">逃した…</span>
         <span className="shrink-0 opacity-50">
-          <OreIcon color={findColor(find)} specimen={find.kind === "specimen"} className="h-4 w-4" />
+          <OreSprite id={findId(find)} className="block h-6 w-6" />
         </span>
         {/* 逃した数（最大 9,999）は狭ければ「…」で縮める。石板からはみ出さない */}
         <span
@@ -1519,11 +1493,7 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
         transition={{ duration: 0.35, ease: "easeOut" }}
         style={rank >= 3 ? { filter: `drop-shadow(0 0 ${rank >= 4 ? 6 : 4}px ${rarityLook(rank).color})` } : undefined}
       >
-        <OreIcon
-          color={findColor(find)}
-          specimen={find.kind === "specimen"}
-          className={`${hit || rank >= 4 ? "h-6 w-6" : tier === "mid" || rank >= 3 ? "h-5 w-5" : "h-4 w-4"}`}
-        />
+        <OreSprite id={findId(find)} crisp className="block h-7 w-7" />
         <RarityPillar rank={rank} />
       </motion.span>
       {style && (
@@ -1645,7 +1615,7 @@ export function MinePanel({ mine }: { mine: MineView }) {
         <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 border-t border-line pt-2 text-xs text-ink-3">
           {totals.map(({ ore, count }) => (
             <span key={ore.id} className="flex items-center gap-1">
-              <OreIcon color={ore.color} className="h-3.5 w-3.5" />
+              <OreSprite id={ore.id} />
               {ore.name}
               <motion.span
                 key={count}
@@ -1660,7 +1630,7 @@ export function MinePanel({ mine }: { mine: MineView }) {
           {specimensFound.map((f, i) =>
             f.kind === "specimen" ? (
               <span key={`${f.specimen.id}-${i}`} className="flex items-center gap-1">
-                <OreIcon color={f.specimen.color} specimen className="h-3.5 w-3.5" />
+                <OreSprite id={f.specimen.id} />
                 {f.specimen.name}
               </span>
             ) : null,

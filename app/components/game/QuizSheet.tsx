@@ -8,6 +8,7 @@ import TypingAnswerRow from "./TypingAnswerRow";
 import ChoiceAnswerRow from "./ChoiceAnswerRow";
 import type { AnswerStyle } from "@/lib/answerStyle";
 import { QuizEntry } from "@/lib/types";
+import { discoveryOf, discoveryTiming } from "@/lib/discovery";
 import { getPromptPhrase } from "@/lib/vocab/phrase";
 import { getConfusable } from "@/lib/vocab";
 import { RETENTION_LEVELS } from "@/lib/retention";
@@ -125,7 +126,12 @@ export default function QuizSheet({
               </motion.li>
             );
           }
-          const hit = slotHit(slotFinds?.[slot]);
+          const dig = slotFinds?.[slot];
+          const hit = slotHit(dig);
+          // 数が出る瞬間まで石板の光を遅らせる（逆転・初発見）
+          const glowDelay =
+            (slotReversal(dig) ? REVERSAL_REVEAL_MS : 0) +
+            (dig && !dig.missed ? (discoveryTiming(dig.find)?.settle ?? 0) : 0);
           return (
             <motion.li
               key={`${entry.item.id}-${slot}`}
@@ -133,13 +139,9 @@ export default function QuizSheet({
               // レア度（★4 SSR・★5 UR）の色で石板の縁を光らせる（大当たりの金色が優先。globals.css）
               data-rarity={slotRarity(slotFinds?.[slot]) ?? undefined}
               data-flash={flashOnHit && slotFlash(slotFinds?.[slot]) ? "" : undefined}
-              // 逆転：石板の金色の光・告知を、数が跳ね上がる瞬間まで遅らせる（globals.css）
-              data-reversal={slotReversal(slotFinds?.[slot]) ? "" : undefined}
-              style={
-                slotReversal(slotFinds?.[slot])
-                  ? ({ "--reveal-delay": `${REVERSAL_REVEAL_MS}ms` } as CSSProperties)
-                  : undefined
-              }
+              // 逆転・初発見：石板の金色の光・告知を、数が出る瞬間まで遅らせる（globals.css）
+              data-reversal={glowDelay > 0 ? "" : undefined}
+              style={glowDelay > 0 ? ({ "--reveal-delay": `${glowDelay}ms` } as CSSProperties) : undefined}
               layout="position"
               initial={{ y: "calc(100% + 1rem)" }}
               animate={{ y: 0 }}
@@ -189,8 +191,12 @@ export default function QuizSheet({
                   />
                 )}
               </div>
-              {slotFinds?.[slot] && <SlotFind dig={slotFinds[slot]} />}
-              <FirstFind dig={slotFinds?.[slot]} />
+              {slotFinds?.[slot] &&
+                (discoveryOf(slotFinds[slot].find) && !slotFinds[slot].missed ? (
+                  <FirstFind dig={slotFinds[slot]} />
+                ) : (
+                  <SlotFind dig={slotFinds[slot]} />
+                ))}
               {slotRetained?.[slot] && <RetainedStamp />}
             </motion.li>
           );

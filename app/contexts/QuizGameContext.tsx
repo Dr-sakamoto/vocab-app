@@ -179,6 +179,7 @@ import {
 } from "@/lib/mining";
 import {
   playCombo,
+  playDiscovery,
   playGain,
   playMiss,
   playRarity,
@@ -188,7 +189,7 @@ import {
   playUnlock,
 } from "@/lib/mineSound";
 import { comboOf, isComboMilestone } from "@/lib/combo";
-import { findId } from "@/lib/discovery";
+import { discoveryTiming, findId } from "@/lib/discovery";
 import { findDisplayRank } from "@/lib/rarity";
 import {
   DEFAULT_PACHINKO,
@@ -1693,21 +1694,24 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
             (b.find.kind === "resource" ? b.find.amount : 0),
         )
         .pop();
-    // 初めて手に入れたものが混ざっていれば、その石だけの節を足す（lib/discovery.ts）
+    // 初発見が混ざっていれば、弾ける音とその石だけの節を鳴らす。当たりの音は、当たりの行が出る
+    // 時刻（宝石は現れる瞬間）まで遅らせて絵と合わせる（lib/discovery.ts）
     const first = results.find((r) => !r.missed && r.find.isNew);
-    const newId = first ? findId(first.find) : null;
+    const timing = first ? discoveryTiming(first.find) : null;
+    if (first && timing) playDiscovery(findId(first.find), timing.reveal / 1000);
+    const rowSec = timing && best === first ? timing.settle / 1000 : 0;
     if (!best) playMiss();
-    else if (best.find.kind === "specimen") playGain("specimen", newId);
+    else if (best.find.kind === "specimen") playGain("specimen", timing && best === first ? timing.reveal / 1000 : 0);
     else if (best.find.fakeAmount !== undefined) {
       // 逆転：まず普通の「ころん」、止まりかけたところで「!?」、跳ね上がる瞬間に本当の音
-      playGain("small");
-      playReversal(REVERSAL_TEASE_MS / 1000);
-      playGain(best.find.tier, newId, REVERSAL_REVEAL_MS / 1000);
-    } else playGain(best.find.tier, newId);
+      playGain("small", rowSec);
+      playReversal(rowSec + REVERSAL_TEASE_MS / 1000);
+      playGain(best.find.tier, rowSec + REVERSAL_REVEAL_MS / 1000);
+    } else playGain(best.find.tier, rowSec);
     // レアリティの音：SR 以上なら、星が1つずつ点くのに合わせて粒を鳴らす（同時に返ったときは一番高い格）。
     // 鉱石の種類で決まるので、逆転でも最初から鳴らしてよい
     const topRank = Math.max(0, ...results.filter((r) => !r.missed).map((r) => findDisplayRank(r.find)));
-    playRarity(topRank);
+    playRarity(topRank, rowSec);
     // 語が定着した：掘り当てた音のあとに、控えめな「ぽ・ぽん」を足す（入力は止めない）
     if (results.some((r) => r.retained)) playRetained();
     setMineLog((prev) =>
