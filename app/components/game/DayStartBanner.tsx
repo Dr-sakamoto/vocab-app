@@ -74,7 +74,7 @@ export default function DayStartBanner({
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -10, transition: { duration: 0.25 } }}
           transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-          className="pointer-events-none absolute inset-x-3 top-3 z-30 rounded-md border-2 border-line-strong bg-surface-1 px-3 py-2 text-ink-2 shadow-sm"
+          className="pointer-events-none absolute inset-x-3 top-3 z-30 sticker px-3 py-2"
           role="status"
           aria-label={`今週 ${s.weekDays} 日、目標 ${s.weekGoal} 日。${
             s.weekStreak > 0 ? `${s.weekStreak} 週連続。` : ""
@@ -82,34 +82,36 @@ export default function DayStartBanner({
         >
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2" aria-hidden>
-              <span className="text-xs text-ink-3">今週</span>
+              <span className="text-xs">今週</span>
               <span className="flex items-center gap-1">
                 {s.weekPips.map((on, i) => (
                   <span
                     key={i}
-                    className={`h-2.5 w-2.5 rounded-full border border-line-strong ${
-                      on ? (s.weekAchieved ? "bg-positive" : "bg-accent") : "bg-surface-2"
+                    className={`h-3 w-3 rounded-full border-2 border-[color:var(--sticker-ink)] ${
+                      on ? "bg-[color:var(--sticker-yellow)]" : "bg-[color:var(--sticker-paper)]"
                     }`}
                   />
                 ))}
               </span>
-              <span className="tabular-nums text-sm text-ink-1">
+              <span className="tabular-nums text-sm">
                 {s.weekDays} / {s.weekGoal} 日
               </span>
             </div>
             {s.weekStreak > 0 && (
-              <span className="whitespace-nowrap text-xs tabular-nums text-ink-1" aria-hidden>
+              <span className="whitespace-nowrap text-xs tabular-nums" aria-hidden>
                 {s.weekStreak} 週連続
               </span>
             )}
           </div>
-          <div className="mt-1 text-xs text-ink-3" aria-hidden>
+          <div className="mt-1 text-xs" aria-hidden>
             今日の目標{" "}
-            <span className="tabular-nums text-ink-1">
+            <span className="tabular-nums">
               {Math.min(s.todaySets, s.dailyGoal)} / {s.dailyGoal}
             </span>{" "}
             セット
-            {s.todayReached && <span className="ml-1 text-positive">達成</span>}
+            {s.todayReached && (
+              <span className="ml-1 rounded bg-[color:var(--sticker-yellow)] px-1">達成</span>
+            )}
           </div>
         </motion.div>
       )}
