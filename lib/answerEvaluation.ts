@@ -199,6 +199,33 @@ function isKanaOnly(value: string): boolean {
   return /^[ぁ-ゖー〜]+$/.test(String(value ?? ""));
 }
 
+// 「飛び込む」を「とびこむ」「飛びこむ」と書いたような、同じ語のかな書きか。
+// 読みが同じでも漢字が食い違えば同音異義語（昇華／消化）なので、片方の漢字が
+// もう片方の漢字から順に抜き出せるときだけ認める。
+function isKanaSpellingVariant(user: AnswerAnalysis, answer: AnswerAnalysis): boolean {
+  const sameReading =
+    readingWithoutParticles(user) === readingWithoutParticles(answer) ||
+    // 長いひらがなは形態素に切り損ねて読みが崩れるので、打った文字のままでも比べる
+    user.normalized === answer.fullReadingKey;
+  if (!sameReading) return false;
+
+  const kanjiOf = (value: string) => value.match(/[\p{Script=Han}々]/gu) ?? [];
+  const userKanji = kanjiOf(user.normalized);
+  const answerKanji = kanjiOf(answer.normalized);
+  return isSubsequence(userKanji, answerKanji) || isSubsequence(answerKanji, userKanji);
+}
+
+// 助詞の違いは漢字の回答と同じく問わない。助動詞は否定・受身を担うので残す。
+function readingWithoutParticles({ tokens }: AnswerAnalysis): string {
+  return tokens.filter(token => token.pos !== "助詞").map(tokenReading).join("");
+}
+
+function isSubsequence(part: string[], whole: string[]): boolean {
+  let matched = 0;
+  for (const char of whole) if (char === part[matched]) matched++;
+  return matched === part.length;
+}
+
 // タイピング中の単純な誤字（1文字の置換・脱字・衍字）を吸収するための編集距離。
 // 短い語ほど1文字の違いが別の語になりやすいため、長さに応じて許容量を絞る。
 function levenshteinDistance(a: string, b: string): number {
@@ -380,9 +407,9 @@ function isAlternativeMatch(userAnalysis: AnswerAnalysis, answerAnalysis: Answer
   if (userAnalysis.baseKey === answerAnalysis.baseKey) return true;
   if (isKanaOnly(userAnalysis.normalized) && isCloseReading(userAnalysis.normalized, answerAnalysis.readingKey)) return true;
   if (isKanaOnly(answerAnalysis.normalized) && isCloseReading(answerAnalysis.normalized, userAnalysis.readingKey)) return true;
-  // 全トークンの読みは打ち間違いを許容しない。助動詞まで含むので、1文字差で
+  // かな書きの照合は打ち間違いを許容しない。助動詞まで含むので、1文字差で
   // 「さけられる」と「さけられない」のように否定が入れ替わってしまう。
-  if (isKanaOnly(userAnalysis.normalized) && userAnalysis.normalized === answerAnalysis.fullReadingKey) return true;
+  if (isKanaSpellingVariant(userAnalysis, answerAnalysis)) return true;
 
   const userKeys = unique([
     userAnalysis.normalized,

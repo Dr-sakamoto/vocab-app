@@ -94,3 +94,9 @@ test("プロンプトに単語・回答・閾値が含まれる", () => {
   assert.match(prompt, /和らげる/);
   assert.match(prompt, new RegExp(String(AI_APPROVAL_THRESHOLD)));
 });
+
+test("プロンプトが、かな書きを減点せず断片を0点にするよう指示する", () => {
+  const prompt = buildReviewPrompt("AがBにとびこむ", "plunge A into B");
+  assert.match(prompt, /表記の違いでは減点しない/);
+  assert.match(prompt, /断片.*0点/);
+});

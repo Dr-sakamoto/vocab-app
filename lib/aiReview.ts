@@ -125,6 +125,9 @@ export function buildReviewPrompt(
     : `英語「${target}」の日本語訳として「${input}」は適切ですか？`;
 
   return `${question}
+次の基準で判定してください。
+・ひらがな・カタカナ・漢字の表記の違いでは減点しない（「飛び込む」と「とびこむ」は同じ）
+・助詞や「A」「B」だけの断片など、意味の中心になる語が欠けた回答は0点
 0〜100のスコアと短い理由をJSONで返してください。${AI_APPROVAL_THRESHOLD}点以上が合格です。
 {"score": 数値, "feedback": "理由（15字以内）"}
 JSONのみ返答してください。`;

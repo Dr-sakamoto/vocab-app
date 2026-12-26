@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { isFragmentAnswer } from "@/lib/answerNormalization";
 import { evaluateAnswer } from "@/lib/answerEvaluation";
 import { recordAiVerdict, toAiVerdictRecord } from "@/lib/aiVerdictLog";
 import { judgeAnswerWithAi, isAiReviewConfigured } from "@/lib/aiReview";
@@ -93,6 +94,11 @@ async function check(req) {
 
     // ここから先はAIの出番。空入力や単語不明のときは呼ぶだけ無駄。
     if (!input.trim() || !target.trim() || !isAiReviewConfigured()) {
+      return Response.json(result);
+    }
+
+    // 「Aを」のような断片は、AIに尋ねると合格になることがあるので渡さない。
+    if (isFragmentAnswer(input, target, partOfSpeech)) {
       return Response.json(result);
     }
 

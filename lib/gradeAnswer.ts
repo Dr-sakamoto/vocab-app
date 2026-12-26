@@ -1,4 +1,4 @@
-import { normalizeAnswer } from "./answerNormalization";
+import { hasPlaceholder, isFragmentAnswer, normalizeAnswer } from "./answerNormalization";
 import { GradeOutcome, VocabItem } from "./types";
 import { getPromptPhrase } from "./vocab/phrase";
 
@@ -48,11 +48,18 @@ export async function gradeAnswer({
   if (!user) {
     return { ...base, status: "blank", correct: false };
   }
+  // 「Aを」だけのような断片は必ず不正解。過去にAIが誤って認めた記憶が
+  // 残っていても効くよう、記憶より先に見る。
+  if (isFragmentAnswer(answerText, item.target, item.partOfSpeech)) {
+    return { ...base, status: "wrong", correct: false };
+  }
   // 過去にAIが認めた／退けた回答は、AIを呼び直さずその場で確定させる。
   if ((approvedAnswers[item.id] ?? []).includes(user)) {
     return { ...base, status: "ai_approved", correct: true };
   }
-  if ((rejectedAnswers[item.id] ?? []).includes(user)) {
+  // A・B 入りの句は例外で、退けた記憶を使わず採点し直す。ひらがなの回答
+  // （AがBにとびこむ）を誤って退けていた時期の記憶が残っているため。
+  if (!hasPlaceholder(item.target) && (rejectedAnswers[item.id] ?? []).includes(user)) {
     return { ...base, status: "wrong", correct: false };
   }
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { evaluateAnswer } from "../lib/answerEvaluation.js";
-import { normalizeAnswer } from "../lib/answerNormalization.js";
+import { isFragmentAnswer, normalizeAnswer } from "../lib/answerNormalization.js";
 
 test("normalizes width, case, spaces, and punctuation on the client-safe path", () => {
   assert.equal(normalizeAnswer("  ＩＭＰＬＥＭＥＮＴ！ "), "implement");
@@ -200,4 +200,43 @@ test("accepts hiragana answers that include auxiliary verbs", async () => {
   });
 
   assert.equal(result.status, "alternative");
+});
+
+const PLUNGE = ["AがBに飛び込む", "突進する"];
+const ADMIRE = ["BについてAを賞賛する", "AのBを素晴らしいと思う"];
+
+test("A・B 入りの訳をひらがなで書いても正解になる", async () => {
+  for (const [input, answers] of [
+    ["AがBにとびこむ", PLUNGE],
+    ["ＡがＢに飛びこむ", PLUNGE],
+    ["AをBにとびこむ", PLUNGE],
+    ["BについてAをしょうさんする", ADMIRE],
+    ["AのBをすばらしいとおもう", ADMIRE],
+  ]) {
+    const result = await evaluateAnswer({ input, answers, partOfSpeech: "phrase" });
+    assert.equal(result.status, "alternative", input);
+  }
+});
+
+test("A と B の入れ替わり・同音異義語・断片・否定は、かな書きとして認めない", async () => {
+  for (const [input, answers] of [
+    ["BがAにとびこむ", PLUNGE],
+    ["Aを", ADMIRE],
+    ["AのBを", ADMIRE],
+    ["AをBに以上する", ["AをBに移譲する"]],
+    ["AがBにとびこまない", PLUNGE],
+  ]) {
+    const result = await evaluateAnswer({ input, answers });
+    assert.equal(result.status, "wrong", input);
+  }
+});
+
+test("助詞と A・B だけの回答を断片とみなす", () => {
+  for (const input of ["Aを", "ＡをＢに", "BについてAを", "を", "〜を"]) {
+    assert.equal(isFragmentAnswer(input, "admire A for B", "phrase"), true, input);
+  }
+  assert.equal(isFragmentAnswer("Aをほめる", "admire A for B", "phrase"), false);
+  assert.equal(isFragmentAnswer("でる", "leave", "verb"), false);
+  // 前置詞の訳は助詞だけで正しい
+  assert.equal(isFragmentAnswer("〜から", "from", "preposition"), false);
 });
