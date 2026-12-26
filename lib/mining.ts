@@ -13,7 +13,7 @@
  *   - 資源鉱石（石炭・鉄・銅・銀・金）：1振りで1種類、数は 1〜9,999 の幅で
  *     振れる（下限は強化で上がる）。数が積み上がる。
  *     使い道（経済）は保留中で、いまは貯めるだけ。
- *   - 標本鉱物（実在の鉱物 50 種）：図鑑のコンプリート用。
+ *   - 標本（カタカナで覚えやすい実在の宝石 50 種）：図鑑のコンプリート用。
  *     地層ごとに分かれ、深い地層は「定着語数」で岩盤が割れるまで出てこない。
  *     図鑑の完成度の上限が、学習の定着に自然に縛られる。
  */
@@ -29,7 +29,7 @@ export interface ResourceOre {
   name: string;
   /** 出現の重み（資源鉱石どうしの相対値） */
   weight: number;
-  /** レア度（星の数 1〜5） */
+  /** レア度（星の数 1〜4。★5 は宝石だけ）。SR 以上（★3〜）は銀からで、たまにしか出ない */
   rarity: number;
   /**
    * 1個あたりの価値の倍率。数の振れ幅は全種類同じ（1〜9,999）なので、
@@ -45,10 +45,10 @@ export interface ResourceOre {
  */
 export const RESOURCE_ORES: ResourceOre[] = [
   { id: "coal", name: "石炭", weight: 45, rarity: 1, value: 1, color: "#6b6b70" },
-  { id: "iron", name: "鉄鉱石", weight: 30, rarity: 2, value: 2, color: "#b5694a" },
-  { id: "copper", name: "銅鉱石", weight: 17, rarity: 3, value: 5, color: "#d08a4e" },
-  { id: "silver", name: "銀鉱石", weight: 6, rarity: 4, value: 20, color: "#c9cfd6" },
-  { id: "gold", name: "金鉱石", weight: 2, rarity: 5, value: 100, color: "#e8c547" },
+  { id: "iron", name: "鉄鉱石", weight: 30, rarity: 1, value: 2, color: "#b5694a" },
+  { id: "copper", name: "銅鉱石", weight: 17, rarity: 2, value: 5, color: "#d08a4e" },
+  { id: "silver", name: "銀鉱石", weight: 6, rarity: 3, value: 20, color: "#c9cfd6" },
+  { id: "gold", name: "金鉱石", weight: 2, rarity: 4, value: 100, color: "#e8c547" },
 ];
 
 /**
@@ -192,9 +192,9 @@ function clampFloor(value: number): number {
   return Math.max(0, Math.min(AMOUNT_MAX, Math.floor(value)));
 }
 
-/** 標本鉱物のレア度（星の数）。地層が深いほど高い */
+/** 標本（宝石）のレア度（星の数）。浅い2層は★4、ルビー・サファイアのある層から下は★5 */
 export function specimenRarity(specimen: Specimen): number {
-  return specimen.stratum + 1;
+  return specimen.stratum < 2 ? 4 : 5;
 }
 
 export interface Specimen {
@@ -233,64 +233,81 @@ const s = (
 
 export const SPECIMENS: Specimen[] = [
   // 表土層
-  s(0, "quartz", "石英", "SiO₂", "7", "#e8eef2"),
-  s(0, "calcite", "方解石", "CaCO₃", "3", "#f1ead8"),
-  s(0, "gypsum", "石膏", "CaSO₄·2H₂O", "2", "#efe9e1"),
-  s(0, "halite", "岩塩", "NaCl", "2.5", "#f3d9d9"),
-  s(0, "pyrite", "黄鉄鉱", "FeS₂", "6–6.5", "#d6c15a"),
-  s(0, "magnetite", "磁鉄鉱", "Fe₃O₄", "5.5–6.5", "#55565c"),
-  s(0, "orthoclase", "正長石", "KAlSi₃O₈", "6", "#e9c7a8"),
-  s(0, "muscovite", "白雲母", "KAl₂(AlSi₃O₁₀)(OH)₂", "2.5", "#d8d3c0"),
-  s(0, "talc", "滑石", "Mg₃Si₄O₁₀(OH)₂", "1", "#d9e6d6"),
-  s(0, "hematite", "赤鉄鉱", "Fe₂O₃", "5.5–6.5", "#8e3b35"),
+  s(0, "gem-crystal", "クリスタル", "SiO₂", "7", "#e8eef2"),
+  s(0, "gem-amethyst", "アメジスト", "SiO₂", "7", "#9b6fd0"),
+  s(0, "gem-citrine", "シトリン", "SiO₂", "7", "#ecc04a"),
+  s(0, "gem-rose-quartz", "ローズクォーツ", "SiO₂", "7", "#f0b8c4"),
+  s(0, "gem-onyx", "オニキス", "SiO₂", "6.5–7", "#2b2b30"),
+  s(0, "gem-tigers-eye", "タイガーアイ", "SiO₂", "6.5–7", "#b07a2c"),
+  s(0, "gem-agate", "アゲート", "SiO₂", "6.5–7", "#c98f6b"),
+  s(0, "gem-jasper", "ジャスパー", "SiO₂", "6.5–7", "#a8482f"),
+  s(0, "gem-carnelian", "カーネリアン", "SiO₂", "6.5–7", "#d9602f"),
+  s(0, "gem-garnet", "ガーネット", "Fe₃Al₂(SiO₄)₃", "7–7.5", "#8f2335"),
   // 砂岩層
-  s(1, "fluorite", "蛍石", "CaF₂", "4", "#a98fe0"),
-  s(1, "chalcopyrite", "黄銅鉱", "CuFeS₂", "3.5–4", "#c9a43c"),
-  s(1, "galena", "方鉛鉱", "PbS", "2.5", "#8d929a"),
-  s(1, "sphalerite", "閃亜鉛鉱", "ZnS", "3.5–4", "#9a6a35"),
-  s(1, "malachite", "孔雀石", "Cu₂CO₃(OH)₂", "3.5–4", "#2f9e6b"),
-  s(1, "azurite", "藍銅鉱", "Cu₃(CO₃)₂(OH)₂", "3.5–4", "#2b56b8"),
-  s(1, "baryte", "重晶石", "BaSO₄", "3–3.5", "#e6dcc8"),
-  s(1, "apatite", "燐灰石", "Ca₅(PO₄)₃(F,Cl,OH)", "5", "#5fb6a8"),
-  s(1, "dolomite", "苦灰石", "CaMg(CO₃)₂", "3.5–4", "#ead7cf"),
-  s(1, "almandine", "鉄礬柘榴石", "Fe₃Al₂(SiO₄)₃", "7–7.5", "#8f2335"),
+  s(1, "gem-fluorite", "フローライト", "CaF₂", "4", "#a98fe0"),
+  s(1, "gem-lapis-lazuli", "ラピスラズリ", "(Na,Ca)₈(AlSiO₄)₆(SO₄,S,Cl)₂", "5–5.5", "#2a3f9e"),
+  s(1, "gem-turquoise", "ターコイズ", "CuAl₆(PO₄)₄(OH)₈·4H₂O", "5–6", "#46b8b0"),
+  s(1, "gem-moonstone", "ムーンストーン", "KAlSi₃O₈", "6–6.5", "#dfe6f0"),
+  s(1, "gem-malachite", "マラカイト", "Cu₂CO₃(OH)₂", "3.5–4", "#2f9e6b"),
+  s(1, "gem-peridot", "ペリドット", "(Mg,Fe)₂SiO₄", "6.5–7", "#a6c83c"),
+  s(1, "gem-amber", "アンバー", "C₁₀H₁₆O", "2–2.5", "#e09a2c"),
+  s(1, "gem-pearl", "パール", "CaCO₃", "2.5–4.5", "#f4ece4"),
+  s(1, "gem-labradorite", "ラブラドライト", "(Ca,Na)(Al,Si)₄O₈", "6–6.5", "#5a7d92"),
+  s(1, "gem-tourmaline", "トルマリン", "Na(Li,Al)₃Al₆(BO₃)₃Si₆O₁₈(OH)₄", "7–7.5", "#d8628c"),
   // 熱水鉱脈
-  s(2, "cinnabar", "辰砂", "HgS", "2–2.5", "#c7342b"),
-  s(2, "stibnite", "輝安鉱", "Sb₂S₃", "2", "#7f858c"),
-  s(2, "realgar", "鶏冠石", "As₄S₄", "1.5–2", "#d9532c"),
-  s(2, "orpiment", "石黄", "As₂S₃", "1.5–2", "#e8b33a"),
-  s(2, "rhodochrosite", "菱マンガン鉱", "MnCO₃", "3.5–4", "#e07a8e"),
-  s(2, "schorl", "鉄電気石", "NaFe₃Al₆(BO₃)₃Si₆O₁₈(OH)₄", "7", "#2c2d33"),
-  s(2, "beryl", "緑柱石", "Be₃Al₂Si₆O₁₈", "7.5–8", "#7cc9a8"),
-  s(2, "topaz", "トパーズ", "Al₂SiO₄(F,OH)₂", "8", "#e8c07a"),
-  s(2, "sulfur", "自然硫黄", "S", "2", "#f0dc3c"),
-  s(2, "celestine", "天青石", "SrSO₄", "3–3.5", "#a9c8e8"),
+  s(2, "gem-ruby", "ルビー", "Al₂O₃", "9", "#d11f45"),
+  s(2, "gem-sapphire", "サファイア", "Al₂O₃", "9", "#2450c8"),
+  s(2, "gem-aquamarine", "アクアマリン", "Be₃Al₂Si₆O₁₈", "7.5–8", "#8fd6e4"),
+  s(2, "gem-sunstone", "サンストーン", "(Na,Ca)(Al,Si)₄O₈", "6–6.5", "#e88a4c"),
+  s(2, "gem-inca-rose", "インカローズ", "MnCO₃", "3.5–4", "#e07a8e"),
+  s(2, "gem-apatite", "アパタイト", "Ca₅(PO₄)₃(F,Cl,OH)", "5", "#3fb0b8"),
+  s(2, "gem-zircon", "ジルコン", "ZrSiO₄", "7.5", "#b8dcea"),
+  s(2, "gem-topaz", "トパーズ", "Al₂SiO₄(F,OH)₂", "8", "#e8b060"),
+  s(2, "gem-iolite", "アイオライト", "Mg₂Al₄Si₅O₁₈", "7–7.5", "#5a5cae"),
+  s(2, "gem-azurite", "アズライト", "Cu₃(CO₃)₂(OH)₂", "3.5–4", "#2b56b8"),
   // 深部鉱床
-  s(3, "corundum", "コランダム", "Al₂O₃", "9", "#c23b5a"),
-  s(3, "native-gold", "自然金", "Au", "2.5–3", "#f2c94c"),
-  s(3, "native-silver", "自然銀", "Ag", "2.5–3", "#d7dbe0"),
-  s(3, "native-copper", "自然銅", "Cu", "2.5–3", "#c8743a"),
-  s(3, "smithsonite", "菱亜鉛鉱", "ZnCO₃", "4–4.5", "#8fd0c8"),
-  s(3, "hemimorphite", "異極鉱", "Zn₄Si₂O₇(OH)₂·H₂O", "4.5–5", "#a6d6e8"),
-  s(3, "kyanite", "藍晶石", "Al₂SiO₅", "4.5–7", "#4f78c8"),
-  s(3, "lazurite", "青金石", "(Na,Ca)₈(AlSiO₄)₆(SO₄,S,Cl)₂", "5–5.5", "#2a3f9e"),
-  s(3, "turquoise", "トルコ石", "CuAl₆(PO₄)₄(OH)₈·4H₂O", "5–6", "#46b8b0"),
-  s(3, "scheelite", "灰重石", "CaWO₄", "4.5–5", "#e8dcae"),
+  s(3, "gem-emerald", "エメラルド", "Be₃Al₂Si₆O₁₈", "7.5–8", "#12a05c"),
+  s(3, "gem-opal", "オパール", "SiO₂·nH₂O", "5.5–6.5", "#cfe3ee"),
+  s(3, "gem-tanzanite", "タンザナイト", "Ca₂Al₃(SiO₄)₃(OH)", "6–7", "#5048c0"),
+  s(3, "gem-spinel", "スピネル", "MgAl₂O₄", "8", "#e0405c"),
+  s(3, "gem-morganite", "モルガナイト", "Be₃Al₂Si₆O₁₈", "7.5–8", "#f2bca8"),
+  s(3, "gem-kunzite", "クンツァイト", "LiAlSi₂O₆", "6.5–7", "#dca0d8"),
+  s(3, "gem-cats-eye", "キャッツアイ", "BeAl₂O₄", "8.5", "#c0b040"),
+  s(3, "gem-jade", "ヒスイ", "NaAlSi₂O₆", "6–7", "#4fa36e"),
+  s(3, "gem-heliodor", "ヘリオドール", "Be₃Al₂Si₆O₁₈", "7.5–8", "#ecd84c"),
+  s(3, "gem-sphene", "スフェーン", "CaTiSiO₅", "5–5.5", "#a8b030"),
   // マントル捕獲岩
-  s(4, "diamond", "ダイヤモンド", "C", "10", "#e9f4fb"),
-  s(4, "benitoite", "ベニト石", "BaTiSi₃O₉", "6–6.5", "#4a6fe0"),
-  s(4, "chrysoberyl", "金緑石", "BeAl₂O₄", "8.5", "#c6c84a"),
-  s(4, "native-platinum", "自然白金", "Pt", "4–4.5", "#b9bcc2"),
-  s(4, "apophyllite", "魚眼石", "KCa₄Si₈O₂₀(F,OH)·8H₂O", "4.5–5", "#dff0ea"),
-  s(4, "molybdenite", "輝水鉛鉱", "MoS₂", "1–1.5", "#8b95a8"),
-  s(4, "opal", "蛋白石", "SiO₂·nH₂O", "5.5–6.5", "#cfe3ee"),
-  s(4, "jadeite", "翡翠輝石", "NaAlSi₂O₆", "6–7", "#4fa36e"),
-  s(4, "crocoite", "紅鉛鉱", "PbCrO₄", "2.5–3", "#e2552a"),
-  s(4, "vanadinite", "褐鉛鉱", "Pb₅(VO₄)₃Cl", "3–4", "#c8462e"),
+  s(4, "gem-diamond", "ダイヤモンド", "C", "10", "#e9f4fb"),
+  s(4, "gem-alexandrite", "アレキサンドライト", "BeAl₂O₄", "8.5", "#3c8c78"),
+  s(4, "gem-paraiba", "パライバトルマリン", "Na(Li,Al)₃Al₆(BO₃)₃Si₆O₁₈(OH)₄", "7–7.5", "#20d0d0"),
+  s(4, "gem-black-opal", "ブラックオパール", "SiO₂·nH₂O", "5.5–6.5", "#28344c"),
+  s(4, "gem-pink-diamond", "ピンクダイヤモンド", "C", "10", "#f8b4cc"),
+  s(4, "gem-blue-diamond", "ブルーダイヤモンド", "C", "10", "#7cb0e8"),
+  s(4, "gem-star-ruby", "スタールビー", "Al₂O₃", "9", "#a01838"),
+  s(4, "gem-star-sapphire", "スターサファイア", "Al₂O₃", "9", "#3c5c98"),
+  s(4, "gem-padparadscha", "パパラチア", "Al₂O₃", "9", "#f48c6c"),
+  s(4, "gem-red-beryl", "レッドベリル", "Be₃Al₂Si₆O₁₈", "7.5–8", "#c82840"),
 ];
 
-/** 1ブロックが標本鉱物の当たりである確率 */
-export const SPECIMEN_RATE = 0.06;
+/**
+ * 以前の標本鉱物（方解石・輝安鉱など）の id。並びは SPECIMENS と同じで、同じ位置の宝石に置き換える
+ * （地層ごとの集めた数が変わらない）。保存値の移行（normalizeMiningState）のためだけに残す
+ */
+export const LEGACY_SPECIMEN_IDS: string[] = [
+  "quartz", "calcite", "gypsum", "halite", "pyrite",
+  "magnetite", "orthoclase", "muscovite", "talc", "hematite",
+  "fluorite", "chalcopyrite", "galena", "sphalerite", "malachite",
+  "azurite", "baryte", "apatite", "dolomite", "almandine",
+  "cinnabar", "stibnite", "realgar", "orpiment", "rhodochrosite",
+  "schorl", "beryl", "topaz", "sulfur", "celestine",
+  "corundum", "native-gold", "native-silver", "native-copper", "smithsonite",
+  "hemimorphite", "kyanite", "lazurite", "turquoise", "scheelite",
+  "diamond", "benitoite", "chrysoberyl", "native-platinum", "apophyllite",
+  "molybdenite", "opal", "jadeite", "crocoite", "vanadinite",
+];
+
+/** 1ブロックが標本（宝石）の当たりである確率。1日40問で1個前後に絞り、出たら特別にする */
+export const SPECIMEN_RATE = 0.02;
 
 /**
  * 4択の正解で標本のブロックを掘れる確率。記述式は必ず掘れるので、4択はやや薄くする。
@@ -307,7 +324,7 @@ export function choiceDigsSpecimen(seed: number, depth: number): boolean {
  * 天井。標本鉱物を手に入れないまま、この振り数に届いたブロックは標本が確定する。
  * 届いたブロックを外しても（不正解）数え直さず、手に入れるまで確定が続く。
  */
-export const CEILING_SWINGS = 60;
+export const CEILING_SWINGS = 180;
 
 /**
  * 問題が出た瞬間（深さの割り当て）に決まる、そのブロックへの上乗せ。
@@ -490,10 +507,11 @@ export function normalizeMiningState(raw: unknown): MiningState {
       Math.round(nonNegInt((r.resources as Record<string, unknown> | undefined)?.[ore.id]) * scale);
   }
   const specimens: Record<string, number> = {};
-  for (const sp of SPECIMENS) {
-    const count = nonNegInt((r.specimens as Record<string, unknown> | undefined)?.[sp.id]);
+  const saved = r.specimens as Record<string, unknown> | undefined;
+  SPECIMENS.forEach((sp, i) => {
+    const count = nonNegInt(saved?.[sp.id]) + nonNegInt(saved?.[LEGACY_SPECIMEN_IDS[i]]);
     if (count > 0) specimens[sp.id] = count;
-  }
+  });
   const revenge = Array.isArray(r.revenge)
     ? [...new Set((r.revenge as unknown[]).filter((k): k is string => typeof k === "string"))].slice(
         -REVENGE_LIMIT,
@@ -576,9 +594,9 @@ function lostWorth(lost: LostFind): number {
 /** 石板の「取り返せ」の札に添える中身。目を引かないもの（安い鉱石の3桁）は添えない */
 export function lostFindLabel(lost: LostFind | null): string | undefined {
   if (!lost) return undefined;
-  if (lost.kind === "specimen") return "標本";
+  if (lost.kind === "specimen") return "宝石";
   const ore = RESOURCE_ORES.find((o) => o.id === lost.ore);
-  if (!ore || (lost.tier === "small" && ore.rarity < 4)) return undefined;
+  if (!ore || (lost.tier === "small" && ore.rarity < 3)) return undefined;
   return `${ore.name} ${lost.amount.toLocaleString("en-US")}`;
 }
 

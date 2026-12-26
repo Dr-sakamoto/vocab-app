@@ -313,7 +313,7 @@ function Canary() {
  */
 function CeilingCounter({ left }: { left: number }) {
   if (left <= 0) {
-    return <span className="mine-rainbow tabular-nums">天井！標本確定</span>;
+    return <span className="mine-rainbow tabular-nums">天井！宝石確定</span>;
   }
   return (
     <span className={`tabular-nums ${left <= 10 ? "text-accent" : ""}`}>
@@ -1119,7 +1119,7 @@ function findRarity(f: Find): number {
   return f.kind === "resource" ? f.ore.rarity : specimenRarity(f.specimen);
 }
 
-/** 見せる格（標本は SR 以上に引き上げる。lib/rarity.ts） */
+/** 見せる格（標本は SSR 以上に引き上げる。lib/rarity.ts） */
 function findRank(f: Find): RarityRank {
   return findDisplayRank(f);
 }
@@ -1416,11 +1416,20 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
           <OreIcon color={findColor(find)} specimen={find.kind === "specimen"} className="h-4 w-4" />
         </span>
         {/* 逃した数（最大 9,999）は狭ければ「…」で縮める。石板からはみ出さない */}
-        <span className="min-w-0 truncate text-xs tabular-nums line-through">
+        <span
+          className={`min-w-0 truncate text-xs tabular-nums ${
+            // 宝石の名前は長音の「ー」が取り消し線に重なって読めなくなるので、線を引かない
+            find.kind === "specimen" ? "" : "line-through"
+          }`}
+        >
           {findName(find)}
           {find.kind === "resource" ? ` ${formatAmount(amount)}` : ""}
         </span>
-        {find.kind === "specimen" && <Stars count={findRarity(find)} />}
+        {find.kind === "specimen" && (
+          <span className="shrink-0 max-sm:hidden">
+            <Stars count={findRarity(find)} />
+          </span>
+        )}
         {find.kind === "resource" && tierLabel(find.tier) && (
           <span className="shrink-0 text-[11px] line-through">{tierLabel(find.tier)}</span>
         )}
@@ -1540,8 +1549,23 @@ export function SlotFind({ dig }: { dig: SlotDig }) {
           !?
         </motion.span>
       )}
-      {/* 名前の文は狭ければ「…」で縮める（数のほうを優先して石板に収める） */}
-      {find.isNew ? (
+      {/* 名前の文は狭ければ「…」で縮める（数のほうを優先して石板に収める）。
+          宝石は名前が主役なので縮めず、狭い画面では星と「を手に入れた」を省く（格の札で分かる） */}
+      {find.kind === "specimen" ? (
+        <>
+          <span className="shrink-0 text-sm text-ink-1">
+            {find.specimen.name}
+            {find.isNew && (
+              <>
+                <span className="max-sm:hidden">を手に入れた</span>！
+              </>
+            )}
+          </span>
+          <span className="max-sm:hidden">
+            <Stars count={findRarity(find)} rank={rank} pop />
+          </span>
+        </>
+      ) : find.isNew ? (
         <>
           <span data-shrink className="min-w-0 truncate text-sm text-ink-1">
             {findName(find)}を手に入れた！

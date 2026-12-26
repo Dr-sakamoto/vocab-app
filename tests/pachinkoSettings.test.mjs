@@ -16,7 +16,7 @@ test("パチンコ演出の設定は既定ですべてオフ。壊れた保存�
   });
 });
 
-test("天井を切ると、60振りに届いても標本は確定しない", () => {
+test("天井を切ると、180振りに届いても標本は確定しない", () => {
   let state = createMiningState(99);
   for (let i = 0; i < CEILING_SWINGS + 5; i += 1) {
     const r = reserveDepth(state, { ceiling: false });
