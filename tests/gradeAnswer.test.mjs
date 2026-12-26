@@ -174,3 +174,27 @@ test("10問ぶんの採点を同時に走らせても互いに干渉しない", 
     items.map((_, slot) => slot),
   );
 });
+
+test("「Aを」だけの断片は、過去にAIが認めた記憶があっても往復なしで不正解", async () => {
+  const { impl, calls } = makeFetch(jsonResponse({ status: "ai_approved" }));
+  const outcome = await gradeAnswer({
+    item: { id: "admire", target: "admire A for B", partOfSpeech: "phrase", answers: ["BについてAを賞賛する"] },
+    answerText: "Aを",
+    approvedAnswers: { admire: ["aを"] },
+    fetchImpl: impl,
+  });
+  assert.equal(outcome.correct, false);
+  assert.deepEqual(calls, []);
+});
+
+test("A・B 入りの句は、過去に退けた回答でも採点し直す", async () => {
+  const { impl, calls } = makeFetch(jsonResponse({ status: "alternative" }));
+  const outcome = await gradeAnswer({
+    item: { id: "plunge", target: "plunge A into B", partOfSpeech: "phrase", answers: ["AがBに飛び込む"] },
+    answerText: "AがBにとびこむ",
+    rejectedAnswers: { plunge: ["aがbにとびこむ"] },
+    fetchImpl: impl,
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(outcome.correct, true);
+});
