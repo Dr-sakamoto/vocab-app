@@ -153,6 +153,7 @@ export default function QuizSheet({
                 answered={entry.committed}
                 weak={entry.weak === true}
                 revenge={entry.revenge === true}
+                revengeLabel={entry.revengeLabel}
                 level={entry.level}
                 audioOnly={entry.audioOnly === true && entry.outcome === null}
               />

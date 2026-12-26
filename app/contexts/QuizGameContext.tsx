@@ -158,6 +158,9 @@ import {
   countCollected,
   createMiningState,
   clearRevenge,
+  lostFindFor,
+  lostFindLabel,
+  lostFindOf,
   markRevenge,
   reserveDepth,
   resourceValue,
@@ -824,6 +827,10 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           level: getRetentionLevel(stats[poolIndex]),
           // 前に間違えた語（「取り返せ」）。これも出した瞬間に決めて固定する
           revenge: miningRef.current?.revenge.includes(VOCAB_ITEMS[poolIndex].id) === true,
+          // 前に逃したもの。札に添える（出した瞬間に固定するので、採点の前後で石板の高さは変わらない）
+          revengeLabel: miningRef.current
+            ? lostFindLabel(lostFindFor(miningRef.current, VOCAB_ITEMS[poolIndex].id))
+            : undefined,
           // 4択の選択肢。記述式で答えるときは使わないが、途中で切り替えても
           // その場で出せるよう、出した瞬間に作って固定しておく
           choices: buildChoices(
@@ -1378,7 +1385,13 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       updateMining(state);
       const entry = entries[slot];
       const omen = features.omen
-        ? omenStepsFor(state, depth, entry?.weak === true, entry?.revenge === true, bonus)
+        ? omenStepsFor(
+            state,
+            depth,
+            entry?.weak === true,
+            entry ? lostFindFor(state, entry.item.id) : null,
+            bonus,
+          )
         : [];
       setSlotOmenState((prev) => ({
         setId,
@@ -1602,19 +1615,20 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       }
       const retained = counts && isRetentionMoment(before, correct, byChoice);
       const weak = entry.weak === true;
-      const revenge = entry.revenge === true;
       const wordKey = entry.item.id;
+      // この語で前に逃したもの。記述式で正解すれば、ブロックの中身といいほうが手に入る
+      const lost = lostFindFor(current, wordKey);
       if (entry.outcome.correct && entry.byChoice) {
         // 4択の正解も掘れる（標本・熱ゲージ・連続正解も付く）。ただし苦手・取り返せの
         // 上乗せは付けず、「取り返せ」も外さない（記述式で取り返す）。
         // 図鑑の岩盤は定着語数で割れるので、4択で標本が出ても完成度は記述式の定着に縛られたまま
         // 標本のブロックは半分だけ掘れ、残りは「逃した…」（記述式より少し薄くする）
-        const preview = peekAt(current, depth, retainedAll, false, false, bonus);
+        const preview = peekAt(current, depth, retainedAll, false, null, bonus);
         if (preview.kind === "specimen" && !choiceDigsSpecimen(current.seed, depth)) {
           results.push({ slot, find: preview, missed: true, retained });
           return;
         }
-        const dug = digAt(current, depth, retainedAll, false, false, bonus);
+        const dug = digAt(current, depth, retainedAll, false, null, bonus);
         const heated = pachinkoRef.current.fever
           ? gainHeat(dug.state, depth, dug.find)
           : { state: dug.state, feverEvent: null };
@@ -1625,7 +1639,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
           dug.find.kind === "resource" ? { ...dug.find, fakeAmount: undefined } : dug.find;
         results.push({ slot, find, missed: false, retained });
       } else if (entry.outcome.correct) {
-        const dug = digAt(current, depth, retainedAll, weak, revenge, bonus);
+        const dug = digAt(current, depth, retainedAll, weak, lost, bonus);
         // 正解で熱ゲージが1たまる（満タン・MAX で確変の突入抽選）。確変を切っていればためない
         const heated = pachinkoRef.current.fever
           ? gainHeat(dug.state, depth, dug.find)
@@ -1634,11 +1648,17 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         updateMining(clearRevenge(heated.state, wordKey));
         results.push({ slot, find: dug.find, missed: false, retained });
       } else {
-        // 外した語は「取り返せ」に積む（次に出たとき大当たり以上が確定）
-        updateMining(markRevenge(current, wordKey));
+        // 外した語は「取り返せ」に積み、逃したものを覚えておく（次に記述式で正解すれば取り返せる）。
+        // 4択で外したときは、4択で正解しても手に入らなかったものまで覚えない（外したほうが得にしない）
+        const find = byChoice
+          ? peekAt(current, depth, retainedAll, false, null, bonus)
+          : peekAt(current, depth, retainedAll, weak, lost, bonus);
+        const reachable =
+          !byChoice || find.kind !== "specimen" || choiceDigsSpecimen(current.seed, depth);
+        updateMining(markRevenge(current, wordKey, reachable ? lostFindOf(find) : null));
         results.push({
           slot,
-          find: peekAt(current, depth, retainedAll, weak, revenge, bonus),
+          find,
           missed: true,
           retained,
         });

@@ -105,7 +105,7 @@ export interface PayoutTier {
  * 数の桁の差は小さいので、大当たり以上は演出（金色・札・逆転・予告）で見せる。
  * 大当たり以上は合わせて約5%（20問に1回くらい）に絞り、出るたびに特別にする。
  * 特大は 9,000 ちょうど、9,999 ちょうどは MAX として別枠にする。
- * 先頭は必ず「普通」（取り返せは普通を飛ばして中以上に寄せる）。
+ * 先頭は必ず「普通」。
  */
 export const PAYOUT_TIERS: PayoutTier[] = [
   { id: "small", label: "", chance: 0.749, min: 1, max: 500 },
@@ -155,12 +155,6 @@ function migrationFactor(version: number): number {
   return AMOUNT_SCALE;
 }
 
-/**
- * 「取り返せ」の語は普通（3桁）を外し、4桁以上が確定する。抽選値をこの位置から上へ寄せる
- * （大当たり以上は 1/5 ほどに上がる）。
- */
-export const REVENGE_MIN_ROLL = PAYOUT_TIERS[0].chance;
-
 /** 抽選値 [0,1) → 配当表の段と、下限 0 のときの数 */
 export function payoutOf(roll: number): { tier: PayoutTier; base: number } {
   let rest = Math.max(0, Math.min(0.999999, roll));
@@ -187,12 +181,11 @@ export function rollAmount(roll: number, amountFloor: number): number {
   return floor + Math.round((base * (AMOUNT_MAX - floor)) / AMOUNT_MAX);
 }
 
-/** 苦手な語・取り返せの上乗せを抽選値に掛ける */
-function boostRoll(seed: number, depth: number, weak: boolean, revenge: boolean): number {
-  const roll = weak
+/** 苦手な語の上乗せを抽選値に掛ける */
+function boostRoll(seed: number, depth: number, weak: boolean): number {
+  return weak
     ? Math.max(hash01(seed, depth, 3), hash01(seed, depth, 5))
     : hash01(seed, depth, 3);
-  return revenge ? REVENGE_MIN_ROLL + roll * (1 - REVENGE_MIN_ROLL) : roll;
 }
 
 function clampFloor(value: number): number {
@@ -400,12 +393,19 @@ export interface MiningState {
   drillsAt: number;
   /** 施設・経済を一時停止した時刻（ms）。0：停止していない */
   drillsPausedAt: number;
-  /**
-   * 前に間違えた語（「取り返せ」）。次に出たとき正解すれば大当たり以上が確定する。
-   * 正解すると外れる。古いものから捨てる（REVENGE_LIMIT）
-   */
+  /** 前に間違えた語（「取り返せ」）。正解すると外れる。古いものから捨てる（REVENGE_LIMIT） */
   revenge: string[];
+  /**
+   * その語で逃したもの（語の id → 逃したもの）。次に正解したとき、そのブロックの中身と比べて
+   * いいほうが手に入る（peekAt）。記録の無い語（以前の保存値など）は、ふつうのブロックだけ
+   */
+  revengeFinds: Record<string, LostFind>;
 }
+
+/** 「取り返せ」の語で逃したもの。標本の種は、取り返した時点の解放状況と所持で決める */
+export type LostFind =
+  | { kind: "resource"; ore: ResourceId; amount: number; tier: PayoutTierId }
+  | { kind: "specimen" };
 
 /** 「取り返せ」を覚えておく語数の上限 */
 export const REVENGE_LIMIT = 300;
@@ -462,6 +462,7 @@ export function createMiningState(seed: number = randomSeed()): MiningState {
     drillsAt: 0,
     drillsPausedAt: 0,
     revenge: [],
+    revengeFinds: {},
   };
 }
 
@@ -493,6 +494,11 @@ export function normalizeMiningState(raw: unknown): MiningState {
     const count = nonNegInt((r.specimens as Record<string, unknown> | undefined)?.[sp.id]);
     if (count > 0) specimens[sp.id] = count;
   }
+  const revenge = Array.isArray(r.revenge)
+    ? [...new Set((r.revenge as unknown[]).filter((k): k is string => typeof k === "string"))].slice(
+        -REVENGE_LIMIT,
+      )
+    : [];
   return {
     amountVersion: Math.max(AMOUNT_VERSION, nonNegInt(r.amountVersion)),
     seed: Math.floor(seed),
@@ -527,24 +533,83 @@ export function normalizeMiningState(raw: unknown): MiningState {
     }),
     drillsAt: nonNegInt(r.drillsAt),
     drillsPausedAt: nonNegInt(r.drillsPausedAt),
-    revenge: Array.isArray(r.revenge)
-      ? [...new Set((r.revenge as unknown[]).filter((k): k is string => typeof k === "string"))].slice(
-          -REVENGE_LIMIT,
-        )
-      : [],
+    revenge,
+    revengeFinds: normalizeLostFinds(r.revengeFinds, revenge, scale),
   };
 }
 
-/** 間違えた語を「取り返せ」に積む */
-export function markRevenge(state: MiningState, key: string): MiningState {
-  if (state.revenge.includes(key)) return state;
-  return { ...state, revenge: [...state.revenge, key].slice(-REVENGE_LIMIT) };
+/** 保存値の「逃したもの」を検証する。「取り返せ」に積まれていない語・壊れた値は捨てる */
+function normalizeLostFinds(raw: unknown, revenge: string[], scale: number): Record<string, LostFind> {
+  if (!raw || typeof raw !== "object") return {};
+  const byKey = new Map(Object.entries(raw as Record<string, unknown>));
+  const entries = revenge.flatMap((key): [string, LostFind][] => {
+    const lost = byKey.get(key) as Partial<Extract<LostFind, { kind: "resource" }>> | { kind: "specimen" } | null | undefined;
+    if (!lost || typeof lost !== "object") return [];
+    if (lost.kind === "specimen") return [[key, { kind: "specimen" }]];
+    const ore = RESOURCE_ORES.find((o) => o.id === lost.ore);
+    const tier = PAYOUT_TIERS.find((t) => t.id === lost.tier);
+    const amount = Math.min(AMOUNT_MAX, Math.round(nonNegInt(lost.amount) * scale));
+    if (!ore || !tier || amount <= 0) return [];
+    return [[key, { kind: "resource", ore: ore.id, amount, tier: tier.id }]];
+  });
+  return Object.fromEntries(entries);
+}
+
+/** 掘り損ねたものを「取り返せ」の記録にする */
+export function lostFindOf(find: Find): LostFind {
+  return find.kind === "specimen"
+    ? { kind: "specimen" }
+    : { kind: "resource", ore: find.ore.id, amount: find.amount, tier: find.tier };
+}
+
+/** その語で前に逃したもの。無ければ null */
+export function lostFindFor(state: MiningState, key: string): LostFind | null {
+  return state.revengeFinds[key] ?? null;
+}
+
+/** 比べるための大きさ。標本がいちばん上、資源は数 × 価値の倍率 */
+function lostWorth(lost: LostFind): number {
+  if (lost.kind === "specimen") return Infinity;
+  return lost.amount * (RESOURCE_ORES.find((ore) => ore.id === lost.ore)?.value ?? 1);
+}
+
+/** 石板の「取り返せ」の札に添える中身。目を引かないもの（安い鉱石の3桁）は添えない */
+export function lostFindLabel(lost: LostFind | null): string | undefined {
+  if (!lost) return undefined;
+  if (lost.kind === "specimen") return "標本";
+  const ore = RESOURCE_ORES.find((o) => o.id === lost.ore);
+  if (!ore || (lost.tier === "small" && ore.rarity < 4)) return undefined;
+  return `${ore.name} ${lost.amount.toLocaleString("en-US")}`;
+}
+
+/**
+ * 間違えた語を「取り返せ」に積む。lost は逃したもの。続けて外したときは、いいほうを残す
+ * （外すほど減ることは無いが、足し合わせもしない）。
+ */
+export function markRevenge(
+  state: MiningState,
+  key: string,
+  lost: LostFind | null = null,
+): MiningState {
+  const revenge = state.revenge.includes(key)
+    ? state.revenge
+    : [...state.revenge, key].slice(-REVENGE_LIMIT);
+  const kept = lostFindFor(state, key);
+  const best = lost && (!kept || lostWorth(lost) > lostWorth(kept)) ? lost : kept;
+  if (revenge === state.revenge && best === kept) return state;
+  const finds = best ? { ...state.revengeFinds, [key]: best } : state.revengeFinds;
+  // 上限で捨てた語の記録も一緒に捨てる
+  const alive = new Set(revenge);
+  const revengeFinds = Object.fromEntries(Object.entries(finds).filter(([k]) => alive.has(k)));
+  return { ...state, revenge, revengeFinds };
 }
 
 /** 正解した語を「取り返せ」から外す */
 export function clearRevenge(state: MiningState, key: string): MiningState {
   if (!state.revenge.includes(key)) return state;
-  return { ...state, revenge: state.revenge.filter((k) => k !== key) };
+  const revengeFinds = { ...state.revengeFinds };
+  delete revengeFinds[key];
+  return { ...state, revenge: state.revenge.filter((k) => k !== key), revengeFinds };
 }
 
 /** 32bit 整数ハッシュ（シード×深さ×用途 → [0,1)）。抽選を先に固定するためのもの */
@@ -571,7 +636,6 @@ export function blockAt(
   seed: number,
   depth: number,
   weak = false,
-  revenge = false,
   bonus: BlockBonus = {},
   pickaxe: number = PICKAXE_MAX,
 ): Block {
@@ -593,7 +657,7 @@ export function blockAt(
       break;
     }
   }
-  return { kind: "resource", ore, amountRoll: boostRoll(seed, depth, weak, revenge) };
+  return { kind: "resource", ore, amountRoll: boostRoll(seed, depth, weak) };
 }
 
 /**
@@ -652,22 +716,24 @@ function pickOmen(roll: number, table: Record<"crack" | "glow" | "gold", number>
 
 /**
  * そのブロックの予告。中身（blockAt）とシード・深さだけで決まる（答え方では変わらない）。
- * 信頼度は苦手・取り返せの上乗せが無いときの値で合わせてある。
+ * 信頼度は苦手の上乗せが無いときの値で合わせてある。
  */
 export function omenAt(
   seed: number,
   depth: number,
   weak = false,
-  revenge = false,
   bonus: BlockBonus = {},
   pickaxe: number = PICKAXE_MAX,
 ): Omen {
-  const block = blockAt(seed, depth, weak, revenge, bonus, pickaxe);
-  if (block.kind === "specimen") return "rainbow";
-  const { tier } = payoutOf(block.amountRoll);
-  if (tier.id === "max") return "rainbow";
+  const block = blockAt(seed, depth, weak, bonus, pickaxe);
+  return omenOf(seed, depth, block.kind === "specimen" ? "specimen" : payoutOf(block.amountRoll).tier.id);
+}
+
+/** 手に入るものの段（標本は別枠）から予告を決める */
+function omenOf(seed: number, depth: number, prize: PayoutTierId | "specimen"): Omen {
+  if (prize === "specimen" || prize === "max") return "rainbow";
   const roll = hash01(seed, depth, 7);
-  return pickOmen(roll, tier.id === "big" || tier.id === "huge" ? OMEN_ON_HIT : OMEN_ON_MISS);
+  return pickOmen(roll, prize === "big" || prize === "huge" ? OMEN_ON_HIT : OMEN_ON_MISS);
 }
 
 /**
@@ -717,11 +783,10 @@ export function omenStepsAt(
   seed: number,
   depth: number,
   weak = false,
-  revenge = false,
   bonus: BlockBonus = {},
   pickaxe: number = PICKAXE_MAX,
 ): OmenStep[] {
-  return omenSteps(seed, depth, omenAt(seed, depth, weak, revenge, bonus, pickaxe));
+  return omenSteps(seed, depth, omenAt(seed, depth, weak, bonus, pickaxe));
 }
 
 /**
@@ -791,7 +856,7 @@ export function digOne(
   retained: number,
 ): { state: MiningState; find: Find } | null {
   if (state.pendingSwings <= 0) return null;
-  const block = blockAt(state.seed, state.depth, false, false, {}, state.pickaxe);
+  const block = blockAt(state.seed, state.depth, false, {}, state.pickaxe);
   const next: MiningState = {
     ...state,
     depth: state.depth + 1,
@@ -911,16 +976,49 @@ export function swingsToCeiling(state: MiningState): number {
   return Math.max(0, CEILING_SWINGS - state.sinceSpecimen);
 }
 
-/** そのブロックの中身を、手に入れずに見る（不正解のときの「逃したもの」） */
+/**
+ * そのブロックの中身を、手に入れずに見る（不正解のときの「逃したもの」）。
+ * lost（その語で前に逃したもの）があれば、ブロックの中身と比べていいほうになる。
+ * いいほう1つだけなので、2回とも正解したとき（両方とも手に入る）を上回ることは無い
+ * ＝わざと間違えても得をしない。
+ */
 export function peekAt(
   state: MiningState,
   depth: number,
   retained: number,
   weak = false,
-  revenge = false,
+  lost: LostFind | null = null,
   bonus: BlockBonus = {},
 ): Find {
-  const block = blockAt(state.seed, depth, weak, revenge, bonus, state.pickaxe);
+  const own = ownFind(state, depth, retained, weak, bonus);
+  if (!lost || lostWorth(lost) <= lostWorth(lostFindOf(own))) return own;
+  if (lost.kind === "specimen") {
+    return specimenFind(state, hash01(state.seed, depth, 1), retained);
+  }
+  const ore = RESOURCE_ORES.find((o) => o.id === lost.ore) as ResourceOre;
+  return {
+    kind: "resource",
+    ore,
+    amount: lost.amount,
+    tier: lost.tier,
+    isNew: !state.discovered.includes(ore.id),
+  };
+}
+
+function specimenFind(state: MiningState, roll: number, retained: number): Find {
+  const specimen = resolveSpecimen(roll, retained, state.specimens);
+  return { kind: "specimen", specimen, isNew: !state.specimens[specimen.id] };
+}
+
+/** そのブロックに埋まっているもの（前に逃したものとは比べない） */
+function ownFind(
+  state: MiningState,
+  depth: number,
+  retained: number,
+  weak: boolean,
+  bonus: BlockBonus,
+): Find {
+  const block = blockAt(state.seed, depth, weak, bonus, state.pickaxe);
   if (block.kind === "resource") {
     const floor = floorFor(state, bonus);
     const tier = payoutOf(block.amountRoll).tier.id;
@@ -934,8 +1032,7 @@ export function peekAt(
       ...(fakeAmount === null ? {} : { fakeAmount }),
     };
   }
-  const specimen = resolveSpecimen(block.roll, retained, state.specimens);
-  return { kind: "specimen", specimen, isNew: !state.specimens[specimen.id] };
+  return specimenFind(state, block.roll, retained);
 }
 
 /** 割り当て済みのブロックを掘って手に入れる（正解のとき） */
@@ -944,10 +1041,10 @@ export function digAt(
   depth: number,
   retained: number,
   weak = false,
-  revenge = false,
+  lost: LostFind | null = null,
   bonus: BlockBonus = {},
 ): { state: MiningState; find: Find } {
-  const find = peekAt(state, depth, retained, weak, revenge, bonus);
+  const find = peekAt(state, depth, retained, weak, lost, bonus);
   const next: MiningState = { ...state };
   if (find.kind === "resource") {
     next.resources = {
@@ -971,10 +1068,12 @@ export function omenFor(
   state: MiningState,
   depth: number,
   weak = false,
-  revenge = false,
+  lost: LostFind | null = null,
   bonus: BlockBonus = {},
 ): Omen {
-  return omenAt(state.seed, depth, weak, revenge, bonus, state.pickaxe);
+  // 段だけを見る（標本の種は予告に関わらないので、定着語数は渡さない）
+  const find = peekAt(state, depth, 0, weak, lost, bonus);
+  return omenOf(state.seed, depth, find.kind === "specimen" ? "specimen" : find.tier);
 }
 
 /** ツルハシを通したステップアップ予告（omenFor の結果で止まる） */
@@ -982,10 +1081,10 @@ export function omenStepsFor(
   state: MiningState,
   depth: number,
   weak = false,
-  revenge = false,
+  lost: LostFind | null = null,
   bonus: BlockBonus = {},
 ): OmenStep[] {
-  return omenSteps(state.seed, depth, omenFor(state, depth, weak, revenge, bonus));
+  return omenSteps(state.seed, depth, omenFor(state, depth, weak, lost, bonus));
 }
 
 /** 図鑑の完成度（持っている種の数） */

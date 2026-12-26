@@ -30,6 +30,8 @@ export interface QuestionCardProps {
   weak?: boolean;
   /** 前に間違えた語（「取り返せ」）。苦手より優先して出す */
   revenge?: boolean;
+  /** 札に添える、前に逃したもの（「金鉱石 7,200」など） */
+  revengeLabel?: string;
   /**
    * 出した瞬間の定着レベル（0＝まだ答えていない新しい語〜5）。0 は「NEW」の札、
    * 1〜5 は言葉を使わない5段のゲージで見せる。渡さなければどちらも出さない。
@@ -86,6 +88,7 @@ export default function QuestionCard({
   audioOnly = false,
   weak = false,
   revenge = false,
+  revengeLabel,
   level,
 }: QuestionCardProps) {
   // 目的語まで含めて読み上げる。チャンクごと音で覚えるほうが、
@@ -126,8 +129,11 @@ export default function QuestionCard({
         )}
         {level !== undefined && level !== 0 && <RetentionGauge level={level} />}
         {revenge ? (
-          <span className="ml-2 inline-block whitespace-nowrap rounded bg-accent px-1.5 align-middle text-[11px] text-accent-ink">
+          /* 逃したものの名前まで入れると長く、行に並べると折り返して石板が伸びる。
+             石板の上の縁に載せる（絶対配置。右寄りの「定着！」の札とは重ならない） */
+          <span className="pointer-events-none absolute -top-2.5 left-7 whitespace-nowrap rounded bg-accent px-1.5 text-[11px] text-accent-ink">
             取り返せ
+            {revengeLabel && <span className="ml-1 tabular-nums">{revengeLabel}</span>}
           </span>
         ) : (
           weak && (
