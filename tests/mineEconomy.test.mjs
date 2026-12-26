@@ -4,9 +4,9 @@ import test from "node:test";
 import {
   FACILITIES,
   PICKAXES,
-  REFINERY_BASE_COST,
   REFINERY_FLOOR_MAX,
   REFINERY_FLOOR_STEP,
+  REFINERY_LEVEL_MAX,
   buildFacility,
   canAfford,
   costProgress,
@@ -19,6 +19,7 @@ import {
 import {
   AMOUNT_SCALE,
   ORE_PICKAXE,
+  averageAmount,
   blockAt,
   createMiningState,
   minableOres,
@@ -47,25 +48,25 @@ test("新しい坑道は石のツルハシで、施設は何も建っていな�
 test("施設は費用が足りるときだけ建ち、払った分だけ在庫が減る。二度は建たない", () => {
   const survey = FACILITIES.find((f) => f.id === "survey");
   let state = createMiningState(1);
-  assert.equal(buildFacility(state, "survey"), null, "足りなければ建たない");
-  state = { ...state, resources: { ...state.resources, coal: 520 * AMOUNT_SCALE, iron: 300 * AMOUNT_SCALE } };
-  const built = buildFacility(state, "survey");
+  assert.equal(buildFacility(state, "survey", 1000), null, "足りなければ建たない");
+  state = { ...state, resources: { ...state.resources, coal: survey.cost.coal + 160, iron: survey.cost.iron } };
+  const built = buildFacility(state, "survey", 1000);
   assert.ok(built);
-  assert.equal(built.resources.coal, 520 * AMOUNT_SCALE - survey.cost.coal);
+  assert.equal(built.resources.coal, 160);
   assert.equal(built.resources.iron, 0);
   assert.ok(hasFacility(built, "survey"));
-  assert.equal(buildFacility(rich(built), "survey"), null, "建設済みは建たない");
+  assert.equal(buildFacility(rich(built), "survey", 1000), null, "建設済みは建たない");
 });
 
 test("ツルハシは1段ずつ上がり、最上段の先は無い", () => {
   let state = rich(createMiningState(1));
   for (let level = 1; level < PICKAXES.length; level += 1) {
     assert.equal(nextPickaxe(state).name, PICKAXES[level].name);
-    state = upgradePickaxe(state);
+    state = upgradePickaxe(state, 1000);
     assert.equal(state.pickaxe, level);
   }
   assert.equal(nextPickaxe(state), null);
-  assert.equal(upgradePickaxe(state), null);
+  assert.equal(upgradePickaxe(state, 1000), null);
 });
 
 test("増産所は何度でも上がり、1段ごとに下限が上がって費用が 1.6 倍になる", () => {
@@ -139,15 +140,26 @@ test("ツルハシ・施設・増産所は保存値から復元される（壊�
   assert.equal(legacy.resources.coal, 5000 * AMOUNT_SCALE, "貯めた在庫で建てられる（今の単位に掛け直す）");
 });
 
-test("費用と下限の上げ幅は以前の値の AMOUNT_SCALE 倍（学習量に対する進み方を保つ）", () => {
-  const old = {
-    pickaxes: [{}, { iron: 3000, coal: 2000 }, { iron: 8000, copper: 3000, coal: 5000 }, { silver: 3000, copper: 8000, iron: 15000 }],
-    facilities: { survey: { coal: 500, iron: 300 }, dressing: { coal: 1500, iron: 1000 }, prospect: { iron: 2000, copper: 500 } },
-  };
-  const scaled = (cost) => Object.fromEntries(Object.entries(cost).map(([id, n]) => [id, n * AMOUNT_SCALE]));
-  PICKAXES.forEach((p, i) => assert.deepEqual(p.cost, scaled(old.pickaxes[i]), p.name));
-  for (const f of FACILITIES) assert.deepEqual(f.cost, scaled(old.facilities[f.id]), f.name);
-  assert.deepEqual(REFINERY_BASE_COST, scaled({ coal: 1000, iron: 800 }));
-  assert.equal(REFINERY_FLOOR_STEP, 10 * AMOUNT_SCALE);
-  assert.equal(REFINERY_FLOOR_MAX, 500 * AMOUNT_SCALE);
+test("施設・ツルハシは鉱石が足りていても、定着語数に届くまで建たない", () => {
+  const state = rich(createMiningState(1));
+  for (const f of FACILITIES) {
+    assert.ok(f.retained > 0);
+    assert.equal(buildFacility(state, f.id, f.retained - 1), null, f.name);
+    assert.ok(buildFacility(state, f.id, f.retained), f.name);
+  }
+  PICKAXES.slice(1).forEach((p, i) => {
+    assert.ok(p.retained > PICKAXES[i].retained, "段が上がるほど多く要る");
+    assert.equal(upgradePickaxe({ ...state, pickaxe: i }, p.retained - 1), null, p.name);
+    assert.ok(upgradePickaxe({ ...state, pickaxe: i }, p.retained), p.name);
+  });
+});
+
+test("増産所の効き目は1段で約4%、10段で頭打ちになり平均は1.4倍を超えない", () => {
+  const base = averageAmount(0);
+  assert.ok(Math.abs(averageAmount(REFINERY_FLOOR_STEP) / base - 1.04) < 0.01);
+  let state = rich(createMiningState(1));
+  for (let i = 0; i < REFINERY_LEVEL_MAX; i += 1) state = upgradeRefinery(rich(state));
+  assert.equal(state.amountFloor, REFINERY_FLOOR_MAX);
+  assert.equal(upgradeRefinery(rich(state)), null);
+  assert.ok(averageAmount(state.amountFloor) / base < 1.4);
 });

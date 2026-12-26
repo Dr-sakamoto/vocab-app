@@ -144,13 +144,19 @@ export const AMOUNT_SCALE_V2 = 220;
 
 /**
  * 資源の数の単位の版。1：幅 0〜1000 のころ、2：幅 0〜999,999（以前の値の 220 倍）、
- * 3：幅 1〜9,999（以前の値の AMOUNT_SCALE 倍）。古い版の保存値は、読み込むときに1回だけ今の単位へ掛け直す。
+ * 3：幅 1〜9,999（以前の値の AMOUNT_SCALE 倍）、4：数の単位は 3 と同じで、増産所の下限だけ半減。古い版の保存値は、読み込むときに1回だけ今の単位へ掛け直す。
  */
-export const AMOUNT_VERSION = 3;
+export const AMOUNT_VERSION = 4;
+
+/** 増産所で上げられる下限の上限（配当表の幅を潰さない。以前は 4,000 で、平均が約5倍になっていた） */
+export const AMOUNT_FLOOR_MAX = 50 * AMOUNT_SCALE;
+
+/** 版 3 までの保存値の下限に掛ける倍率（増産所1段の上げ幅を 80 → 40 に半減したぶん） */
+const FLOOR_STEP_RATIO_V4 = 0.5;
 
 /** 版 version の保存値を今の単位へ掛け直す倍率 */
 function migrationFactor(version: number): number {
-  if (version >= AMOUNT_VERSION) return 1;
+  if (version >= 3) return 1;
   if (version >= 2) return AMOUNT_SCALE / AMOUNT_SCALE_V2;
   return AMOUNT_SCALE;
 }
@@ -179,6 +185,12 @@ export function rollAmount(roll: number, amountFloor: number): number {
   const floor = clampFloor(amountFloor);
   const { base } = payoutOf(roll);
   return floor + Math.round((base * (AMOUNT_MAX - floor)) / AMOUNT_MAX);
+}
+
+/** 下限 amountFloor のときの、正解1問で掘れる数の平均（苦手・確変の上乗せなし。集落の表示用） */
+export function averageAmount(amountFloor: number): number {
+  const floor = clampFloor(amountFloor);
+  return Math.round(floor + (expectedPayout() * (AMOUNT_MAX - floor)) / AMOUNT_MAX);
 }
 
 /** 苦手な語の上乗せを抽選値に掛ける */
@@ -526,7 +538,10 @@ export function normalizeMiningState(raw: unknown): MiningState {
     heat: Math.min(HEAT_MAX - 1, nonNegInt(r.heat)),
     feverLeft: nonNegInt(r.feverLeft),
     feverChain: nonNegInt(r.feverChain),
-    amountFloor: clampFloor(Math.round(nonNegInt(r.amountFloor) * scale)),
+    amountFloor:
+      nonNegInt(r.amountVersion) >= 4
+        ? clampFloor(nonNegInt(r.amountFloor))
+        : Math.min(AMOUNT_FLOOR_MAX, Math.round(nonNegInt(r.amountFloor) * scale * FLOOR_STEP_RATIO_V4)),
     pickaxe: Math.min(PICKAXE_MAX, nonNegInt(r.pickaxe)),
     facilities: FACILITY_IDS.filter(
       (id) => Array.isArray(r.facilities) && (r.facilities as unknown[]).includes(id),

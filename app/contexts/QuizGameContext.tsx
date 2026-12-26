@@ -156,6 +156,7 @@ import {
   STRATA,
   Specimen,
   countCollected,
+  averageAmount,
   createMiningState,
   clearRevenge,
   lostFindFor,
@@ -221,6 +222,8 @@ import {
   costProgress,
   hasFacility,
   nextPickaxe,
+  REFINERY_FLOOR_STEP,
+  REFINERY_LEVEL_MAX,
   refineryCost,
   refineryMaxed,
   upgradePickaxe,
@@ -335,6 +338,8 @@ export interface VillageProps {
       cost: CostLine[];
       affordable: boolean;
       progress: number;
+      /** 要る定着語数 */
+      retainedNeeded: number;
     } | null;
   };
   facilities: {
@@ -344,10 +349,18 @@ export interface VillageProps {
     built: boolean;
     cost: CostLine[];
     affordable: boolean;
+    /** 建てるのに要る定着語数 */
+    retainedNeeded: number;
   }[];
+  /** いまの定着語数（施設・ツルハシ・ドリルの条件） */
+  retained: number;
   refinery: {
     level: number;
-    amountFloor: number;
+    levelMax: number;
+    /** 正解1問で掘れる数の平均（いま・1段上げたあと・増産所が無いとき） */
+    average: number;
+    averageNext: number;
+    averageBase: number;
     /** 上限に届いていれば null */
     cost: CostLine[] | null;
     affordable: boolean;
@@ -1884,8 +1897,9 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
               name: upcoming.name,
               unlocks: upcoming.unlocks.map(oreName),
               cost: costLines(upcoming.cost),
-              affordable: upgradePickaxe(state) !== null,
+              affordable: upgradePickaxe(state, retainedAll) !== null,
               progress: costProgress(state.resources, upcoming.cost),
+              retainedNeeded: upcoming.retained,
             }
           : null,
       },
@@ -1895,11 +1909,16 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         feature: f.feature,
         built: hasFacility(state, f.id),
         cost: costLines(f.cost),
-        affordable: buildFacility(state, f.id) !== null,
+        affordable: buildFacility(state, f.id, retainedAll) !== null,
+        retainedNeeded: f.retained,
       })),
+      retained: retainedAll,
       refinery: {
         level: state.refinery,
-        amountFloor: state.amountFloor,
+        levelMax: REFINERY_LEVEL_MAX,
+        average: averageAmount(state.amountFloor),
+        averageNext: averageAmount(state.amountFloor + REFINERY_FLOOR_STEP),
+        averageBase: averageAmount(0),
         cost: refineryCostNow ? costLines(refineryCostNow) : null,
         affordable: upgradeRefinery(state) !== null,
       },
@@ -1923,8 +1942,8 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
         onCollect: () => spendMining((current) => collectDrills(current, Date.now())),
       },
       houses: houseCount(state),
-      onUpgradePickaxe: () => spendMining(upgradePickaxe),
-      onBuild: (id) => spendMining((current) => buildFacility(current, id)),
+      onUpgradePickaxe: () => spendMining((current) => upgradePickaxe(current, retainedAll)),
+      onBuild: (id) => spendMining((current) => buildFacility(current, id, retainedAll)),
       onUpgradeRefinery: () => spendMining(upgradeRefinery),
     };
   }, [mining, costLines, spendMining, economy.enabled, retainedAll]);
@@ -1969,7 +1988,7 @@ export function QuizGameProvider({ children }: { children: React.ReactNode }) {
       omenKey: activeOmen.key,
       combo,
       // 施設・経済がオフなら集落の話は出さない（入口も隠れている）
-      villageGoal: economy.enabled ? nextVillageGoal(state) : null,
+      villageGoal: economy.enabled ? nextVillageGoal(state, retainedAll) : null,
       stratumName: STRATA[open - 1].name,
       nextStratum: next
         ? { name: next.name, retainedRequired: next.retainedRequired, retained: retainedAll }

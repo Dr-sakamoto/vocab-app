@@ -21,7 +21,6 @@ import {
   DRILL_YIELD_BY_KIND,
 } from "@/lib/drills";
 import type { DrillKind } from "@/lib/drills";
-import { REFINERY_FLOOR_STEP } from "@/lib/mineEconomy";
 import { formatCompact } from "@/lib/amountFormat";
 
 /**
@@ -625,6 +624,52 @@ function CostBars({ lines }: { lines: CostLine[] }) {
   );
 }
 
+/** 要る定着語数の貯まり具合（鉱石のバーと同じ並び） */
+function RetainedBar({ have, need }: { have: number; need: number }) {
+  const enough = have >= need;
+  return (
+    <div className="flex items-center gap-2 text-[11px] tabular-nums text-ink-3">
+      <span>定着語</span>
+      <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-line">
+        <div
+          className={`h-full rounded-full ${enough ? "bg-positive" : "bg-accent"}`}
+          style={{ width: `${Math.min(100, (have / need) * 100)}%` }}
+        />
+      </div>
+      <span className={`w-24 shrink-0 text-right ${enough ? "text-positive" : ""}`}>
+        {enough ? "✓" : `${have} / ${need}`}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * 増産所の効き目。正解1問で掘れる数の平均を、いま → 強化後 で見せる
+ * （以前の「1振りの最低」は、手に入る数がどれだけ増えるのか分からなかった）
+ */
+function RefineryEffect({ refinery }: { refinery: VillageProps["refinery"] }) {
+  const { average, averageNext, averageBase, cost, level, levelMax } = refinery;
+  const gain = (n: number) => `+${Math.round((n / averageBase - 1) * 100)}%`;
+  return (
+    <div className="flex flex-col gap-1 text-xs text-ink-2">
+      <div className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
+        <span>正解1問の平均</span>
+        <span className="text-ink-1">
+          {average.toLocaleString("ja-JP")}個{level > 0 && `（${gain(average)}）`}
+        </span>
+        {cost && (
+          <span className="text-positive">
+            → {averageNext.toLocaleString("ja-JP")}個（{gain(averageNext)}）
+          </span>
+        )}
+      </div>
+      <span className="text-[11px] text-ink-3">
+        Lv {level} / {levelMax}・大当たりや宝石の出やすさは変わらない
+      </span>
+    </div>
+  );
+}
+
 function BuildButton({
   label,
   disabled,
@@ -674,16 +719,10 @@ function BuildingDetail({ village, kind }: { village: VillageProps; kind: Buildi
           <span className="text-sm text-ink-1">{name}</span>
           <span className="flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-ink-2">
             <FeatureIcon kind={kind} className="h-3.5 w-3.5" />
-            {isRefinery ? (
-              <span className="tabular-nums">
-                1振りの最低 {formatCompact(village.refinery.amountFloor)}
-                {cost && <> → {formatCompact(village.refinery.amountFloor + REFINERY_FLOOR_STEP)}</>}
-              </span>
-            ) : (
-              facility?.feature
-            )}
+            {isRefinery ? "掘れる数が増える" : facility?.feature}
           </span>
         </div>
+        {isRefinery && <RefineryEffect refinery={village.refinery} />}
         {built ? (
           <span className="flex items-center gap-1 text-xs text-positive">
             <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.6" aria-hidden>
@@ -693,6 +732,7 @@ function BuildingDetail({ village, kind }: { village: VillageProps; kind: Buildi
           </span>
         ) : cost ? (
           <>
+            {facility && <RetainedBar have={village.retained} need={facility.retainedNeeded} />}
             <CostBars lines={cost} />
             <BuildButton
               label={isRefinery && village.refinery.level > 0 ? "強化する" : "建てる"}
@@ -720,7 +760,7 @@ function drillName(village: VillageProps, kind: string): string {
 }
 
 /**
- * 空いた枠にどのドリルを置くかを選ぶ。4種類を並べ、それぞれの1時間の産出（Lv1）を添える。
+ * 空いた枠にどのドリルを置くかを選ぶ。4種類を並べ、それぞれの1回ぶん（Lv1・上限までためたとき）の産出を添える。
  * 安い鉱石のドリルほど多く出て、価値の合計はどれも同じ。置いたら替わらない
  */
 function DrillKindPicker({
@@ -750,7 +790,7 @@ function DrillKindPicker({
           >
             <OreIcon color={ore.color} className="h-5 w-5" />
             <span className="truncate">{drillName(village, kind)}</span>
-            <span className="tabular-nums">{compact(Math.floor(DRILL_YIELD_BY_KIND[kind]))}/時</span>
+            <span className="tabular-nums">{compact(Math.floor(DRILL_YIELD_BY_KIND[kind] * DRILL_MAX_HOURS))}/{DRILL_MAX_HOURS}時間</span>
           </button>
         );
       })}
@@ -807,20 +847,7 @@ function DrillDetail({ village, slot }: { village: VillageProps; slot: number })
       ) : d.stepCost ? (
         <>
           {level === 0 && <DrillKindPicker village={village} value={kind} onChange={setKind} />}
-          {needed !== null && (
-            <div className="flex items-center gap-2 text-[11px] tabular-nums text-ink-3">
-              <span>定着語</span>
-              <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-line">
-                <div
-                  className={`h-full rounded-full ${d.retained >= needed ? "bg-positive" : "bg-accent"}`}
-                  style={{ width: `${Math.min(100, (d.retained / needed) * 100)}%` }}
-                />
-              </div>
-              <span className="w-20 shrink-0 text-right">
-                {d.retained >= needed ? "✓" : `${d.retained} / ${needed}`}
-              </span>
-            </div>
-          )}
+          {needed !== null && <RetainedBar have={d.retained} need={needed} />}
           <CostBars lines={d.stepCost} />
           <BuildButton
             label={level === 0 ? `${drillName(village, kind)}を置く` : "強化する"}
@@ -928,6 +955,7 @@ function PickaxeRow({ village }: { village: VillageProps }) {
       </div>
       {next && (
         <div className="mt-3 flex flex-col gap-2 border-t border-line pt-3">
+          <RetainedBar have={village.retained} need={next.retainedNeeded} />
           <CostBars lines={next.cost} />
           <BuildButton
             label={`${next.name}を作る`}

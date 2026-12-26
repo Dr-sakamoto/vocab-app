@@ -14,6 +14,7 @@ import {
   DRILL_SLOTS,
   drillBlockedBy,
   drillLandCost,
+  drillRetainedRequired,
   drillStepCost,
   drillTotalLevel,
   nextDrillStep,
@@ -37,18 +38,23 @@ function hasRoomInOpenSlots(state: MiningState): boolean {
   return state.drills.some((lv, slot) => slot < state.drillSlots && lv < DRILL_LEVEL_MAX);
 }
 
+/** 鉱石と定着語数のうち、足りないほうの貯まり具合（鉱石だけ貯まって100%に見えないように） */
+function goalProgress(ores: number, retained: number, needed: number): number {
+  return needed <= 0 ? ores : Math.min(ores, retained / needed);
+}
+
 /**
  * 次の目標。ツルハシ → ドリル（開いた枠に空きがあれば建設・強化、無ければ次の土地）の順。
  * 全部終わっていれば null
  */
-export function nextVillageGoal(state: MiningState): VillageGoal | null {
+export function nextVillageGoal(state: MiningState, retained: number): VillageGoal | null {
   const pickaxe = nextPickaxe(state);
   if (pickaxe) {
     return {
       kind: "pickaxe",
       name: pickaxe.name,
       level: state.pickaxe + 1,
-      progress: costProgress(state.resources, pickaxe.cost),
+      progress: goalProgress(costProgress(state.resources, pickaxe.cost), retained, pickaxe.retained),
     };
   }
   const step = nextDrillStep(state);
@@ -57,7 +63,11 @@ export function nextVillageGoal(state: MiningState): VillageGoal | null {
       kind: "drill",
       name: drillTotalLevel(state) === 0 ? "ドリルの建設" : "ドリルの強化",
       step,
-      progress: costProgress(state.resources, drillStepCost(step)),
+      progress: goalProgress(
+        costProgress(state.resources, drillStepCost(step)),
+        retained,
+        drillRetainedRequired(step),
+      ),
     };
   }
   if (state.drillSlots < DRILL_SLOTS) {
@@ -72,8 +82,8 @@ export function nextVillageGoal(state: MiningState): VillageGoal | null {
 
 /** いま集落で建てられる物があるか（増産所は数えない） */
 export function villageHasNews(state: MiningState, retained: number): boolean {
-  if (FACILITIES.some((f) => buildFacility(state, f.id) !== null)) return true;
-  if (upgradePickaxe(state) !== null) return true;
+  if (FACILITIES.some((f) => buildFacility(state, f.id, retained) !== null)) return true;
+  if (upgradePickaxe(state, retained) !== null) return true;
   if (openDrillSlot(state) !== null) return true;
   return state.drills.some((_, slot) => drillBlockedBy(state, slot, retained) === "ok");
 }
